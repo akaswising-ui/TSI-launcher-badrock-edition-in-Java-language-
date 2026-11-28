@@ -22,12 +22,12 @@ public final class SurvivalSystems {
         public boolean isAlive() { return health > 0f; }
 
         public void damage(float amount) {
-            if (amount <= 0f || !Float.isFinite(amount)) return;
+            if (amount <= 0f || !isFinite(amount)) return;
             health = Math.max(0f, health - amount);
         }
 
         public void heal(float amount) {
-            if (amount <= 0f || !Float.isFinite(amount) || !isAlive()) return;
+            if (amount <= 0f || !isFinite(amount) || !isAlive()) return;
             health = Math.min(20f, health + amount);
         }
 
@@ -38,7 +38,7 @@ public final class SurvivalSystems {
         }
 
         public void addExhaustion(float amount) {
-            if (amount <= 0f || !Float.isFinite(amount)) return;
+            if (amount <= 0f || !isFinite(amount)) return;
             foodTimer += amount;
             while (foodTimer >= 4f) {
                 foodTimer -= 4f;
@@ -47,7 +47,7 @@ public final class SurvivalSystems {
         }
 
         public void tick(float deltaSeconds) {
-            if (deltaSeconds <= 0f || !Float.isFinite(deltaSeconds) || !isAlive()) return;
+            if (deltaSeconds <= 0f || !isFinite(deltaSeconds) || !isAlive()) return;
             if (hunger >= 18f && health < 20f) {
                 regenTimer += deltaSeconds;
                 if (regenTimer >= 4f) {
@@ -79,7 +79,7 @@ public final class SurvivalSystems {
         }
 
         private static float clamp(float value, float minimum, float maximum) {
-            if (!Float.isFinite(value)) return maximum;
+            if (!isFinite(value)) return maximum;
             return Math.max(minimum, Math.min(maximum, value));
         }
     }
@@ -311,7 +311,7 @@ public final class SurvivalSystems {
         }
 
         public void damage(float amount) {
-            if (amount > 0f && Float.isFinite(amount)) health = Math.max(0f, health - amount);
+            if (amount > 0f && isFinite(amount)) health = Math.max(0f, health - amount);
         }
 
         public float tick(float delta, float playerX, float playerY, float playerZ) {
@@ -345,6 +345,10 @@ public final class SurvivalSystems {
             }
             return 0f;
         }
+    }
+
+    private static boolean isFinite(float value) {
+        return !Float.isNaN(value) && !Float.isInfinite(value);
     }
 
     private static Map<String, Integer> mapOf(String id, int count) {

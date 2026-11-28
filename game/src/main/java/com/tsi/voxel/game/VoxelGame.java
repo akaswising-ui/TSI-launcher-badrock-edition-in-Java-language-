@@ -68,6 +68,8 @@ public final class VoxelGame extends ApplicationAdapter {
     private float lastLookY;
     private float verticalVelocity;
     private boolean onGround;
+    private float fallStartHeight;
+    private boolean settingsFromTitle;
     private float exhaustionTimer;
     private float autosaveTimer;
     private float fov=70f;
@@ -140,6 +142,7 @@ public final class VoxelGame extends ApplicationAdapter {
         camera.update();
         updateAnglesFromCamera();
         onGround=true;
+        fallStartHeight=camera.position.y;
         loadWorld();
         status=loadedMods+" mod(s) loaded  •  survival ready";
     }
@@ -190,23 +193,27 @@ public final class VoxelGame extends ApplicationAdapter {
         if (moving) exhaustionTimer+=delta;
         if (exhaustionTimer>=18f) { stats.addExhaustion(1f); exhaustionTimer=0f; }
 
-        float fallStart=camera.position.y;
-        if (onGround && (Gdx.input.isKeyJustPressed(Input.Keys.SPACE)||Gdx.input.isKeyJustPressed(Input.Keys.W))) {
+        if (onGround && Gdx.input.isKeyJustPressed(Input.Keys.SPACE)) {
+            fallStartHeight=camera.position.y;
             verticalVelocity=8.2f;
             onGround=false;
         }
         verticalVelocity-=23f*delta;
         float nextY=camera.position.y+verticalVelocity*delta;
         if (!collides(camera.position.x,nextY,camera.position.z)) {
+            if (onGround && verticalVelocity<0f) fallStartHeight=camera.position.y;
             camera.position.y=nextY;
             onGround=false;
         } else if (verticalVelocity<=0f) {
             int ground=findGroundY(camera.position.x,camera.position.z,camera.position.y-1.62f);
             camera.position.y=ground+1f+1.62f;
-            if (!onGround && fallStart-camera.position.y>3f) {
-                float fallDistance=Math.max(0f,fallStart-camera.position.y-3f);
-                stats.damage(fallDistance*1.5f);
-                if (fallDistance>1f) status="Fall damage: "+Math.round(fallDistance*1.5f);
+            if (!onGround) {
+                float fallDistance=Math.max(0f,fallStartHeight-camera.position.y);
+                if (fallDistance>3f) {
+                    float damage=Math.max(0f,fallDistance-3f)*1.5f;
+                    stats.damage(damage);
+                    status="Fall damage: "+Math.round(damage);
+                }
             }
             verticalVelocity=0f;
             onGround=true;
@@ -460,6 +467,9 @@ public final class VoxelGame extends ApplicationAdapter {
             panel(12,12,Math.min(width-24,430),56,0xCC17231D);
             panel(width-340,12,328,56,0xCC17231D);
             shapes.setColor(0.17f,0.39f,0.22f,0.95f);
+            shapes.circle(72,88,43);
+            shapes.setColor(0.65f,0.82f,0.62f,0.95f);
+            shapes.circle(72+moveStrafe*22f,88+moveForward*22f,14);
             for (int i=0;i<9;i++) {
                 float x=width-330+i*35;
                 panel(x,19,32,42,i==inventory.getSelectedSlot()?0xFF9A8D48:0xFF39483E);
@@ -490,6 +500,7 @@ public final class VoxelGame extends ApplicationAdapter {
             font.draw(batch,"BAG",width-115,91);
             font.draw(batch,"CRAFT",width-65,91);
             font.draw(batch,"SAVE",width-65,145);
+            font.draw(batch,"JUMP",width-65,height-45);
             font.getData().setScale(1f);
             batch.end();
             return;
@@ -537,7 +548,7 @@ public final class VoxelGame extends ApplicationAdapter {
             font.getData().setScale(0.78f);
             font.draw(batch,"CHECK SERVER: enter its HTTP(S) NetherNet signalling base URL.",
                     width/2f-190,height/2f+100);
-            font.draw(batch,serverStatus,width/2f-190,height/2f+35,380,80,true);
+            font.draw(batch,serverStatus,width/2f-190,height/2f+35);
             font.draw(batch,"CHECK NETHERNET",width/2f-190,height/2f-65);
             font.draw(batch,"BACK",width/2f-190,height/2f-130);
             font.draw(batch,"A successful metadata check is NOT a player login.",width/2f-190,height/2f-165);
@@ -592,11 +603,12 @@ public final class VoxelGame extends ApplicationAdapter {
                 if (x>width/2f-120&&x<width/2f+120) {
                     if (y>center+20&&y<center+90) { screen=Screen.WORLD; status="Survival world loaded"; }
                     else if (y>center-45&&y<center+18) { screen=Screen.SERVERS; }
-                    else if (y>center-110&&y<center-48) { screen=Screen.SETTINGS; }
+                    else if (y>center-110&&y<center-48) { settingsFromTitle=true; screen=Screen.SETTINGS; }
                 }
                 return true;
             }
             if (screen==Screen.WORLD) {
+                if (x>width-100 && y>height-85) { verticalVelocity=8.2f; onGround=false; fallStartHeight=camera.position.y; return true; }
                 if (y<75 && x>width-345 && x<width-275) { breakBlock(); return true; }
                 if (y<75 && x>width-275 && x<width-210) { placeBlock(); return true; }
                 if (y<75 && x>width-210 && x<width-145) { attackMob(); return true; }
@@ -634,7 +646,7 @@ public final class VoxelGame extends ApplicationAdapter {
                 if (y>cy+55) screen=Screen.WORLD;
                 else if (y>cy) { saveWorld(true); }
                 else if (y>cy-55) { loadWorld(); }
-                else if (y>cy-110) screen=Screen.SETTINGS;
+                else if (y>cy-110) { settingsFromTitle=false; screen=Screen.SETTINGS; }
                 else if (y>cy-165) screen=Screen.TITLE;
                 else screen=Screen.WORLD;
                 return true;
@@ -644,7 +656,7 @@ public final class VoxelGame extends ApplicationAdapter {
                     fov=MathUtils.clamp(fov+(x<width/2f?-5f:5f),50f,100f);
                     camera.fieldOfView=fov;
                     camera.update();
-                } else screen=(screen==Screen.SETTINGS&&screen!=Screen.TITLE)?Screen.WORLD:Screen.TITLE;
+                } else screen=settingsFromTitle?Screen.TITLE:Screen.PAUSE;
                 return true;
             }
             if (screen==Screen.SERVERS) {

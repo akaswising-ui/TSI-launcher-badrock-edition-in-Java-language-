@@ -64,6 +64,10 @@ public final class WorldSaveCodec {
         }
     }
 
+    private static boolean isFinite(float value) {
+        return !Float.isNaN(value) && !Float.isInfinite(value);
+    }
+
     private static void validate(SaveData data) throws IOException {
         if (data == null) throw new IOException("World save data is missing.");
         if (data.version != SAVE_VERSION) throw new IOException("Unsupported world save version: " + data.version);
@@ -75,8 +79,8 @@ public final class WorldSaveCodec {
         if (expected > 8_000_000L || data.blocks == null || data.blocks.length != (int) expected) {
             throw new IOException("World block array does not match its dimensions.");
         }
-        if (!Float.isFinite(data.playerX) || !Float.isFinite(data.playerY) || !Float.isFinite(data.playerZ)
-                || !Float.isFinite(data.health) || !Float.isFinite(data.hunger)
+        if (!isFinite(data.playerX) || !isFinite(data.playerY) || !isFinite(data.playerZ)
+                || !isFinite(data.health) || !isFinite(data.hunger)
                 || data.health < 0f || data.health > 20f || data.hunger < 0f || data.hunger > 20f) {
             throw new IOException("Player state in world save is invalid.");
         }
@@ -102,8 +106,8 @@ public final class WorldSaveCodec {
         for (MobRecord mob : data.mobs) {
             if (mob == null || mob.type == null || !("sheep".equals(mob.type)
                     || "zombie".equals(mob.type) || "cow".equals(mob.type))
-                    || !Float.isFinite(mob.x) || !Float.isFinite(mob.y) || !Float.isFinite(mob.z)
-                    || !Float.isFinite(mob.health) || mob.health < 0f || mob.health > 20f) {
+                    || !isFinite(mob.x) || !isFinite(mob.y) || !isFinite(mob.z)
+                    || !isFinite(mob.health) || mob.health < 0f || mob.health > 20f) {
                 throw new IOException("World save contains an invalid mob record.");
             }
         }
