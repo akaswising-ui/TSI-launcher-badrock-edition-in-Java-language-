@@ -787,23 +787,25 @@ public final class VoxelGame extends ApplicationAdapter {
 
         if (screen==Screen.TITLE) {
             shapes.setColor(0f,0f,0f,0.68f); shapes.rect(0,0,width,height);
-            panel(width*0.5f-210,height*0.5f-178,420,356,0xFF26382D);
-            panel(width*0.5f-110,height*0.5f+61,220,52,0xFF4A803F);
-            panel(width*0.5f-110,height*0.5f-8,220,52,0xFF405C4A);
-            panel(width*0.5f-110,height*0.5f-77,220,52,0xFF40505B);
-            panel(width*0.5f-110,height*0.5f-145,220,52,0xFF40505B);
+            panel(width*0.5f-210,height*0.5f-214,420,428,0xFF26382D);
+            panel(width*0.5f-110,height*0.5f+76,220,48,0xFF4A803F);
+            panel(width*0.5f-110,height*0.5f+10,220,48,0xFF405C4A);
+            panel(width*0.5f-110,height*0.5f-56,220,48,0xFF40505B);
+            panel(width*0.5f-110,height*0.5f-122,220,48,0xFF40505B);
+            panel(width*0.5f-110,height*0.5f-188,220,48,0xFF40505B);
             shapes.end();
             batch.setProjectionMatrix(hudCamera.combined); batch.begin();
             font.getData().setScale(2.2f);
             font.setColor(0.78f,0.94f,0.70f,1f);
-            font.draw(batch,"TSI VOXEL",width*0.5f-110,height*0.5f+130);
+            font.draw(batch,"TSI VOXEL",width*0.5f-110,height*0.5f+172);
             font.getData().setScale(1f); font.setColor(Color.WHITE);
-            drawButtonText("PLAY / GAME MODES",width*0.5f-95,height*0.5f+80);
-            drawButtonText("SERVER CHECK",width*0.5f-95,height*0.5f+11);
-            drawButtonText("SETTINGS",width*0.5f-95,height*0.5f-58);
-            drawButtonText("QUIT / BACK",width*0.5f-95,height*0.5f-126);
+            drawButtonText("PLAY / GAME MODES",width*0.5f-95,height*0.5f+93);
+            drawButtonText("LAN MULTIPLAYER",width*0.5f-95,height*0.5f+27);
+            drawButtonText("SERVER CHECK",width*0.5f-95,height*0.5f-39);
+            drawButtonText("SETTINGS",width*0.5f-95,height*0.5f-105);
+            drawButtonText("EXIT",width*0.5f-95,height*0.5f-171);
             font.setColor(0.78f,0.83f,0.78f,1f);
-            font.draw(batch,"Current mode: "+selectedMode.name(),width*0.5f-74,height*0.5f-157);
+            font.draw(batch,"Current mode: "+selectedMode.name(),width*0.5f-74,height*0.5f-203);
             font.getData().setScale(0.78f);
             font.draw(batch,"Independent project • Not associated with Minecraft, Mojang or Microsoft",
                     width*0.5f-198,22);
@@ -839,6 +841,34 @@ public final class VoxelGame extends ApplicationAdapter {
             font.getData().setScale(0.9f);
             font.draw(batch,"Tap a mode to start • tap below the list to go back",
                     width/2f-170,height/2f-165);
+            font.getData().setScale(1f); batch.end();
+            return;
+        }
+
+        if(screen==Screen.LAN) {
+            shapes.setColor(0f,0f,0f,0.76f); shapes.rect(0,0,width,height);
+            panel(width/2f-230,height/2f-210,460,420,0xFF26382D);
+            panel(width/2f-170,height/2f+75,340,48,0xFF4A803F);
+            shapes.end();
+            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
+            font.getData().setScale(1.45f); font.setColor(Color.WHITE);
+            font.draw(batch,"LOCAL LAN MULTIPLAYER",width/2f-145,height/2f+160);
+            font.getData().setScale(1f);
+            drawButtonText("DISCOVER LOCAL WORLDS",width/2f-125,height/2f+92);
+            font.getData().setScale(0.82f);
+            font.draw(batch,"Nearby peers: "+lanPeers.size(),width/2f-180,height/2f+53);
+            List<LanMultiplayerSystems.Peer> peers=lanPeers.all();
+            for(int i=0;i<Math.min(5,peers.size());i++) {
+                LanMultiplayerSystems.Peer peer=peers.get(i);
+                font.draw(batch,(i+1)+". "+peer.getDisplayName()+"  •  TAP TO JOIN",
+                        width/2f-175,height/2f+18-i*34f);
+            }
+            font.getData().setScale(0.7f);
+            font.draw(batch,lanStatus,width/2f-180,height/2f-110);
+            font.draw(batch,"LAN prototype: account auth and world sync are not enabled.",
+                    width/2f-180,height/2f-135);
+            font.getData().setScale(0.9f);
+            font.draw(batch,"BACK",width/2f-28,height/2f-174);
             font.getData().setScale(1f); batch.end();
             return;
         }
@@ -1070,9 +1100,10 @@ public final class VoxelGame extends ApplicationAdapter {
                 float center=height/2f;
                 if(x>width/2f-130&&x<width/2f+130) {
                     if(y>center+55&&y<center+125) screen=Screen.MODE_SELECT;
-                    else if(y>center-20&&y<center+45) screen=Screen.SERVERS;
-                    else if(y>center-95&&y<center-30) { settingsFromTitle=true; screen=Screen.SETTINGS; }
-                    else if(y<=center-105) Gdx.app.exit();
+                    else if(y>center-20&&y<=center+45) openLanScreen();
+                    else if(y>center-90&&y<=center-25) screen=Screen.SERVERS;
+                    else if(y>center-158&&y<=center-93) { settingsFromTitle=true; screen=Screen.SETTINGS; }
+                    else if(y<=center-165) Gdx.app.exit();
                 }
                 return true;
             }
@@ -1158,6 +1189,19 @@ public final class VoxelGame extends ApplicationAdapter {
                     camera.fieldOfView=fov;
                     camera.update();
                 } else screen=settingsFromTitle?Screen.TITLE:Screen.PAUSE;
+                return true;
+            }
+            if(screen==Screen.LAN) {
+                float center=height/2f;
+                if(y>center+70&&y<center+130) discoverLan();
+                else if(y<=center+55&&y>center-95) {
+                    int index=Math.max(0,(int)((center+35-y)/34f));
+                    joinLanPeer(index);
+                } else if(y<center-145) {
+                    if(lanEndpoint!=null) lanEndpoint.close();
+                    lanEndpoint=null;
+                    screen=Screen.TITLE;
+                }
                 return true;
             }
             if (screen==Screen.SERVERS) {
