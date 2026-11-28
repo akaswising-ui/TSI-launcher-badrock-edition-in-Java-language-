@@ -187,7 +187,7 @@ public final class VoxelWorld implements Disposable {
                 for (int face=0;face<FACE.length;face++) {
                     int[] normal=NORMAL[face];
                     if (getBlock(x+normal[0],y+normal[1],z+normal[2])!=0) continue;
-                    addFace(vertices,indices,x,y,z,face,block.getColor(),SHADE[face]);
+                    addFace(vertices,indices,x,y,z,face,block.getColor(),SHADE[face],block.getTextureTile(face));
                 }
             }
         }
