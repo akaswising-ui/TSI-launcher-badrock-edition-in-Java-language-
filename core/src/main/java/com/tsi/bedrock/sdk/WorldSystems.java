@@ -323,6 +323,14 @@ public final class WorldSystems {
         return ((value >>> 11) * 0x1.0p-52) - 1.0;
     }
 
+    private static double hashNoise(long seed, int x, int y, int z) {
+        long value = seed ^ ((long) x * 0x9E3779B185EBCA87L)
+                ^ ((long) y * 0xC2B2AE3D27D4EB4FL)
+                ^ ((long) z * 0x165667B19E3779F9L);
+        value = mix(value);
+        return ((value >>> 11) * 0x1.0p-52) - 1.0;
+    }
+
     private static long positiveHash(long seed, int x, int z) {
         return mix(seed ^ ((long) x * 0x9E3779B185EBCA87L)
                 ^ ((long) z * 0xC2B2AE3D27D4EB4FL)) & Long.MAX_VALUE;
