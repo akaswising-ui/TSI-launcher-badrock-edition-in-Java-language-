@@ -11,7 +11,7 @@ public class ItemCatalogTest {
         assertNotNull(items.get("tsi:bow"));
         assertNotNull(items.get("tsi:raw_fish"));
         assertNotNull(items.get("tsi:nether_wart"));
-        assertEquals(1, items.getMaxStack("tsi:bucket"));
+        assertEquals(16, items.getMaxStack("tsi:bucket"));
         assertEquals(64, items.getMaxStack("tsi:stone"));
     }
 
