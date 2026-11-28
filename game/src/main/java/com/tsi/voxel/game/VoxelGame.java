@@ -56,7 +56,7 @@ public final class VoxelGame extends ApplicationAdapter {
     private static final float[] MOB_LEG_X = {-0.25f,0.25f,-0.25f,0.25f};
     private static final float[] MOB_LEG_Z = {-0.22f,-0.22f,0.22f,0.22f};
 
-    private enum Screen { TITLE, MODE_SELECT, LAN, WORLD, INVENTORY, CRAFTING, PAUSE, SETTINGS, SERVERS }
+    private enum Screen { TITLE, MODE_SELECT, LAN, WORLD, INVENTORY, CRAFTING, PAUSE, SETTINGS, GAMERULES, SERVERS }
     private Screen screen=Screen.TITLE;
 
     private PerspectiveCamera camera;
@@ -84,6 +84,7 @@ public final class VoxelGame extends ApplicationAdapter {
     private StationRecipeSystem.StationSession activeStationSession;
     private String activeStationKey;
     private int craftingPage;
+    private int gamerulePage;
     private final WorldSystems.WorldClock worldClock=new WorldSystems.WorldClock();
     private final WorldSystems.WeatherCycle weatherCycle=
             new WorldSystems.WeatherCycle(VoxelWorld.DEFAULT_SEED);
@@ -175,7 +176,6 @@ public final class VoxelGame extends ApplicationAdapter {
         inventory.add("tsi:wood",8);
         inventory.add("tsi:stone",8);
         mobs.clear();
-        populateWorldMobs();
 
         int ground=world.getTopSolidY(VoxelWorld.DEFAULT_SPAWN_X,VoxelWorld.DEFAULT_SPAWN_Z);
         camera.position.set(VoxelWorld.DEFAULT_SPAWN_X,ground+2.62f,VoxelWorld.DEFAULT_SPAWN_Z+3f);
@@ -184,6 +184,7 @@ public final class VoxelGame extends ApplicationAdapter {
         updateAnglesFromCamera();
         onGround=true;
         fallStartHeight=camera.position.y;
+        populateWorldMobs();
         loadWorld();
         status=loadedMods+" mod(s) loaded  •  survival ready";
     }
@@ -211,8 +212,10 @@ public final class VoxelGame extends ApplicationAdapter {
         java.util.List<CreatureSystems.SpawnRule> rules=CreatureSystems.spawnRules(activeDimension);
         boolean night=worldClock.isNight();
         int light=activeDimension==WorldSystems.Dimension.OVERWORLD?(night?4:12):4;
-        for(int x=3;x<VoxelWorld.WIDTH-2 && mobs.size()<24;x+=4) {
-            for(int z=3;z<VoxelWorld.DEPTH-2 && mobs.size()<24;z+=4) {
+        int centerX=MathUtils.floor(camera.position.x);
+        int centerZ=MathUtils.floor(camera.position.z);
+        for(int x=centerX-32;x<=centerX+32 && mobs.size()<24;x+=8) {
+            for(int z=centerZ-32;z<=centerZ+32 && mobs.size()<24;z+=8) {
                 WorldSystems.Biome biome=world.getBiome(x,z);
                 for(CreatureSystems.SpawnRule rule:rules) {
                     if(!rule.allows(biome,light,night)) continue;
@@ -1100,7 +1103,8 @@ public final class VoxelGame extends ApplicationAdapter {
         batch.setProjectionMatrix(hudCamera.combined); batch.begin();
         font.setColor(Color.WHITE); font.getData().setScale(1.4f);
         String title=screen==Screen.INVENTORY?"INVENTORY":screen==Screen.CRAFTING?"CRAFTING"
-                :screen==Screen.PAUSE?"PAUSED":screen==Screen.SETTINGS?"SETTINGS":"BEDROCK SERVERS";
+                :screen==Screen.PAUSE?"PAUSED":screen==Screen.SETTINGS?"SETTINGS"
+                :screen==Screen.GAMERULES?"WORLD RULES":"BEDROCK SERVERS";
         font.draw(batch,title,width/2f-105,height/2f+155);
         font.getData().setScale(0.9f);
         if (screen==Screen.INVENTORY) {
@@ -1180,12 +1184,35 @@ public final class VoxelGame extends ApplicationAdapter {
                             width/2f-180,height/2f+76-row*34);
                 }
             }
+        } else if (screen==Screen.GAMERULES) {
+            List<String> names=gameruleNames();
+            int pages=Math.max(1,(names.size()+6)/7);
+            gamerulePage=MathUtils.clamp(gamerulePage,0,pages-1);
+            font.draw(batch,"PAGE "+(gamerulePage+1)+"/"+pages+"  •  TAP LEFT / RIGHT TO CHANGE",
+                    width/2f-190,height/2f+119);
+            font.getData().setScale(0.78f);
+            for(int row=0;row<7;row++) {
+                int index=gamerulePage*7+row;
+                if(index>=names.size()) break;
+                String name=names.get(index);
+                String value;
+                if(gameRules.hasBooleanRule(name)) value=gameRules.getBoolean(name)?"ON":"OFF";
+                else if(gameRules.hasIntegerRule(name)) value=Integer.toString(gameRules.getInteger(name));
+                else value=gameRules.getPlayerWaypoints();
+                font.draw(batch,name.toUpperCase(java.util.Locale.ROOT)+" : "+value,
+                        width/2f-170,height/2f+76-row*34);
+            }
+            font.getData().setScale(0.68f);
+            font.draw(batch,"Tap a row to toggle or adjust • BACK below",
+                    width/2f-160,height/2f-158);
+            font.getData().setScale(0.9f);
         } else if (screen==Screen.PAUSE) {
-            font.draw(batch,"RESUME",width/2f-45,height/2f+80);
-            font.draw(batch,"SAVE WORLD",width/2f-45,height/2f+25);
-            font.draw(batch,"LOAD WORLD",width/2f-45,height/2f-30);
-            font.draw(batch,"SETTINGS",width/2f-45,height/2f-85);
-            font.draw(batch,"TITLE MENU",width/2f-45,height/2f-140);
+            font.draw(batch,"RESUME",width/2f-45,height/2f+100);
+            font.draw(batch,"SAVE WORLD",width/2f-45,height/2f+55);
+            font.draw(batch,"LOAD WORLD",width/2f-45,height/2f+10);
+            font.draw(batch,"SETTINGS",width/2f-45,height/2f-35);
+            font.draw(batch,"WORLD RULES",width/2f-45,height/2f-80);
+            font.draw(batch,"TITLE MENU",width/2f-45,height/2f-125);
         } else if (screen==Screen.SETTINGS) {
             font.draw(batch,"Field of view: "+Math.round(fov),width/2f-170,height/2f+65);
             font.draw(batch,"Tap LEFT / RIGHT to adjust FOV",width/2f-170,height/2f+20);
@@ -1212,6 +1239,23 @@ public final class VoxelGame extends ApplicationAdapter {
             if(!ids.contains(item.getId())) ids.add(item.getId());
         }
         return ids;
+    }
+
+
+    private List<String> gameruleNames() {
+        List<String> names=new ArrayList<>(gameRules.copyBooleanValues().keySet());
+        names.addAll(gameRules.copyIntegerValues().keySet());
+        names.add("playerwaypoints");
+        return names;
+    }
+
+    private int maxGameruleValue(String name) {
+        if("randomtickspeed".equals(name)) return 4096;
+        if("functioncommandlimit".equals(name)) return 10000;
+        if("spawnradius".equals(name)) return 128;
+        if("playerssleepingpercentage".equals(name)) return 100;
+        if("maxcommandchainlength".equals(name)) return 1000000;
+        return 0;
     }
 
     private void beginSelectedMode() {
@@ -1410,12 +1454,40 @@ public final class VoxelGame extends ApplicationAdapter {
             }
             if (screen==Screen.PAUSE) {
                 float cy=height/2f;
-                if (y>cy+55) screen=Screen.WORLD;
-                else if (y>cy) { saveWorld(true); }
-                else if (y>cy-55) { loadWorld(); }
-                else if (y>cy-110) { settingsFromTitle=false; screen=Screen.SETTINGS; }
-                else if (y>cy-165) screen=Screen.TITLE;
+                if (y>cy+77) screen=Screen.WORLD;
+                else if (y>cy+32) { saveWorld(true); }
+                else if (y>cy-13) { loadWorld(); }
+                else if (y>cy-58) { settingsFromTitle=false; screen=Screen.SETTINGS; }
+                else if (y>cy-103) { gamerulePage=0; screen=Screen.GAMERULES; }
+                else if (y>cy-148) screen=Screen.TITLE;
                 else screen=Screen.WORLD;
+                return true;
+            }
+            if (screen==Screen.GAMERULES) {
+                float center=height/2f;
+                List<String> names=gameruleNames();
+                int pages=Math.max(1,(names.size()+6)/7);
+                if(y>center+94&&y<center+143) {
+                    gamerulePage=MathUtils.clamp(gamerulePage+(x<width/2f?-1:1),0,pages-1);
+                    return true;
+                }
+                int row=Math.round((center+76-y)/34f);
+                int index=gamerulePage*7+row;
+                if(row>=0&&row<7&&index<names.size()) {
+                    String name=names.get(index);
+                    if(gameRules.hasBooleanRule(name)) {
+                        gameRules.setBoolean(name,!gameRules.getBoolean(name));
+                    } else if(gameRules.hasIntegerRule(name)) {
+                        int max=maxGameruleValue(name);
+                        gameRules.setInteger(name,MathUtils.clamp(
+                                gameRules.getInteger(name)+(x<width/2f?-1:1),0,max));
+                    } else {
+                        gameRules.setPlayerWaypoints(
+                                "everyone".equals(gameRules.getPlayerWaypoints())?"off":"everyone");
+                    }
+                    status="World rule updated: "+name;
+                    saveWorld(false);
+                } else if(y<center-145) screen=Screen.PAUSE;
                 return true;
             }
             if (screen==Screen.SETTINGS) {
