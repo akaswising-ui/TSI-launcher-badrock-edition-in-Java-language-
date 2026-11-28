@@ -108,16 +108,16 @@ public final class BlockRegistry {
         registerBuiltin("tsi:crafting_table", "Crafting Table", 0xFFAE7A45, 2.5f, 7);
         registerBuiltin("tsi:torch", "Torch", 0xFFFFC45C, 0.0f, 16, false, true);
         registerBuiltin("tsi:farmland", "Farmland", 0xFF795536, 0.6f, 2);
-        registerBuiltin("tsi:wheat_crop", "Wheat Crop", 0xFFC8B54A, 0.1f, 20, false, true);
+
         registerBuiltin("tsi:redstone_wire", "Redstone Wire", 0xFF9D2925, 0.1f, 20, false, true);
         registerBuiltin("tsi:nether_portal", "Nether Portal", 0xFF7545A6, 0f, 15, false, true);
-        registerBuiltin("tsi:chest", "Chest", 0xFF9B6A37, 2.5f, 7);
-        registerBuiltin("tsi:furnace", "Furnace", 0xFF777B7F, 3.5f, 8);
-        registerBuiltin("tsi:crafting_table", "Crafting Table", 0xFFAE7A45, 2.5f, 7);
-        registerBuiltin("tsi:oak_door", "Oak Door", 0xFF8C5D32, 2f, 5, false, true);
-        registerBuiltin("tsi:lever", "Lever", 0xFF8A6A4C, 0.5f, 5, false, true);
-        registerBuiltin("tsi:stone_button", "Stone Button", 0xFF8A8D90, 0.5f, 8, false, true);
-        registerBuiltin("tsi:pressure_plate", "Pressure Plate", 0xFF9A8061, 0.5f, 7, false, true);
+
+
+
+
+
+
+
     }
 
     public int registerModBlock(VoxelModLoader.ModBlock block) {
@@ -139,6 +139,7 @@ public final class BlockRegistry {
 
     private void registerBuiltin(String id, String name, int rgba, float hardness, int tile,
                                  boolean fluid, boolean transparent) {
+        if (byName.containsKey(id)) throw new IllegalArgumentException("Duplicate built-in block ID: " + id);
         int numericId = byNumericId.size();
         byNumericId.add(new BlockType(id, name, rgba, hardness, false, tile, fluid, transparent));
         byName.put(id, numericId);
