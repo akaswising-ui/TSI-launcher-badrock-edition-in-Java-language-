@@ -79,6 +79,11 @@ public final class BlockPlacementRules {
             return Result.allow(false);
         }
 
+        if (requiresFloorSupport(blockId)) {
+            if (!world.isSolid(x, y - 1, z)) return Result.reject("This block needs a solid floor");
+            return Result.allow(false);
+        }
+
         if (isGravityBlock(blockId)) {
             if (!world.isSolid(x, y - 1, z)) return Result.reject("This block needs support below");
             return Result.allow(false);
@@ -108,8 +113,7 @@ public final class BlockPlacementRules {
                 || id.equals("tsi:sugar_cane") || id.equals("tsi:cactus")
                 || id.equals("tsi:flower") || id.contains("torchflower")
                 || id.contains("pitcher_plant") || id.contains("sweet_berry_bush")
-                || id.endsWith("_carpet") || id.endsWith("_pressure_plate")
-                || id.equals("tsi:redstone_wire") || id.equals("tsi:farmland");
+                || id.equals("tsi:flower");
     }
 
     private static boolean supportsPlant(String blockId, String floorId) {
@@ -126,6 +130,11 @@ public final class BlockPlacementRules {
                 || floorId.contains("mud") || floorId.contains("podzol")
                 || floorId.contains("mycelium") || floorId.equals("tsi:sand")
                 || floorId.equals("tsi:red_sand") || floorId.equals("tsi:soul_sand");
+    }
+
+    private static boolean requiresFloorSupport(String id) {
+        return id.endsWith("_carpet") || id.endsWith("_pressure_plate")
+                || id.equals("tsi:redstone_wire") || id.equals("tsi:farmland");
     }
 
     private static boolean isGravityBlock(String id) {
