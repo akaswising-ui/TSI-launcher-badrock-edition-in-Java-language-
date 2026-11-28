@@ -1,0 +1,106 @@
+package com.tsi.bedrock.sdk;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Versioned, validated JSON save format for local TSI Voxel worlds. */
+public final class WorldSaveCodec {
+    public static final int SAVE_VERSION = 1;
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+
+    private WorldSaveCodec() { }
+
+    public static final class MobRecord {
+        public String type;
+        public float x;
+        public float y;
+        public float z;
+        public float health;
+
+        public MobRecord() { }
+        public MobRecord(String type, float x, float y, float z, float health) {
+            this.type = type; this.x = x; this.y = y; this.z = z; this.health = health;
+        }
+    }
+
+    public static final class SaveData {
+        public int version = SAVE_VERSION;
+        public int worldWidth;
+        public int worldHeight;
+        public int worldDepth;
+        public int[] blocks;
+        public float playerX;
+        public float playerY;
+        public float playerZ;
+        public float health;
+        public float hunger;
+        public String[] inventoryIds;
+        public int[] inventoryCounts;
+        public int selectedSlot;
+        public List<MobRecord> mobs = new ArrayList<>();
+
+        public SaveData() { }
+    }
+
+    public static String encode(SaveData data) throws IOException {
+        validate(data);
+        return GSON.toJson(data);
+    }
+
+    public static SaveData decode(String json) throws IOException {
+        if (json == null || json.trim().isEmpty() || json.length() > 8 * 1024 * 1024) {
+            throw new IOException("World save is empty or exceeds 8 MiB.");
+        }
+        try {
+            SaveData data = GSON.fromJson(json, SaveData.class);
+            validate(data);
+            return data;
+        } catch (RuntimeException error) {
+            throw new IOException("World save is invalid: " + error.getMessage(), error);
+        }
+    }
+
+    private static void validate(SaveData data) throws IOException {
+        if (data == null) throw new IOException("World save data is missing.");
+        if (data.version != SAVE_VERSION) throw new IOException("Unsupported world save version: " + data.version);
+        if (data.worldWidth <= 0 || data.worldHeight <= 0 || data.worldDepth <= 0
+                || data.worldWidth > 512 || data.worldHeight > 256 || data.worldDepth > 512) {
+            throw new IOException("World dimensions are outside safe limits.");
+        }
+        long expected = (long) data.worldWidth * data.worldHeight * data.worldDepth;
+        if (expected > 8_000_000L || data.blocks == null || data.blocks.length != (int) expected) {
+            throw new IOException("World block array does not match its dimensions.");
+        }
+        if (!Float.isFinite(data.playerX) || !Float.isFinite(data.playerY) || !Float.isFinite(data.playerZ)
+                || !Float.isFinite(data.health) || !Float.isFinite(data.hunger)
+                || data.health < 0f || data.health > 20f || data.hunger < 0f || data.hunger > 20f) {
+            throw new IOException("Player state in world save is invalid.");
+        }
+        if (data.inventoryIds == null || data.inventoryCounts == null
+                || data.inventoryIds.length != SurvivalSystems.Inventory.SIZE
+                || data.inventoryCounts.length != SurvivalSystems.Inventory.SIZE
+                || data.selectedSlot < 0 || data.selectedSlot >= SurvivalSystems.Inventory.HOTBAR_SIZE) {
+            throw new IOException("Inventory data in world save is invalid.");
+        }
+        for (int count : data.inventoryCounts) {
+            if (count < 0 || count > SurvivalSystems.Inventory.MAX_STACK) {
+                throw new IOException("World save contains an invalid item stack count.");
+            }
+        }
+        if (data.mobs == null || data.mobs.size() > 2048) {
+            throw new IOException("World save has too many mobs.");
+        }
+        for (MobRecord mob : data.mobs) {
+            if (mob == null || mob.type == null || !("sheep".equals(mob.type)
+                    || "zombie".equals(mob.type) || "cow".equals(mob.type))
+                    || !Float.isFinite(mob.x) || !Float.isFinite(mob.y) || !Float.isFinite(mob.z)
+                    || !Float.isFinite(mob.health) || mob.health < 0f || mob.health > 20f) {
+                throw new IOException("World save contains an invalid mob record.");
+            }
+        }
+    }
+}
