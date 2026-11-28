@@ -2,6 +2,7 @@ package com.tsi.voxel.game;
 
 import com.badlogic.gdx.graphics.Color;
 import com.tsi.bedrock.sdk.VoxelModLoader;
+import com.tsi.bedrock.sdk.BlockCatalog;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -118,6 +119,13 @@ public final class BlockRegistry {
 
 
 
+        // Populate the renderer-facing numeric registry with every generated block variant.
+        for (BlockCatalog.BlockDefinition definition : BlockCatalog.all()) {
+            if (byName.containsKey(definition.getId())) continue;
+            registerBuiltin(definition.getId(), definition.getDisplayName(), definition.getRgba(),
+                    definition.getHardness(), definition.getTextureTile(),
+                    definition.isFluid(), definition.isTransparent());
+        }
     }
 
     public int registerModBlock(VoxelModLoader.ModBlock block) {
@@ -160,6 +168,8 @@ public final class BlockRegistry {
     }
 
     public int getModdedBlockCount() { return moddedBlockCount; }
+
+    public int getBlockCount() { return byNumericId.size() - 1; }
 
     public List<BlockType> all() {
         List<BlockType> result = new ArrayList<>();

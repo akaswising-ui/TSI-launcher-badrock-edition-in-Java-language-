@@ -2,7 +2,7 @@ name: Java Voxel Game CI
 
 on:
   push:
-    branches: [main, feature/world-survival-expansion]
+    branches: [main, feature/gameplay-modes-mobs-block-catalog]
   pull_request:
   workflow_dispatch:
 

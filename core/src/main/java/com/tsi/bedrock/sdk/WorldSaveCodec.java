@@ -9,7 +9,7 @@ import java.util.List;
 
 /** Versioned, validated JSON save format for local TSI Voxel worlds. */
 public final class WorldSaveCodec {
-    public static final int SAVE_VERSION = 2;
+    public static final int SAVE_VERSION = 3;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private WorldSaveCodec() { }
@@ -46,6 +46,8 @@ public final class WorldSaveCodec {
         public String weather = "CLEAR";
         public long weatherTicksUntilChange = 12000L;
         public long weatherTransition;
+        public String gameMode = "SURVIVAL";
+        public boolean hardcoreWorldLocked;
         public List<MobRecord> mobs = new ArrayList<>();
 
         public SaveData() { }
@@ -69,13 +71,22 @@ public final class WorldSaveCodec {
         }
     }
 
+    private static boolean isKnownMob(String type) {
+        try {
+            CreatureSystems.MobKind.valueOf(type.toUpperCase(java.util.Locale.ROOT));
+            return true;
+        } catch (IllegalArgumentException error) {
+            return false;
+        }
+    }
+
     private static boolean isFinite(float value) {
         return !Float.isNaN(value) && !Float.isInfinite(value);
     }
 
     private static void validate(SaveData data) throws IOException {
         if (data == null) throw new IOException("World save data is missing.");
-        if (data.version != 1 && data.version != SAVE_VERSION) {
+        if (data.version < 1 || data.version > SAVE_VERSION) {
             throw new IOException("Unsupported world save version: " + data.version);
         }
         if (data.worldWidth <= 0 || data.worldHeight <= 0 || data.worldDepth <= 0
@@ -117,14 +128,27 @@ public final class WorldSaveCodec {
                 throw new IOException("World environment state is invalid.");
             }
         }
+        if (data.version >= 3) {
+            if (data.gameMode == null) {
+                throw new IOException("World save game mode is missing.");
+            }
+            try {
+                GameplayModes.Mode mode = GameplayModes.Mode.valueOf(data.gameMode);
+                if (data.hardcoreWorldLocked && mode != GameplayModes.Mode.HARDCORE) {
+                    throw new IOException("Only a hardcore world can have a permanent death lock.");
+                }
+            } catch (IllegalArgumentException error) {
+                throw new IOException("World save contains an unknown game mode.", error);
+            }
+        }
         if (data.mobs == null || data.mobs.size() > 2048) {
             throw new IOException("World save has too many mobs.");
         }
         for (MobRecord mob : data.mobs) {
-            if (mob == null || mob.type == null || !("sheep".equals(mob.type)
-                    || "zombie".equals(mob.type) || "cow".equals(mob.type))
+            if (mob == null || mob.type == null
+                    || !isKnownMob(mob.type)
                     || !isFinite(mob.x) || !isFinite(mob.y) || !isFinite(mob.z)
-                    || !isFinite(mob.health) || mob.health < 0f || mob.health > 20f) {
+                    || !isFinite(mob.health) || mob.health < 0f || mob.health > 1000f) {
                 throw new IOException("World save contains an invalid mob record.");
             }
         }

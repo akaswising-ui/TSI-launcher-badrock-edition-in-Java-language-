@@ -11,11 +11,25 @@ import java.util.Map;
 public final class CreatureSystems {
     private CreatureSystems() { }
 
-    public enum Temperament { PASSIVE, NEUTRAL, HOSTILE, BOSS }
+    public enum Temperament { PASSIVE, NEUTRAL, HOSTILE, BOSS, UTILITY }
     public enum MobKind {
-        SHEEP, COW, PIG, CHICKEN, HORSE, WOLF, CAT, VILLAGER, TURTLE, FISH,
-        ZOMBIE, SKELETON, CREEPER, SPIDER, ENDERMAN, BLAZE, GHAST, WARDEN,
-        WITHER, ENDER_DRAGON
+        // Passive creatures
+        SHEEP, COW, PIG, CHICKEN, HORSE, DONKEY, MULE, RABBIT, CAT, OCELOT,
+        PARROT, FOX, PANDA, POLAR_BEAR, TURTLE, DOLPHIN, AXOLOTL, FROG,
+        TADPOLE, GLOW_SQUID, SQUID, ALLAY, CAMEL, SNIFFER, ARMADILLO, BAT,
+        MOOSHROOM, SKELETON_HORSE, ZOMBIE_HORSE, WANDERING_TRADER, VILLAGER,
+        COD, SALMON, TROPICAL_FISH, PUFFERFISH, FISH,
+        // Neutral creatures
+        WOLF, BEE, GOAT, LLAMA, TRADER_LLAMA, CAVE_SPIDER, ENDERMAN,
+        PIGLIN, ZOMBIFIED_PIGLIN, PIGLIN_BRUTE, STRIDER,
+        // Hostile creatures
+        ZOMBIE, ZOMBIE_VILLAGER, SKELETON, CREEPER, WITCH, PHANTOM, DROWNED,
+        HUSK, STRAY, SLIME, MAGMA_CUBE, BLAZE, GHAST, WITHER_SKELETON,
+        HOGLIN, ZOGLIN, SHULKER, ENDERMITE, SILVERFISH, SPIDER, GUARDIAN,
+        ELDER_GUARDIAN, VINDICATOR, EVOKER, VEX, PILLAGER, RAVAGER,
+        WARDEN, BOGGED, BREEZE, CREAKING, ILLUSIONER, GIANT,
+        // Boss and player-created utility creatures
+        WITHER, ENDER_DRAGON, IRON_GOLEM, SNOW_GOLEM
     }
 
     public static final class Definition {
@@ -52,8 +66,12 @@ public final class CreatureSystems {
             return Collections.unmodifiableList(result);
         }
         public boolean isBoss() { return temperament == Temperament.BOSS; }
+        public boolean isUtility() { return temperament == Temperament.UTILITY; }
         public boolean isHostile() {
             return temperament == Temperament.HOSTILE || temperament == Temperament.BOSS;
+        }
+        public WorldSystems.Dimension getNaturalDimension() {
+            return dimensionForKind(kind);
         }
     }
 
@@ -71,7 +89,7 @@ public final class CreatureSystems {
 
     public static final class Creature {
         private final Definition definition;
-        private final String ownerId;
+        private String ownerId;
         private float x;
         private float y;
         private float z;
@@ -105,6 +123,10 @@ public final class CreatureSystems {
         public boolean isInLove() { return loveTicks > 0f; }
         public boolean isSitting() { return sitting; }
         public float getAttackDamage() { return definition.getAttackDamage(); }
+        public Definition getDefinition() { return definition; }
+        public void setPosition(float newX,float newY,float newZ) {
+            x=finiteOrZero(newX); y=finiteOrZero(newY); z=finiteOrZero(newZ);
+        }
 
         public void setSitting(boolean value) {
             if (tamed) sitting = value;
@@ -124,6 +146,7 @@ public final class CreatureSystems {
             int successThreshold = getKind() == MobKind.WOLF ? 35 : 45;
             if (chance >= successThreshold) return false;
             tamed = true;
+            ownerId = playerId;
             sitting = false;
             return true;
         }
@@ -224,18 +247,24 @@ public final class CreatureSystems {
     }
 
     public static List<SpawnRule> overworldSpawnRules() {
+        return spawnRules(WorldSystems.Dimension.OVERWORLD);
+    }
+
+    public static List<SpawnRule> spawnRules(WorldSystems.Dimension dimension) {
+        if (dimension == null) throw new IllegalArgumentException("Spawn dimension is required.");
         List<SpawnRule> rules = new ArrayList<>();
-        rules.add(new SpawnRule(MobKind.SHEEP, 9, 15, false, 12,
-                WorldSystems.Biome.PLAINS, WorldSystems.Biome.FOREST));
-        rules.add(new SpawnRule(MobKind.COW, 9, 15, false, 10,
-                WorldSystems.Biome.PLAINS, WorldSystems.Biome.FOREST));
-        rules.add(new SpawnRule(MobKind.PIG, 9, 15, false, 10,
-                WorldSystems.Biome.PLAINS, WorldSystems.Biome.FOREST));
-        rules.add(new SpawnRule(MobKind.CHICKEN, 9, 15, false, 10));
-        rules.add(new SpawnRule(MobKind.ZOMBIE, 0, 7, true, 90));
-        rules.add(new SpawnRule(MobKind.SKELETON, 0, 7, true, 80));
-        rules.add(new SpawnRule(MobKind.SPIDER, 0, 7, true, 70));
-        rules.add(new SpawnRule(MobKind.CREEPER, 0, 7, true, 60));
+        for (Definition definition : DEFINITIONS.values()) {
+            if (definition.getNaturalDimension() != dimension || definition.isBoss()
+                    || definition.isUtility()) continue;
+            boolean hostile = definition.isHostile();
+            boolean overworld = dimension == WorldSystems.Dimension.OVERWORLD;
+            int minLight = overworld && hostile ? 0 : (overworld ? 9 : 0);
+            int maxLight = overworld && hostile ? 7 : 15;
+            boolean nightOnly = hostile && overworld;
+            int weight = hostile ? (definition.getKind() == MobKind.CREEPER ? 45 : 65) : 10;
+            rules.add(new SpawnRule(definition.getKind(), minLight, maxLight, nightOnly,
+                    weight, biomesFor(definition.getKind())));
+        }
         return Collections.unmodifiableList(rules);
     }
 
@@ -280,7 +309,233 @@ public final class CreatureSystems {
                 "tsi:nether_star");
         add(map, MobKind.ENDER_DRAGON, Temperament.BOSS, 200, 1.2f, 12, false, null, null,
                 "tsi:dragon_egg");
+
+        // Fill the complete catalogue without leaving any enum entry as a name-only placeholder.
+        for (MobKind kind : MobKind.values()) {
+            if (map.containsKey(kind)) continue;
+            Temperament temperament = temperamentFor(kind);
+            float health = healthFor(kind);
+            float speed = temperament == Temperament.HOSTILE ? 1.15f : 0.9f;
+            float damage = temperament == Temperament.HOSTILE ? 3f
+                    : temperament == Temperament.BOSS ? 12f : 0f;
+            boolean breedable = isBreedable(kind);
+            String tamingItem = tamingItemFor(kind);
+            String breedingItem = breedable ? breedingItemFor(kind) : null;
+            String drop = dropFor(kind);
+            add(map, kind, temperament, health, speed, damage, breedable,
+                    tamingItem, breedingItem, drop == null ? new String[0] : new String[]{drop});
+        }
         return Collections.unmodifiableMap(map);
+    }
+
+    private static WorldSystems.Biome[] biomesFor(MobKind kind) {
+        switch (kind) {
+            case SHEEP: case COW: case PIG: case CHICKEN: case HORSE:
+            case DONKEY: case MULE: case VILLAGER: case WOLF: case FOX:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.PLAINS,
+                        WorldSystems.Biome.FOREST,WorldSystems.Biome.MEADOW,
+                        WorldSystems.Biome.SAVANNA};
+            case RABBIT:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.DESERT,
+                        WorldSystems.Biome.SNOWY_PLAINS,WorldSystems.Biome.PLAINS};
+            case POLAR_BEAR:
+            case SNOW_GOLEM:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.SNOWY_PLAINS,
+                        WorldSystems.Biome.SNOWY_TAIGA,WorldSystems.Biome.FROZEN_OCEAN};
+            case PANDA: case PARROT: case OCELOT:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.JUNGLE,
+                        WorldSystems.Biome.BAMBOO_JUNGLE};
+            case FROG: case TADPOLE:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.SWAMP,
+                        WorldSystems.Biome.MANGROVE_SWAMP};
+            case TURTLE: case DOLPHIN: case COD: case SALMON: case TROPICAL_FISH:
+            case PUFFERFISH: case SQUID: case GLOW_SQUID:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.OCEAN,
+                        WorldSystems.Biome.WARM_OCEAN,WorldSystems.Biome.LUKEWARM_OCEAN,
+                        WorldSystems.Biome.COLD_OCEAN,WorldSystems.Biome.FROZEN_OCEAN};
+            case CAMEL:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.DESERT};
+            case GOAT:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.MOUNTAINS,
+                        WorldSystems.Biome.WINDSWEPT_HILLS};
+            case MOOSHROOM:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.MUSHROOM_FIELDS};
+            case BLAZE: case GHAST: case WITHER_SKELETON: case MAGMA_CUBE:
+            case PIGLIN: case PIGLIN_BRUTE: case ZOMBIFIED_PIGLIN: case HOGLIN:
+            case ZOGLIN: case STRIDER:
+                return new WorldSystems.Biome[0];
+            case ENDERMAN: case SHULKER: case ENDERMITE: case ENDER_DRAGON:
+                return new WorldSystems.Biome[0];
+            case FISH:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.OCEAN,
+                        WorldSystems.Biome.WARM_OCEAN,WorldSystems.Biome.COLD_OCEAN};
+            default:
+                return new WorldSystems.Biome[0];
+        }
+    }
+
+    private static Temperament temperamentFor(MobKind kind) {
+        switch (kind) {
+            case ENDER_DRAGON:
+            case WITHER:
+                return Temperament.BOSS;
+            case IRON_GOLEM:
+            case SNOW_GOLEM:
+                return Temperament.UTILITY;
+            case WOLF:
+            case BEE:
+            case GOAT:
+            case LLAMA:
+            case TRADER_LLAMA:
+            case ENDERMAN:
+            case PIGLIN:
+            case ZOMBIFIED_PIGLIN:
+            case STRIDER:
+            case POLAR_BEAR:
+                return Temperament.NEUTRAL;
+            case ZOMBIE:
+            case ZOMBIE_VILLAGER:
+            case SKELETON:
+            case CREEPER:
+            case WITCH:
+            case PHANTOM:
+            case DROWNED:
+            case HUSK:
+            case STRAY:
+            case SLIME:
+            case MAGMA_CUBE:
+            case BLAZE:
+            case GHAST:
+            case WITHER_SKELETON:
+            case HOGLIN:
+            case ZOGLIN:
+            case SHULKER:
+            case ENDERMITE:
+            case SILVERFISH:
+            case GUARDIAN:
+            case ELDER_GUARDIAN:
+            case VINDICATOR:
+            case EVOKER:
+            case VEX:
+            case PILLAGER:
+            case RAVAGER:
+            case WARDEN:
+            case BOGGED:
+            case BREEZE:
+            case CREAKING:
+            case ILLUSIONER:
+            case GIANT:
+            case SPIDER:
+            case CAVE_SPIDER:
+            case PIGLIN_BRUTE:
+                return Temperament.HOSTILE;
+            default:
+                return Temperament.PASSIVE;
+        }
+    }
+
+    private static float healthFor(MobKind kind) {
+        switch (kind) {
+            case WARDEN: return 500f;
+            case ENDER_DRAGON: return 200f;
+            case WITHER: return 300f;
+            case IRON_GOLEM: return 100f;
+            case ELDER_GUARDIAN:
+            case RAVAGER:
+            case POLAR_BEAR: return 30f;
+            case GHAST: return 10f;
+            case BAT:
+            case TADPOLE:
+            case COD:
+            case SALMON:
+            case TROPICAL_FISH:
+            case PUFFERFISH: return 3f;
+            case CHICKEN:
+            case RABBIT:
+            case SQUID:
+            case GLOW_SQUID:
+            case ALLAY: return 10f;
+            default: return 20f;
+        }
+    }
+
+    private static boolean isBreedable(MobKind kind) {
+        switch (kind) {
+            case SHEEP: case COW: case PIG: case CHICKEN: case HORSE:
+            case DONKEY: case MULE: case RABBIT: case TURTLE: case FOX:
+            case OCELOT:
+            case PANDA: case BEE: case GOAT: case LLAMA: case TRADER_LLAMA:
+            case WOLF: case CAT: case AXOLOTL: case FROG: case CAMEL:
+            case SNIFFER: case ARMADILLO: case MOOSHROOM: case STRIDER:
+                return true;
+            default: return false;
+        }
+    }
+
+    private static String breedingItemFor(MobKind kind) {
+        switch (kind) {
+            case PIG: return "tsi:carrot";
+            case CHICKEN: return "tsi:seeds";
+            case TURTLE: return "tsi:seagrass";
+            case WOLF: return "tsi:meat";
+            case CAT: case OCELOT: return "tsi:raw_fish";
+            case BEE: return "tsi:flower";
+            case RABBIT: return "tsi:carrot";
+            case PANDA: return "tsi:bamboo";
+            case FOX: return "tsi:sweet_berries";
+            case AXOLOTL: return "tsi:tropical_fish";
+            case FROG: return "tsi:slimeball";
+            case CAMEL: return "tsi:cactus";
+            case SNIFFER: return "tsi:torchflower_seeds";
+            case ARMADILLO: return "tsi:spider_eye";
+            case STRIDER: return "tsi:warped_fungus";
+            default: return "tsi:wheat";
+        }
+    }
+
+    private static String tamingItemFor(MobKind kind) {
+        switch (kind) {
+            case WOLF: return "tsi:bone";
+            case CAT: case OCELOT: return "tsi:raw_fish";
+            case HORSE: case DONKEY: case MULE: return "tsi:golden_apple";
+            case PARROT: return "tsi:seeds";
+            default: return null;
+        }
+    }
+
+    private static String dropFor(MobKind kind) {
+        switch (kind) {
+            case SHEEP: return "tsi:raw_mutton";
+            case COW: return "tsi:beef";
+            case PIG: return "tsi:porkchop";
+            case CHICKEN: return "tsi:raw_chicken";
+            case ZOMBIE: case ZOMBIE_VILLAGER: case HUSK: case DROWNED: return "tsi:rotten_flesh";
+            case SKELETON: case STRAY: case BOGGED: return "tsi:bone";
+            case CREEPER: return "tsi:gunpowder";
+            case ENDERMAN: return "tsi:ender_pearl";
+            case BLAZE: return "tsi:blaze_rod";
+            case GHAST: return "tsi:ghast_tear";
+            case WITHER: return "tsi:nether_star";
+            case ENDER_DRAGON: return "tsi:dragon_egg";
+            case WARDEN: return "tsi:sculk_catalyst";
+            case SPIDER: case CAVE_SPIDER: return "tsi:string";
+            case IRON_GOLEM: return "tsi:iron_ingot";
+            case SNOW_GOLEM: return "tsi:snowball";
+            default: return null;
+        }
+    }
+
+    private static WorldSystems.Dimension dimensionForKind(MobKind kind) {
+        switch (kind) {
+            case BLAZE: case GHAST: case WITHER_SKELETON: case MAGMA_CUBE:
+            case PIGLIN: case PIGLIN_BRUTE: case ZOMBIFIED_PIGLIN: case HOGLIN:
+            case ZOGLIN: case STRIDER:
+                return WorldSystems.Dimension.NETHER;
+            case ENDERMAN: case SHULKER: case ENDERMITE: case ENDER_DRAGON:
+                return WorldSystems.Dimension.END;
+            default:
+                return WorldSystems.Dimension.OVERWORLD;
+        }
     }
 
     private static void add(Map<MobKind, Definition> map, MobKind kind, Temperament temperament,

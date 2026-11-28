@@ -104,6 +104,26 @@ public final class SurvivalSystems {
         public String getSelectedItemId() { return itemIds[selectedSlot]; }
         public int getSelectedCount() { return counts[selectedSlot]; }
 
+        /** Replaces one inventory slot after validating the namespaced item ID and stack size. */
+        public void setSlot(int slot,String itemId,int amount) {
+            checkSlot(slot);
+            if (amount<0 || amount>MAX_STACK || (amount>0 && itemId==null)) {
+                throw new IllegalArgumentException("Invalid inventory slot content.");
+            }
+            if (amount==0) { itemIds[slot]=null; counts[slot]=0; return; }
+            requireItemId(itemId);
+            if(amount>ItemCatalog.standard().getMaxStack(itemId)) {
+                throw new IllegalArgumentException("Item exceeds its catalogue stack limit.");
+            }
+            itemIds[slot]=itemId;
+            counts[slot]=amount;
+        }
+
+        public void clear() {
+            for(int i=0;i<SIZE;i++) { itemIds[i]=null; counts[i]=0; }
+            selectedSlot=0;
+        }
+
         public int count(String itemId) {
             int total = 0;
             for (int i = 0; i < SIZE; i++) {
@@ -116,16 +136,17 @@ public final class SurvivalSystems {
             requireItemId(itemId);
             if (amount <= 0) return 0;
             int remaining = amount;
+            int stackLimit=ItemCatalog.standard().getMaxStack(itemId);
             for (int i = 0; i < SIZE && remaining > 0; i++) {
-                if (itemId.equals(itemIds[i]) && counts[i] < MAX_STACK) {
-                    int moved = Math.min(remaining, MAX_STACK - counts[i]);
+                if (itemId.equals(itemIds[i]) && counts[i] < stackLimit) {
+                    int moved = Math.min(remaining, stackLimit - counts[i]);
                     counts[i] += moved;
                     remaining -= moved;
                 }
             }
             for (int i = 0; i < SIZE && remaining > 0; i++) {
                 if (itemIds[i] == null || counts[i] <= 0) {
-                    int moved = Math.min(remaining, MAX_STACK);
+                    int moved = Math.min(remaining, stackLimit);
                     itemIds[i] = itemId;
                     counts[i] = moved;
                     remaining -= moved;
@@ -226,6 +247,27 @@ public final class SurvivalSystems {
                     "tsi:planks", 3, "tsi:stick", 2));
             register("tsi:wooden_sword", 1, ingredients(
                     "tsi:planks", 2, "tsi:stick", 1));
+            register("tsi:wooden_axe",1,ingredients("tsi:planks",3,"tsi:stick",2));
+            register("tsi:wooden_shovel",1,ingredients("tsi:planks",1,"tsi:stick",2));
+            register("tsi:wooden_hoe",1,ingredients("tsi:planks",2,"tsi:stick",2));
+            register("tsi:stone_pickaxe",1,ingredients("tsi:cobblestone",3,"tsi:stick",2));
+            register("tsi:stone_sword",1,ingredients("tsi:cobblestone",2,"tsi:stick",1));
+            register("tsi:stone_axe",1,ingredients("tsi:cobblestone",3,"tsi:stick",2));
+            register("tsi:stone_shovel",1,ingredients("tsi:cobblestone",1,"tsi:stick",2));
+            register("tsi:stone_hoe",1,ingredients("tsi:cobblestone",2,"tsi:stick",2));
+            register("tsi:iron_pickaxe",1,ingredients("tsi:iron_ingot",3,"tsi:stick",2));
+            register("tsi:iron_sword",1,ingredients("tsi:iron_ingot",2,"tsi:stick",1));
+            register("tsi:iron_axe",1,ingredients("tsi:iron_ingot",3,"tsi:stick",2));
+            register("tsi:iron_shovel",1,ingredients("tsi:iron_ingot",1,"tsi:stick",2));
+            register("tsi:iron_hoe",1,ingredients("tsi:iron_ingot",2,"tsi:stick",2));
+            register("tsi:diamond_pickaxe",1,ingredients("tsi:diamond",3,"tsi:stick",2));
+            register("tsi:diamond_sword",1,ingredients("tsi:diamond",2,"tsi:stick",1));
+            register("tsi:furnace",1,ingredient("tsi:cobblestone",8));
+            register("tsi:chest",1,ingredient("tsi:planks",8));
+            register("tsi:oak_door",3,ingredient("tsi:planks",6));
+            register("tsi:torch",4,ingredients("tsi:coal",1,"tsi:stick",1));
+            register("tsi:lever",1,ingredients("tsi:cobblestone",1,"tsi:stick",1));
+            register("tsi:bow",1,ingredients("tsi:stick",3,"tsi:string",3));
         }
 
         public List<Recipe> getRecipes() {

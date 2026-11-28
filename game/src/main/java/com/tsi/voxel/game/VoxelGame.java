@@ -16,6 +16,11 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
 import com.tsi.bedrock.sdk.SurvivalSystems;
+import com.tsi.bedrock.sdk.CreatureSystems;
+import com.tsi.bedrock.sdk.GameplayModes;
+import com.tsi.bedrock.sdk.ItemCatalog;
+import com.tsi.bedrock.sdk.BlockCatalog;
+import com.tsi.bedrock.sdk.LanMultiplayerSystems;
 import com.tsi.bedrock.sdk.VoxelModLoader;
 import com.tsi.bedrock.sdk.WorldSaveCodec;
 import com.tsi.bedrock.sdk.WorldSystems;
@@ -24,6 +29,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -41,7 +47,7 @@ public final class VoxelGame extends ApplicationAdapter {
             + "varying vec4 v_color;\nvarying vec2 v_texCoord;\n"
             + "void main(){gl_FragColor=texture2D(u_texture,v_texCoord)*v_color;}";
 
-    private enum Screen { TITLE, WORLD, INVENTORY, CRAFTING, PAUSE, SETTINGS, SERVERS }
+    private enum Screen { TITLE, MODE_SELECT, LAN, WORLD, INVENTORY, CRAFTING, PAUSE, SETTINGS, SERVERS }
     private Screen screen=Screen.TITLE;
 
     private PerspectiveCamera camera;
@@ -57,11 +63,20 @@ public final class VoxelGame extends ApplicationAdapter {
     private VoxelTextureAtlas textureAtlas;
     private final SurvivalSystems.PlayerStats stats=new SurvivalSystems.PlayerStats();
     private final SurvivalSystems.Inventory inventory=new SurvivalSystems.Inventory();
+    private GameplayModes.Session gameMode=new GameplayModes.Session();
+    private GameplayModes.Mode selectedMode=GameplayModes.Mode.SURVIVAL;
+    private int creativeCatalogPage;
     private final SurvivalSystems.CraftingManager crafting=new SurvivalSystems.CraftingManager();
     private final WorldSystems.WorldClock worldClock=new WorldSystems.WorldClock();
     private final WorldSystems.WeatherCycle weatherCycle=
             new WorldSystems.WeatherCycle(VoxelWorld.DEFAULT_SEED);
-    private final List<SurvivalSystems.Mob> mobs=new ArrayList<>();
+    private final List<CreatureSystems.Creature> mobs=new ArrayList<>();
+    private final UUID lanPlayerId=UUID.randomUUID();
+    private final UUID lanSessionId=UUID.randomUUID();
+    private final LanMultiplayerSystems.PeerDirectory lanPeers=new LanMultiplayerSystems.PeerDirectory(16);
+    private LanMultiplayerSystems.UdpEndpoint lanEndpoint;
+    private UUID joiningLanSession;
+    private volatile String lanStatus="Local network discovery is not running.";
     private final ExecutorService networkExecutor=Executors.newSingleThreadExecutor();
 
     private float yaw;
@@ -142,11 +157,7 @@ public final class VoxelGame extends ApplicationAdapter {
         inventory.add("tsi:wood",8);
         inventory.add("tsi:stone",8);
         mobs.clear();
-        spawnMob("sheep",10,12);
-        spawnMob("sheep",21,10);
-        spawnMob("cow",23,22);
-        spawnMob("zombie",7,23);
-        spawnMob("zombie",27,7);
+        populateWorldMobs();
 
         int ground=world.getTopSolidY(VoxelWorld.WIDTH/2,VoxelWorld.DEPTH/2);
         camera.position.set(VoxelWorld.WIDTH/2f,ground+2.62f,VoxelWorld.DEPTH/2f+3f);
@@ -160,9 +171,48 @@ public final class VoxelGame extends ApplicationAdapter {
     }
 
     private void spawnMob(String type,int x,int z) {
+        CreatureSystems.MobKind kind;
+        try {
+            kind=CreatureSystems.MobKind.valueOf(type.toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException error) {
+            status="Unknown creature: "+type;
+            return;
+        }
+        CreatureSystems.Definition definition=CreatureSystems.definition(kind);
+        if (definition.getNaturalDimension()!=activeDimension) return;
+        if (definition.isHostile() && !gameMode.spawnsHostileMobs()) return;
+        if (mobs.size()>=32) return;
         int safeX=MathUtils.clamp(x,1,VoxelWorld.WIDTH-2);
         int safeZ=MathUtils.clamp(z,1,VoxelWorld.DEPTH-2);
-        mobs.add(new SurvivalSystems.Mob(type,safeX,world.getTopSolidY(safeX,safeZ)+1,safeZ));
+        mobs.add(new CreatureSystems.Creature(kind,safeX,
+                world.getTopSolidY(safeX,safeZ)+1,safeZ));
+    }
+
+    private void populateWorldMobs() {
+        mobs.clear();
+        java.util.List<CreatureSystems.SpawnRule> rules=CreatureSystems.spawnRules(activeDimension);
+        boolean night=worldClock.isNight();
+        int light=activeDimension==WorldSystems.Dimension.OVERWORLD?(night?4:12):4;
+        for(int x=3;x<VoxelWorld.WIDTH-2 && mobs.size()<24;x+=4) {
+            for(int z=3;z<VoxelWorld.DEPTH-2 && mobs.size()<24;z+=4) {
+                WorldSystems.Biome biome=world.getBiome(x,z);
+                for(CreatureSystems.SpawnRule rule:rules) {
+                    if(!rule.allows(biome,light,night)) continue;
+                    int spawnHash=x*73856093 ^ z*19349663 ^ rule.getKind().ordinal()*83492791;
+                    int roll=(spawnHash & 0x7fffffff)%100;
+                    int chance=Math.min(24,Math.max(2,rule.getWeight()/4));
+                    if(roll<chance) {
+                        spawnMob(rule.getKind().name(),x,z);
+                        if(mobs.size()>=24) break;
+                    }
+                }
+            }
+        }
+        if(mobs.isEmpty() && activeDimension==WorldSystems.Dimension.OVERWORLD) {
+            spawnMob("sheep",10,12);
+            spawnMob("cow",23,22);
+            if(gameMode.spawnsHostileMobs()) spawnMob("zombie",7,23);
+        }
     }
 
     @Override public void render() {
@@ -170,7 +220,7 @@ public final class VoxelGame extends ApplicationAdapter {
         if (screen==Screen.WORLD) {
             updatePlayer(delta);
             updateMobs(delta);
-            stats.tick(delta);
+            if (gameMode.usesHunger()) stats.tick(delta);
             tickEnvironment(delta);
             autosaveTimer+=delta;
             if (autosaveTimer>=90f) { autosaveTimer=0f; saveWorld(false); }
@@ -218,6 +268,10 @@ public final class VoxelGame extends ApplicationAdapter {
     }
 
     private void updatePlayer(float delta) {
+        if(gameMode.canFly()) {
+            updateFlyingPlayer(delta);
+            return;
+        }
         Vector3 forward=new Vector3(camera.direction.x,0f,camera.direction.z).nor();
         Vector3 right=new Vector3(forward).crs(Vector3.Y).nor();
         float forwardAmount=moveForward, strafeAmount=moveStrafe;
@@ -255,7 +309,7 @@ public final class VoxelGame extends ApplicationAdapter {
                 float fallDistance=Math.max(0f,fallStartHeight-camera.position.y);
                 if (fallDistance>3f) {
                     float damage=Math.max(0f,fallDistance-3f)*1.5f;
-                    stats.damage(damage);
+                    if(!gameMode.isInvulnerable()) stats.damage(damage);
                     status="Fall damage: "+Math.round(damage);
                 }
             }
@@ -265,12 +319,74 @@ public final class VoxelGame extends ApplicationAdapter {
             verticalVelocity=0f;
         }
         if (camera.position.y<-4f) {
-            stats.damage(20f);
+            if(!gameMode.isInvulnerable()) stats.damage(20f);
+            if(!stats.isAlive()) { handlePlayerDeath(); return; }
             respawn();
         }
-        if (!stats.isAlive()) respawn();
+        if (!stats.isAlive()) { handlePlayerDeath(); return; }
         camera.position.x=MathUtils.clamp(camera.position.x,0.4f,VoxelWorld.WIDTH-0.4f);
         camera.position.z=MathUtils.clamp(camera.position.z,0.4f,VoxelWorld.DEPTH-0.4f);
+    }
+
+    private void updateFlyingPlayer(float delta) {
+        Vector3 forward=new Vector3(camera.direction).nor();
+        Vector3 right=new Vector3(forward).crs(Vector3.Y).nor();
+        float forwardAmount=moveForward,strafeAmount=moveStrafe;
+        if(Gdx.input.isKeyPressed(Input.Keys.W)||Gdx.input.isKeyPressed(Input.Keys.UP)) forwardAmount+=1f;
+        if(Gdx.input.isKeyPressed(Input.Keys.S)||Gdx.input.isKeyPressed(Input.Keys.DOWN)) forwardAmount-=1f;
+        if(Gdx.input.isKeyPressed(Input.Keys.D)||Gdx.input.isKeyPressed(Input.Keys.RIGHT)) strafeAmount+=1f;
+        if(Gdx.input.isKeyPressed(Input.Keys.A)||Gdx.input.isKeyPressed(Input.Keys.LEFT)) strafeAmount-=1f;
+        float speed=gameMode.isSpectator()?8f:6f;
+        camera.position.mulAdd(forward,forwardAmount*speed*delta);
+        camera.position.mulAdd(right,strafeAmount*speed*delta);
+        if(Gdx.input.isKeyPressed(Input.Keys.SPACE)) camera.position.y+=speed*delta;
+        if(Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT)) camera.position.y-=speed*delta;
+        camera.position.x=MathUtils.clamp(camera.position.x,0.2f,VoxelWorld.WIDTH-0.2f);
+        camera.position.z=MathUtils.clamp(camera.position.z,0.2f,VoxelWorld.DEPTH-0.2f);
+        camera.position.y=MathUtils.clamp(camera.position.y,1f,VoxelWorld.HEIGHT+24f);
+        onGround=false;
+        verticalVelocity=0f;
+        if(moveForward!=0f||moveStrafe!=0f) {
+            if(gameMode.usesHunger()) stats.addExhaustion(delta*0.12f);
+        }
+    }
+
+    private void handlePlayerDeath() {
+        boolean mayRespawn=gameMode.recordPlayerDeath();
+        if(!mayRespawn) {
+            status="HARDCORE DEATH • THIS WORLD IS PERMANENTLY LOCKED";
+            saveWorld(false);
+            screen=Screen.TITLE;
+            return;
+        }
+        // The current prototype has no dropped-item entity container, so retain items
+        // rather than silently deleting an entire survival inventory on respawn.
+        respawn();
+    }
+
+    private boolean correctToolFor(BlockRegistry.BlockType block) {
+        if(block==null||block.getHardness()>=100f) return false;
+        String id=block.getId();
+        String held=inventory.getSelectedItemId();
+        if(id.contains("ore")||id.contains("stone")||id.contains("deepslate")
+                ||id.contains("obsidian")||id.contains("bricks")) {
+            return held!=null&&held.contains("pickaxe");
+        }
+        if(id.contains("log")||id.contains("wood")||id.contains("planks")
+                ||id.contains("fence")||id.contains("door")) {
+            return held!=null&&held.contains("axe");
+        }
+        if(id.contains("dirt")||id.contains("sand")||id.contains("gravel")
+                ||id.contains("mud")||id.contains("clay")||id.contains("snow")) {
+            return held!=null&&held.contains("shovel");
+        }
+        return true;
+    }
+
+    private boolean adventurePlaceAllowed(String itemId) {
+        return itemId!=null && (itemId.contains("torch") || itemId.contains("button")
+                || itemId.contains("lever") || itemId.contains("door")
+                || itemId.contains("sign") || itemId.contains("pressure_plate"));
     }
 
     private boolean collides(float x,float eyeY,float z) {
@@ -297,17 +413,17 @@ public final class VoxelGame extends ApplicationAdapter {
     }
 
     private void updateMobs(float delta) {
-        Iterator<SurvivalSystems.Mob> iterator=mobs.iterator();
-        while (iterator.hasNext()) {
-            SurvivalSystems.Mob mob=iterator.next();
-            if (!mob.isAlive()) { iterator.remove(); continue; }
-            float damage=mob.tick(delta,camera.position.x,camera.position.y,camera.position.z);
+        Iterator<CreatureSystems.Creature> iterator=mobs.iterator();
+        while(iterator.hasNext()) {
+            CreatureSystems.Creature mob=iterator.next();
+            if(!mob.isAlive()) { iterator.remove(); continue; }
+            mob.tick(delta,camera.position.x,camera.position.y,camera.position.z);
             float x=MathUtils.clamp(mob.getX(),1,VoxelWorld.WIDTH-2);
             float z=MathUtils.clamp(mob.getZ(),1,VoxelWorld.DEPTH-2);
             mob.setPosition(x,world.getTopSolidY(MathUtils.floor(x),MathUtils.floor(z))+1f,z);
-            if (damage>0f) {
-                stats.damage(damage);
-                status="A zombie hit you!";
+            if(!gameMode.isInvulnerable() && mob.canAttackTarget(camera.position.x,camera.position.z)) {
+                stats.damage(mob.getAttackDamage());
+                status=mob.getKind().name()+" attacked you!";
             }
         }
     }
@@ -315,72 +431,93 @@ public final class VoxelGame extends ApplicationAdapter {
     private void renderMobs() {
         mobShapes.setProjectionMatrix(camera.combined);
         mobShapes.begin(ShapeRenderer.ShapeType.Filled);
-        for (SurvivalSystems.Mob mob:mobs) {
-            if (!mob.isAlive()) continue;
-            if ("zombie".equals(mob.getType())) mobShapes.setColor(0.22f,0.55f,0.28f,1f);
-            else if ("sheep".equals(mob.getType())) mobShapes.setColor(0.88f,0.88f,0.82f,1f);
-            else mobShapes.setColor(0.48f,0.31f,0.18f,1f);
-            float height="zombie".equals(mob.getType())?1.75f:1.1f;
-            float width="zombie".equals(mob.getType())?0.55f:0.85f;
+        for(CreatureSystems.Creature mob:mobs) {
+            if(!mob.isAlive()) continue;
+            CreatureSystems.Temperament temperament=mob.getDefinition().getTemperament();
+            if(temperament==CreatureSystems.Temperament.HOSTILE) mobShapes.setColor(0.55f,0.22f,0.18f,1f);
+            else if(temperament==CreatureSystems.Temperament.BOSS) mobShapes.setColor(0.31f,0.14f,0.42f,1f);
+            else if(temperament==CreatureSystems.Temperament.UTILITY) mobShapes.setColor(0.58f,0.64f,0.68f,1f);
+            else if(temperament==CreatureSystems.Temperament.NEUTRAL) mobShapes.setColor(0.68f,0.52f,0.26f,1f);
+            else mobShapes.setColor(0.83f,0.83f,0.77f,1f);
+            float height=mob.getDefinition().isBoss()?2.8f:
+                    (temperament==CreatureSystems.Temperament.HOSTILE?1.65f:1.05f);
+            float width=mob.getDefinition().isBoss()?1.5f:
+                    (temperament==CreatureSystems.Temperament.HOSTILE?0.58f:0.82f);
             mobShapes.box(mob.getX()-width/2f,mob.getY(),mob.getZ()-width/2f,width,height,width);
         }
         mobShapes.end();
     }
 
     private void breakBlock() {
+        if(gameMode.isSpectator()) { status="Spectators cannot break blocks"; return; }
         VoxelWorld.RayHit hit=world.raycast(camera.position,camera.direction,5.5f);
-        if (hit==null) return;
+        if(hit==null) return;
         BlockRegistry.BlockType type=blocks.get(world.getBlock(hit.x,hit.y,hit.z));
-        if (type==null) return;
+        if(type==null) return;
+        boolean toolReady=correctToolFor(type);
+        if(!gameMode.canBreakBlock(toolReady)) {
+            status=gameMode.getMode()==GameplayModes.Mode.ADVENTURE
+                    ?"Adventure mode requires the correct tool":"Block cannot be broken in this mode";
+            return;
+        }
         world.setBlock(hit.x,hit.y,hit.z,0);
-        int received=inventory.add(type.getId(),1);
-        stats.addExhaustion(0.15f);
-        status=received==1 ? "Collected "+type.getName() : "Inventory is full";
+        if(!gameMode.isCreative()) {
+            int received=inventory.add(type.getId(),1);
+            if(gameMode.usesHunger()) stats.addExhaustion(0.15f);
+            status=received==1?"Collected "+type.getName():"Inventory is full";
+        } else status="Creative block removed";
     }
 
     private void placeBlock() {
+        if(gameMode.isSpectator()) { status="Spectators cannot place blocks"; return; }
         VoxelWorld.RayHit hit=world.raycast(camera.position,camera.direction,5.5f);
-        if (hit==null) return;
+        if(hit==null) return;
         String itemId=inventory.getSelectedItemId();
-        if (itemId==null) { status="Select a block in the hotbar"; return; }
+        if(itemId==null) { status="Select a block in the hotbar"; return; }
         int blockId=blocks.getNumericId(itemId);
-        if (blockId==0) { status="Selected item cannot be placed"; return; }
-        if (world.getBlock(hit.previousX,hit.previousY,hit.previousZ)!=0) return;
-        if (collides(hit.previousX+0.5f,camera.position.y,hit.previousZ+0.5f)) {
+        if(blockId==0) { status="Selected item cannot be placed"; return; }
+        if(!gameMode.canPlaceBlock(adventurePlaceAllowed(itemId))) {
+            status="Adventure mode: this item is not marked placeable";
+            return;
+        }
+        if(world.getBlock(hit.previousX,hit.previousY,hit.previousZ)!=0) return;
+        if(!gameMode.isSpectator() && collides(hit.previousX+0.5f,camera.position.y,hit.previousZ+0.5f)) {
             status="Cannot place a block inside the player";
             return;
         }
         world.setBlock(hit.previousX,hit.previousY,hit.previousZ,blockId);
-        inventory.removeSelected(1);
-        stats.addExhaustion(0.05f);
+        if(gameMode.consumesPlacedBlocks()) inventory.removeSelected(1);
+        if(gameMode.usesHunger()) stats.addExhaustion(0.05f);
         status="Block placed";
     }
 
     private void attackMob() {
-        SurvivalSystems.Mob target=null;
+        if(gameMode.isSpectator()) { status="Spectators cannot attack mobs"; return; }
+        CreatureSystems.Creature target=null;
         float best=3.4f;
         Vector3 to=new Vector3();
-        for (SurvivalSystems.Mob mob:mobs) {
-            if (!mob.isAlive()) continue;
-            to.set(mob.getX()-camera.position.x,(mob.getY()+0.6f)-camera.position.y,mob.getZ()-camera.position.z);
+        for(CreatureSystems.Creature mob:mobs) {
+            if(!mob.isAlive()) continue;
+            to.set(mob.getX()-camera.position.x,(mob.getY()+0.6f)-camera.position.y,
+                    mob.getZ()-camera.position.z);
             float distance=to.len();
-            if (distance>=best) continue;
+            if(distance>=best) continue;
             to.nor();
-            if (camera.direction.dot(to)>0.72f) { best=distance; target=mob; }
+            if(camera.direction.dot(to)>0.72f) { best=distance; target=mob; }
         }
-        if (target==null) { status="No mob in reach"; return; }
-        float weaponDamage="tsi:wooden_sword".equals(inventory.getSelectedItemId())?8f:5f;
+        if(target==null) { status="No mob in reach"; return; }
+        float weaponDamage=gameMode.isCreative()?20f:
+                (inventory.getSelectedItemId()!=null&&inventory.getSelectedItemId().contains("sword")?8f:5f);
         target.damage(weaponDamage);
-        stats.addExhaustion(0.3f);
-        if (!target.isAlive()) {
-            String drop="sheep".equals(target.getType())?"tsi:wool"
-                    :("cow".equals(target.getType())?"tsi:beef":"tsi:rotten_flesh");
-            inventory.add(drop,"sheep".equals(target.getType())?1:2);
-            status="Mob defeated • loot collected";
+        if(gameMode.usesHunger()) stats.addExhaustion(0.3f);
+        if(!target.isAlive()) {
+            for(String drop:target.getDrops()) inventory.add(drop,1);
+            status=target.getKind().name()+" defeated • loot collected";
         } else status="Mob hit";
     }
 
     private void eatSelected() {
+        if(!gameMode.usesHunger()) { status="Hunger is disabled in this game mode"; return; }
         String item=inventory.getSelectedItemId();
         float food="tsi:beef".equals(item)?6f:("tsi:rotten_flesh".equals(item)?3f:0f);
         if (food<=0f) { status="Select beef or rotten flesh to eat"; return; }
@@ -421,11 +558,15 @@ public final class VoxelGame extends ApplicationAdapter {
             data.weather=weatherCycle.getWeather().name();
             data.weatherTicksUntilChange=weatherCycle.getTicksUntilChange();
             data.weatherTransition=weatherCycle.getTransitionCount();
-            for (SurvivalSystems.Mob mob:mobs) {
-                if (mob.isAlive()) data.mobs.add(new WorldSaveCodec.MobRecord(
-                        mob.getType(),mob.getX(),mob.getY(),mob.getZ(),mob.getHealth()));
+            data.gameMode=gameMode.getMode().name();
+            data.hardcoreWorldLocked=gameMode.isHardcoreWorldLocked();
+            for(CreatureSystems.Creature mob:mobs) {
+                if(mob.isAlive()) data.mobs.add(new WorldSaveCodec.MobRecord(
+                        mob.getKind().name().toLowerCase(java.util.Locale.ROOT),
+                        mob.getX(),mob.getY(),mob.getZ(),mob.getHealth()));
             }
-            FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)+".json");
+            FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)
+                    +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+".json");
             file.parent().mkdirs();
             file.writeString(WorldSaveCodec.encode(data),false,"UTF-8");
             if (announce) status="World saved locally";
@@ -436,7 +577,12 @@ public final class VoxelGame extends ApplicationAdapter {
 
     private void loadWorld() {
         try {
-            FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)+".json");
+            FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)
+                    +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+".json");
+            if(!file.exists() && gameMode.getMode()==GameplayModes.Mode.SURVIVAL) {
+                FileHandle legacy=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)+".json");
+                if(legacy.exists()) file=legacy;
+            }
             if (!file.exists()) return;
             WorldSaveCodec.SaveData data=WorldSaveCodec.decode(file.readString("UTF-8"));
             if (data.version>=2 && !activeDimension.name().equals(data.dimension)) {
@@ -460,17 +606,28 @@ public final class VoxelGame extends ApplicationAdapter {
                 worldClock.setTotalTicks(0L);
                 weatherCycle.restore(WorldSystems.Weather.CLEAR,12000L,0L);
             }
+            if(data.version>=3) {
+                if(!gameMode.getMode().name().equals(data.gameMode)) {
+                    status="Save belongs to a different game mode";
+                    return;
+                }
+                gameMode.restore(GameplayModes.Mode.valueOf(data.gameMode),data.hardcoreWorldLocked);
+                selectedMode=gameMode.getMode();
+            }
             worldTickAccumulator=0f;
             verticalVelocity=0f;
             onGround=false;
             fallStartHeight=camera.position.y;
             mobs.clear();
-            for (WorldSaveCodec.MobRecord record:data.mobs) {
-                SurvivalSystems.Mob mob=new SurvivalSystems.Mob(record.type,record.x,record.y,record.z);
+            for(WorldSaveCodec.MobRecord record:data.mobs) {
+                CreatureSystems.MobKind kind=CreatureSystems.MobKind.valueOf(
+                        record.type.toUpperCase(java.util.Locale.ROOT));
+                CreatureSystems.Creature mob=new CreatureSystems.Creature(kind,record.x,record.y,record.z);
                 mob.restoreHealth(record.health);
                 mobs.add(mob);
             }
-            status="World save loaded";
+            status=gameMode.isHardcoreWorldLocked()
+                    ?"Hardcore world is permanently locked after death":"World save loaded";
         } catch (Exception error) {
             status="Save load failed: "+error.getMessage();
         }
@@ -489,18 +646,103 @@ public final class VoxelGame extends ApplicationAdapter {
         onGround=true;
         fallStartHeight=camera.position.y;
         mobs.clear();
-        if (activeDimension==WorldSystems.Dimension.OVERWORLD) {
-            spawnMob("sheep",10,12);
-            spawnMob("cow",23,22);
-            spawnMob("zombie",7,23);
-        } else if (activeDimension==WorldSystems.Dimension.NETHER) {
-            spawnMob("zombie",9,12);
-            spawnMob("zombie",22,20);
-        } else {
-            spawnMob("zombie",16,8);
-        }
+        populateWorldMobs();
         loadWorld();
         status="Entered "+activeDimension.name()+" dimension";
+    }
+
+    private void openLanScreen() {
+        screen=Screen.LAN;
+        ensureLanEndpoint();
+    }
+
+    private void ensureLanEndpoint() {
+        if(lanEndpoint!=null&&lanEndpoint.isRunning()) return;
+        try {
+            lanEndpoint=new LanMultiplayerSystems.UdpEndpoint(LanMultiplayerSystems.DEFAULT_PORT);
+            lanEndpoint.start(this::onLanMessage);
+            lanStatus="Listening on UDP port "+LanMultiplayerSystems.DEFAULT_PORT;
+        } catch(Exception error) {
+            lanEndpoint=null;
+            lanStatus="LAN discovery could not start: "+error.getMessage();
+        }
+    }
+
+    private void discoverLan() {
+        ensureLanEndpoint();
+        if(lanEndpoint==null||!lanEndpoint.isRunning()) return;
+        lanPeers.expire(System.currentTimeMillis(),12000L);
+        try {
+            LanMultiplayerSystems.Message discover=LanMultiplayerSystems.Message.discover(
+                    lanPlayerId,"TSI Voxel Player",System.currentTimeMillis());
+            lanEndpoint.broadcast(discover,LanMultiplayerSystems.DEFAULT_PORT);
+            lanStatus="Searching local Wi-Fi/LAN for TSI Voxel hosts...";
+        } catch(Exception error) {
+            lanStatus="LAN discovery failed: "+error.getMessage();
+        }
+    }
+
+    private void onLanMessage(LanMultiplayerSystems.Message message) {
+        if(message==null||message.playerId.equals(lanPlayerId)) return;
+        if(message.type==LanMultiplayerSystems.Type.DISCOVER) {
+            LanMultiplayerSystems.UdpEndpoint endpoint=lanEndpoint;
+            if(endpoint!=null&&endpoint.isRunning()) {
+                try {
+                    endpoint.broadcast(LanMultiplayerSystems.Message.advertise(
+                            lanSessionId,lanPlayerId,"TSI Voxel World",
+                            LanMultiplayerSystems.DEFAULT_PORT,System.currentTimeMillis()),
+                            LanMultiplayerSystems.DEFAULT_PORT);
+                } catch(Exception error) {
+                    lanStatus="Could not advertise local world: "+error.getMessage();
+                }
+            }
+        } else if(message.type==LanMultiplayerSystems.Type.ADVERTISE
+                ||message.type==LanMultiplayerSystems.Type.PLAYER_STATE
+                ||message.type==LanMultiplayerSystems.Type.HEARTBEAT) {
+            lanPeers.update(message,"local-network",System.currentTimeMillis());
+            Gdx.app.postRunnable(() -> lanStatus="Found "+lanPeers.size()+" local peer(s).");
+        } else if(message.type==LanMultiplayerSystems.Type.JOIN
+                &&lanSessionId.equals(message.sessionId)) {
+            LanMultiplayerSystems.UdpEndpoint endpoint=lanEndpoint;
+            if(endpoint!=null&&endpoint.isRunning()) {
+                try {
+                    endpoint.broadcast(LanMultiplayerSystems.Message.welcome(
+                            lanSessionId,lanPlayerId,"TSI Voxel Host",System.currentTimeMillis()),
+                            LanMultiplayerSystems.DEFAULT_PORT);
+                    Gdx.app.postRunnable(() -> lanStatus=message.displayName+" requested to join. "
+                            +"Discovery handshake sent; gameplay sync is not enabled yet.");
+                } catch(Exception error) {
+                    lanStatus="Could not reply to LAN join: "+error.getMessage();
+                }
+            }
+        } else if(message.type==LanMultiplayerSystems.Type.WELCOME) {
+            lanPeers.update(message,"local-network",System.currentTimeMillis());
+            if(joiningLanSession!=null&&joiningLanSession.equals(message.sessionId)) {
+                Gdx.app.postRunnable(() -> lanStatus="LAN handshake with "+message.displayName
+                        +" succeeded. Shared-world replication is not enabled yet.");
+            }
+        } else if(message.type==LanMultiplayerSystems.Type.LEAVE) {
+            lanPeers.update(message,"local-network",System.currentTimeMillis());
+            Gdx.app.postRunnable(() -> lanStatus="A peer left the local session.");
+        }
+    }
+
+    private void joinLanPeer(int index) {
+        List<LanMultiplayerSystems.Peer> peers=lanPeers.all();
+        if(index<0||index>=peers.size()) return;
+        LanMultiplayerSystems.Peer peer=peers.get(index);
+        if(peer.getPlayerId().equals(lanPlayerId)) return;
+        ensureLanEndpoint();
+        if(lanEndpoint==null||!lanEndpoint.isRunning()) return;
+        joiningLanSession=peer.getSessionId();
+        try {
+            lanEndpoint.broadcast(LanMultiplayerSystems.Message.join(
+                    peer.getSessionId(),lanPlayerId,"TSI Voxel Player",System.currentTimeMillis()),
+                    LanMultiplayerSystems.DEFAULT_PORT);
+            lanStatus="Join request broadcast to "+peer.getDisplayName()+"...";
+        } catch(Exception error) {
+            lanStatus="LAN join request failed: "+error.getMessage();
+        }
     }
 
     private void openServerCheck() {
@@ -546,24 +788,88 @@ public final class VoxelGame extends ApplicationAdapter {
 
         if (screen==Screen.TITLE) {
             shapes.setColor(0f,0f,0f,0.68f); shapes.rect(0,0,width,height);
-            panel(width*0.5f-210,height*0.5f-150,420,300,0xFF26382D);
-            panel(width*0.5f-100,height*0.5f+29,200,52,0xFF4A803F);
-            panel(width*0.5f-100,height*0.5f-39,200,52,0xFF405C4A);
-            panel(width*0.5f-100,height*0.5f-107,200,52,0xFF40505B);
+            panel(width*0.5f-210,height*0.5f-214,420,428,0xFF26382D);
+            panel(width*0.5f-110,height*0.5f+76,220,48,0xFF4A803F);
+            panel(width*0.5f-110,height*0.5f+10,220,48,0xFF405C4A);
+            panel(width*0.5f-110,height*0.5f-56,220,48,0xFF40505B);
+            panel(width*0.5f-110,height*0.5f-122,220,48,0xFF40505B);
+            panel(width*0.5f-110,height*0.5f-188,220,48,0xFF40505B);
             shapes.end();
             batch.setProjectionMatrix(hudCamera.combined); batch.begin();
             font.getData().setScale(2.2f);
             font.setColor(0.78f,0.94f,0.70f,1f);
-            font.draw(batch,"TSI VOXEL",width*0.5f-110,height*0.5f+112);
+            font.draw(batch,"TSI VOXEL",width*0.5f-110,height*0.5f+172);
             font.getData().setScale(1f); font.setColor(Color.WHITE);
-            drawButtonText("PLAY SURVIVAL",width*0.5f-100,height*0.5f+48);
-            drawButtonText("BEDROCK SERVERS",width*0.5f-100,height*0.5f-18);
-            drawButtonText("SETTINGS",width*0.5f-100,height*0.5f-84);
+            drawButtonText("PLAY / GAME MODES",width*0.5f-95,height*0.5f+93);
+            drawButtonText("LAN MULTIPLAYER",width*0.5f-95,height*0.5f+27);
+            drawButtonText("SERVER CHECK",width*0.5f-95,height*0.5f-39);
+            drawButtonText("SETTINGS",width*0.5f-95,height*0.5f-105);
+            drawButtonText("EXIT",width*0.5f-95,height*0.5f-171);
             font.setColor(0.78f,0.83f,0.78f,1f);
-            font.draw(batch,"MODDING EDITION",width*0.5f-65,height*0.5f-125);
+            font.draw(batch,"Current mode: "+selectedMode.name(),width*0.5f-74,height*0.5f-203);
             font.getData().setScale(0.78f);
             font.draw(batch,"Independent project • Not associated with Minecraft, Mojang or Microsoft",
                     width*0.5f-198,22);
+            font.getData().setScale(1f); batch.end();
+            return;
+        }
+
+        if(screen==Screen.MODE_SELECT) {
+            shapes.setColor(0f,0f,0f,0.78f); shapes.rect(0,0,width,height);
+            panel(width/2f-220,height/2f-190,440,380,0xFF26382D);
+            float selectedY=height/2f+105f-selectedMode.ordinal()*53f;
+            panel(width/2f-190,selectedY-22f,380,43,0xFF526E42);
+            shapes.end();
+            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
+            font.getData().setScale(1.45f); font.setColor(Color.WHITE);
+            font.draw(batch,"SELECT GAME MODE",width/2f-125,height/2f+155);
+            font.getData().setScale(0.88f);
+            String[] descriptions={
+                "Health, hunger, resources and hostile mobs",
+                "Unlimited catalogue, free blocks, flight and invulnerability",
+                "Survival rules: one death permanently locks this save",
+                "Mining requires the correct tool; placement needs permission",
+                "Noclip flight: no damage, mining or block placement"
+            };
+            GameplayModes.Mode[] modes=GameplayModes.Mode.values();
+            for(int i=0;i<modes.length;i++) {
+                float y=height/2f+105f-i*53f;
+                font.draw(batch,(i+1)+". "+modes[i].name(),width/2f-175,y+5);
+                font.getData().setScale(0.68f);
+                font.draw(batch,descriptions[i],width/2f-150,y-13);
+                font.getData().setScale(0.88f);
+            }
+            font.getData().setScale(0.9f);
+            font.draw(batch,"Tap a mode to start • tap below the list to go back",
+                    width/2f-170,height/2f-165);
+            font.getData().setScale(1f); batch.end();
+            return;
+        }
+
+        if(screen==Screen.LAN) {
+            shapes.setColor(0f,0f,0f,0.76f); shapes.rect(0,0,width,height);
+            panel(width/2f-230,height/2f-210,460,420,0xFF26382D);
+            panel(width/2f-170,height/2f+75,340,48,0xFF4A803F);
+            shapes.end();
+            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
+            font.getData().setScale(1.45f); font.setColor(Color.WHITE);
+            font.draw(batch,"LOCAL LAN MULTIPLAYER",width/2f-145,height/2f+160);
+            font.getData().setScale(1f);
+            drawButtonText("DISCOVER LOCAL WORLDS",width/2f-125,height/2f+92);
+            font.getData().setScale(0.82f);
+            font.draw(batch,"Nearby peers: "+lanPeers.size(),width/2f-180,height/2f+53);
+            List<LanMultiplayerSystems.Peer> peers=lanPeers.all();
+            for(int i=0;i<Math.min(5,peers.size());i++) {
+                LanMultiplayerSystems.Peer peer=peers.get(i);
+                font.draw(batch,(i+1)+". "+peer.getDisplayName()+"  •  TAP TO JOIN",
+                        width/2f-175,height/2f+18-i*34f);
+            }
+            font.getData().setScale(0.7f);
+            font.draw(batch,lanStatus,width/2f-180,height/2f-110);
+            font.draw(batch,"LAN prototype: account auth and world sync are not enabled.",
+                    width/2f-180,height/2f-135);
+            font.getData().setScale(0.9f);
+            font.draw(batch,"BACK",width/2f-28,height/2f-174);
             font.getData().setScale(1f); batch.end();
             return;
         }
@@ -603,6 +909,7 @@ public final class VoxelGame extends ApplicationAdapter {
                 } else font.draw(batch,Integer.toString(i+1),width-320+i*35,42);
             }
             font.getData().setScale(0.86f);
+            font.draw(batch,"MODE: "+gameMode.getMode().name(),24,height-90);
             font.draw(batch,"MOVE",25,112);
             font.draw(batch,"LOOK: DRAG RIGHT",115,112);
             font.draw(batch,"MINE",width-310,91);
@@ -629,15 +936,37 @@ public final class VoxelGame extends ApplicationAdapter {
         font.draw(batch,title,width/2f-105,height/2f+155);
         font.getData().setScale(0.9f);
         if (screen==Screen.INVENTORY) {
-            font.draw(batch,"Tap an item row to select a hotbar slot",width/2f-180,height/2f+118);
-            for (int i=0;i<SurvivalSystems.Inventory.SIZE;i++) {
-                int col=i%6,row=i/6;
-                float x=width/2f-195f+col*65f;
-                float y=height/2f+82f-row*38f;
-                String id=inventory.getItemId(i);
-                String label=id==null?"Empty":id.substring(id.indexOf(':')+1);
-                if (label.length()>6) label=label.substring(0,6);
-                font.draw(batch,(i+1)+". "+label+" x"+inventory.getCount(i),x,y);
+            if(gameMode.isCreative()) {
+                List<String> creativeItems=creativeItemIds();
+                int pages=Math.max(1,(creativeItems.size()+35)/36);
+                creativeCatalogPage=MathUtils.clamp(creativeCatalogPage,0,pages-1);
+                font.draw(batch,"CREATIVE CATALOGUE • PAGE "+(creativeCatalogPage+1)+"/"+pages,
+                        width/2f-180,height/2f+118);
+                font.getData().setScale(0.68f);
+                font.draw(batch,"Tap LEFT / RIGHT in the header to change pages",
+                        width/2f-160,height/2f+101);
+                font.getData().setScale(0.9f);
+                for(int i=0;i<36;i++) {
+                    int index=creativeCatalogPage*36+i;
+                    String id=index<creativeItems.size()?creativeItems.get(index):null;
+                    String label=id==null?"":id.substring(id.indexOf(':')+1);
+                    if(label.length()>8) label=label.substring(0,8);
+                    int col=i%6,row=i/6;
+                    float x=width/2f-195f+col*65f;
+                    float y=height/2f+82f-row*38f;
+                    font.draw(batch,(i+1)+". "+label,x,y);
+                }
+            } else {
+                font.draw(batch,"Tap an item row to select a hotbar slot",width/2f-180,height/2f+118);
+                for(int i=0;i<SurvivalSystems.Inventory.SIZE;i++) {
+                    int col=i%6,row=i/6;
+                    float x=width/2f-195f+col*65f;
+                    float y=height/2f+82f-row*38f;
+                    String id=inventory.getItemId(i);
+                    String label=id==null?"Empty":id.substring(id.indexOf(':')+1);
+                    if(label.length()>6) label=label.substring(0,6);
+                    font.draw(batch,(i+1)+". "+label+" x"+inventory.getCount(i),x,y);
+                }
             }
         } else if (screen==Screen.CRAFTING) {
             font.draw(batch,"Tap a recipe to craft it from your inventory",width/2f-180,height/2f+112);
@@ -671,6 +1000,40 @@ public final class VoxelGame extends ApplicationAdapter {
         font.setColor(0.78f,0.84f,0.78f,1f);
         font.draw(batch,"MODDING EDITION • Independent voxel game",width/2f-125,28);
         font.getData().setScale(1f); batch.end();
+    }
+
+    private List<String> creativeItemIds() {
+        List<String> ids=new ArrayList<>();
+        for(BlockRegistry.BlockType block:blocks.all()) ids.add(block.getId());
+        for(ItemCatalog.ItemDefinition item:ItemCatalog.standard().all()) {
+            if(!ids.contains(item.getId())) ids.add(item.getId());
+        }
+        return ids;
+    }
+
+    private void beginSelectedMode() {
+        gameMode=new GameplayModes.Session(selectedMode);
+        stats.restore(20f,20f);
+        inventory.clear();
+        creativeCatalogPage=0;
+        if(gameMode.isCreative()) {
+            List<String> initial=creativeItemIds();
+            for(int i=0;i<Math.min(9,initial.size());i++) inventory.setSlot(i,initial.get(i),64);
+        } else {
+            inventory.add("tsi:grass",16);
+            inventory.add("tsi:wood",8);
+            inventory.add("tsi:stone",8);
+        }
+        mobs.clear();
+        screen=Screen.WORLD;
+        populateWorldMobs();
+        loadWorld();
+        if(!gameMode.canEnterWorld()) {
+            screen=Screen.TITLE;
+            status="HARDCORE WORLD LOCKED • choose a different mode or create a separate save";
+            return;
+        }
+        status="Started "+gameMode.getMode().name()+" mode";
     }
 
     private int textureForItem(String id) {
@@ -726,6 +1089,7 @@ public final class VoxelGame extends ApplicationAdapter {
         if (mobShapes!=null) mobShapes.dispose();
         if (batch!=null) batch.dispose();
         if (font!=null) font.dispose();
+        if(lanEndpoint!=null) lanEndpoint.close();
         networkExecutor.shutdownNow();
     }
 
@@ -735,16 +1099,32 @@ public final class VoxelGame extends ApplicationAdapter {
             float x=screenX, y=height-screenY;
             if (screen==Screen.TITLE) {
                 float center=height/2f;
-                if (x>width/2f-120&&x<width/2f+120) {
-                    if (y>center+20&&y<center+90) { screen=Screen.WORLD; status="Survival world loaded"; }
-                    else if (y>center-45&&y<center+18) { screen=Screen.SERVERS; }
-                    else if (y>center-110&&y<center-48) { settingsFromTitle=true; screen=Screen.SETTINGS; }
+                if(x>width/2f-130&&x<width/2f+130) {
+                    if(y>center+55&&y<center+125) screen=Screen.MODE_SELECT;
+                    else if(y>center+2&&y<=center+65) openLanScreen();
+                    else if(y>center-65&&y<=center-2) screen=Screen.SERVERS;
+                    else if(y>center-132&&y<=center-68) { settingsFromTitle=true; screen=Screen.SETTINGS; }
+                    else if(y>center-198&&y<=center-133) Gdx.app.exit();
                 }
+                return true;
+            }
+            if(screen==Screen.MODE_SELECT) {
+                float center=height/2f;
+                if(y>center+72&&y<center+130) { selectedMode=GameplayModes.Mode.SURVIVAL; beginSelectedMode(); }
+                else if(y>center+19&&y<=center+72) { selectedMode=GameplayModes.Mode.CREATIVE; beginSelectedMode(); }
+                else if(y>center-34&&y<=center+19) { selectedMode=GameplayModes.Mode.HARDCORE; beginSelectedMode(); }
+                else if(y>center-87&&y<=center-34) { selectedMode=GameplayModes.Mode.ADVENTURE; beginSelectedMode(); }
+                else if(y>center-140&&y<=center-87) { selectedMode=GameplayModes.Mode.SPECTATOR; beginSelectedMode(); }
+                else if(y<=center-145) screen=Screen.TITLE;
                 return true;
             }
             if (screen==Screen.WORLD) {
                 if (x>width-110 && y>height-215 && y<height-155) { switchDimension(); return true; }
-                if (x>width-100 && y>height-85 && y<height-20) { verticalVelocity=8.2f; onGround=false; fallStartHeight=camera.position.y; return true; }
+                if (x>width-100 && y>height-85 && y<height-20) {
+                    if(gameMode.canFly()) camera.position.y=Math.min(VoxelWorld.HEIGHT+24,camera.position.y+1f);
+                    else { verticalVelocity=8.2f; onGround=false; fallStartHeight=camera.position.y; }
+                    return true;
+                }
                 if (x>width-100 && y>height-150 && y<height-85) { eatSelected(); return true; }
                 if (y<75 && x>width-345 && x<width-275) { breakBlock(); return true; }
                 if (y<75 && x>width-275 && x<width-210) { placeBlock(); return true; }
@@ -759,16 +1139,28 @@ public final class VoxelGame extends ApplicationAdapter {
                 lookPointer=pointer; lastLookX=x; lastLookY=screenY; return true;
             }
             if (screen==Screen.INVENTORY) {
-                if (x>width/2f-200&&x<width/2f+200&&y>height/2f-125&&y<height/2f+100) {
+                if(gameMode.isCreative() && y>height/2f+94 && y<height/2f+135) {
+                    int pages=Math.max(1,(creativeItemIds().size()+35)/36);
+                    creativeCatalogPage=MathUtils.clamp(creativeCatalogPage+(x<width/2f?-1:1),0,pages-1);
+                    return true;
+                }
+                if(x>width/2f-200&&x<width/2f+200&&y>height/2f-125&&y<height/2f+100) {
                     int col=MathUtils.clamp((int)((x-(width/2f-195))/65f),0,5);
                     int row=MathUtils.clamp((int)((height/2f+82-y)/38f),0,5);
                     int slot=row*6+col;
-                    if (slot<SurvivalSystems.Inventory.HOTBAR_SIZE) {
+                    if(gameMode.isCreative()) {
+                        List<String> items=creativeItemIds();
+                        int index=creativeCatalogPage*36+slot;
+                        if(index<items.size()) {
+                            inventory.setSlot(inventory.getSelectedSlot(),items.get(index),1);
+                            status="Creative item selected: "+items.get(index);
+                        }
+                    } else if(slot<SurvivalSystems.Inventory.HOTBAR_SIZE) {
                         inventory.selectSlot(slot);
                     } else {
                         inventory.swapSlots(slot,inventory.getSelectedSlot());
                     }
-                    status="Inventory slot "+(slot+1)+" selected / moved to hotbar";
+                    if(!gameMode.isCreative()) status="Inventory slot "+(slot+1)+" selected / moved to hotbar";
                 } else screen=Screen.WORLD;
                 return true;
             }
@@ -798,6 +1190,19 @@ public final class VoxelGame extends ApplicationAdapter {
                     camera.fieldOfView=fov;
                     camera.update();
                 } else screen=settingsFromTitle?Screen.TITLE:Screen.PAUSE;
+                return true;
+            }
+            if(screen==Screen.LAN) {
+                float center=height/2f;
+                if(y>center+70&&y<center+130) discoverLan();
+                else if(y<=center+55&&y>center-130) {
+                    int index=Math.max(0,(int)((center+35-y)/34f));
+                    joinLanPeer(index);
+                } else if(y<center-145) {
+                    if(lanEndpoint!=null) lanEndpoint.close();
+                    lanEndpoint=null;
+                    screen=Screen.TITLE;
+                }
                 return true;
             }
             if (screen==Screen.SERVERS) {
@@ -838,7 +1243,11 @@ public final class VoxelGame extends ApplicationAdapter {
             if (keycode==Input.Keys.ESCAPE||keycode==Input.Keys.BACK) {
                 if (screen==Screen.WORLD) { saveWorld(false); screen=Screen.PAUSE; }
                 else if (screen==Screen.INVENTORY||screen==Screen.CRAFTING) screen=Screen.WORLD;
-                else screen=Screen.TITLE;
+                else if(screen==Screen.LAN) {
+                    if(lanEndpoint!=null) lanEndpoint.close();
+                    lanEndpoint=null;
+                    screen=Screen.TITLE;
+                } else screen=Screen.TITLE;
                 return true;
             }
             if (screen==Screen.WORLD) {

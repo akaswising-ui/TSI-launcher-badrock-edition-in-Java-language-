@@ -10,7 +10,13 @@ public class CreatureSystemsTest {
         assertEquals(CreatureSystems.Temperament.HOSTILE,
                 CreatureSystems.definition(CreatureSystems.MobKind.CREEPER).getTemperament());
         assertTrue(CreatureSystems.definition(CreatureSystems.MobKind.ENDER_DRAGON).isBoss());
-        assertTrue(CreatureSystems.allDefinitions().size() >= 15);
+        assertTrue(CreatureSystems.allDefinitions().size() >= 80);
+        assertEquals(CreatureSystems.MobKind.values().length,
+                CreatureSystems.allDefinitions().size());
+        assertEquals(WorldSystems.Dimension.NETHER,
+                CreatureSystems.definition(CreatureSystems.MobKind.BLAZE).getNaturalDimension());
+        assertEquals(WorldSystems.Dimension.END,
+                CreatureSystems.definition(CreatureSystems.MobKind.SHULKER).getNaturalDimension());
     }
 
     @Test public void passiveCreaturesCanBreedAfterFeeding() {
@@ -35,6 +41,7 @@ public class CreatureSystemsTest {
             tamed = wolf.tryTame("tsi:bone", "player-one", seed);
             if (tamed) {
                 assertTrue(wolf.isTamed());
+                assertEquals("player-one", wolf.getOwnerId());
                 wolf.setSitting(true);
                 assertTrue(wolf.isSitting());
             }

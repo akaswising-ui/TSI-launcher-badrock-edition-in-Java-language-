@@ -1,44 +1,49 @@
 # TSI Voxel roadmap
 
-## Implemented in the current 0.5.1 development branch
+## Implemented in development version 0.6.0
 
-- [x] Original runtime-generated pixel-art texture atlas and UV-mapped chunk meshes.
-- [x] Expanded block registry for ores, stone variants, fluids, crops, doors, containers, stations, redstone components and dimension materials.
-- [x] Seeded biome sampling for plains, forest, desert, savanna, snowy plains, jungle, swamp, mountains, ocean and deep ocean.
-- [x] Finite Overworld terrain with height variation, water, cave pockets, ore layers, vegetation and starter structure templates.
-- [x] Separate Nether cavern/lava/ore generator and End island/obsidian-pillar generator.
-- [x] In-game dimension switching and separate local saves for Overworld, Nether and End.
-- [x] Persistent day/night clock and seeded clear/rain/thunder cycle.
-- [x] Health, hunger, exhaustion, starvation, healing, respawn and fall damage.
-- [x] 36-slot inventory and 9-slot hotbar, block drops/placement and starter crafting.
-- [x] Item catalogue for blocks, tools, weapons, armor, food, crops, ores, materials and utilities.
-- [x] Core equipment/armor mitigation, durability, XP and enchantment APIs.
-- [x] Core furnace/smelting/fuel and brewing APIs.
-- [x] Core crop growth/harvest, container storage, door state, redstone attenuation and fishing APIs.
-- [x] Expanded creature catalogue for passive, neutral, hostile and boss types.
-- [x] Creature simulation APIs for movement, attacks, spawn rules, taming, breeding, follow/sit behavior and drops.
-- [x] Version 2 world-save fields for time, dimension and weather, with version 1 read compatibility.
-- [x] Tests for world sampling, clock/weather, item catalogue, survival systems, farming, containers, redstone, fishing, creatures and save compatibility.
+- [x] Five selectable modes: Survival, Creative, Hardcore, Adventure and Spectator.
+- [x] Mode-specific movement, flight, damage, hunger, block-break and block-placement rules.
+- [x] Saved Hardcore death lock and separate save paths for each mode/dimension.
+- [x] Creative paged catalogue and unlimited block placement.
+- [x] Generated 800+ namespaced block ID registry with wood, colour, stone, ore and functional variants.
+- [x] Item-aware stack rules and wood/stone/iron/diamond/netherite equipment catalogue.
+- [x] Expanded crafting recipes for starter blocks, tools, furnace, chest, door, torch, lever and bow.
+- [x] 80+ creature definitions across passive, neutral, hostile, boss and utility categories.
+- [x] Per-dimension creature definitions and biome-aware spawn rules.
+- [x] Creature AI primitives for movement, attacks, spawn rules, taming, breeding, follow/sit behavior and drops.
+- [x] Expanded biome taxonomy and cave biome sampling.
+- [x] Overworld structure templates including igloos, witch huts, shipwrecks, monuments, mansions, coral reefs, stronghold rooms and trial chambers.
+- [x] Nether Fortress/Bastion and End City template generation.
+- [x] Persistent world clock, weather, dimensions, game mode and mob save data.
+- [x] Redstone network primitives for wires, repeaters, comparators, observers, target pulses, pistons, doors, lamps, hoppers and automation triggers.
+- [x] LAN UDP discovery, versioned packet codec, peer expiry and discovery/join/welcome handshake.
+- [x] Resource pack manifest registry, safe asset path validation and player-skin PNG dimension validation.
+- [x] Tests for block count/registry, game modes, mobs, redstone, LAN packets, community content, save compatibility and world generation.
 
 ## Still incomplete
 
-- [ ] Infinite chunk streaming, large world heights, save migration across world-generation versions, advanced lighting and more realistic biome blending.
-- [ ] Full structure generation: strongholds, complete villages, temples, monuments, mineshaft networks, mansions and all generated structures.
-- [ ] More complete fluid simulation, swimming, waterlogging, ladders, step-up collision, boats and minecarts.
-- [ ] Wire the new farming, chest, furnace, enchanting, brewing, armor, redstone and fishing core APIs into complete in-game block screens and interactions.
-- [ ] Full item-stack rendering, armor slots, tool wear UI, experience bar, enchantment feedback and crafting data packs.
-- [ ] Full creature spawn loop and rendering for the expanded catalogue, boss encounters, navigation/pathfinding, animation, breeding cooldowns and tame companion commands.
-- [ ] More crops, farm animals, fishing catches, food effects, status effects, potions and world hazards.
-- [ ] Full redstone components and circuit semantics: repeaters, comparators, pistons, observers, dispensers, hoppers, clocks and update-order rules.
-- [ ] Complete Nether and End gameplay, portal block activation, boss arenas, dimension-specific entity spawning and dimension travel rules.
-- [ ] Authenticated Bedrock sign-in, Xbox identity, NetherNet/WebRTC negotiation, encrypted session channels, versioned Bedrock packet codecs and end-to-end multiplayer replication.
-- [ ] Complete Java Edition Forge/Fabric compatibility and full Bedrock mcpack/mcaddon Script API compatibility.
-- [ ] Device QA, performance profiling and APK testing across supported Android versions and chipsets.
+- [ ] Infinite chunks, large world heights, seed selection UI, world options, chunk persistence and robust version migration.
+- [ ] Complete biome-specific decoration, rivers, beaches, full cave carving, lush-cave vegetation, dripstone formations and deep-dark gameplay.
+- [ ] Full structure blueprints and loot: large villages, strongholds, mansions, monuments, trial chambers, bastions, fortresses and End Cities.
+- [ ] Full block-state and block-entity simulation: door halves, fluid flow, crop stages in the renderer, container screens and workstation screens.
+- [ ] Full 800+ block art coverage; the current 24-tile atlas still reuses generated tile art and palette tints.
+- [ ] Durability and enchantment state stored per inventory stack; armor slots and shield blocking in the live HUD.
+- [ ] Full food effects, potion effects, status effects, brewing UI and recipe data packs.
+- [ ] Redstone update order, repeaters/comparators as block entities, sticky-piston movement, observers wired to world changes, hoppers transferring actual item stacks, dispensers and real automated farm harvesting.
+- [ ] Unique creature models, animations, pathfinding, group behavior, spawn caps by chunk, baby growth, tame command UI and boss encounters.
+- [ ] Proper Survival death item drops and world respawn anchors; Hardcore lock UI with explicit world-deletion/export controls.
+- [ ] LAN server authority, direct peer addressing, player transform replication, chat delivery, block/inventory synchronization, reconnect and network security.
+- [ ] Microsoft/Xbox account authentication, Bedrock protocol codecs, encrypted Bedrock session transport and Java/Bedrock cross-play.
+- [ ] Full online servers/friends/account flows.
+- [ ] Resource pack ZIP import/export, texture loading/replacement, skin model rendering, behavior-pack/script runtime and .mcpack/.mcaddon compatibility.
+- [ ] Full Forge/Fabric compatibility.
+- [ ] Device QA, profiling and performance tests across supported Android devices.
 
-## Compatibility notes
+## Compatibility and honesty notes
 
-The project is an independent voxel sandbox. It does not use Minecraft source code, textures, sounds or proprietary assets. Shared sandbox concepts are implemented with original TSI Voxel code.
+TSI Voxel is an independent voxel sandbox. It does not use Minecraft source code, textures, sounds or proprietary assets.
 
-A successful NetherNet metadata probe is not a multiplayer login. The current server tool only reads the /v1/join metadata endpoint. The current tmod block loader is not a Forge/Fabric or full Bedrock add-on runtime.
+The local UDP protocol is a TSI-specific discovery and message format, not Bedrock networking. It is not yet safe for public internet play and does not synchronize the live world. The server metadata probe is not authenticated Bedrock login.
 
-The current world generator is intentionally finite (32 x 32 x 32). The next major engine step is chunk streaming and world persistence before adding large structure catalogues.
+The current world size remains finite (32 x 32 x 32). The next major engine work is chunk streaming and persistence, followed by block/entity simulation and full network replication.
