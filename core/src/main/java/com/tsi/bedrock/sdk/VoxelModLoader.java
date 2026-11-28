@@ -145,7 +145,8 @@ public final class VoxelModLoader {
                     throw new IOException("Block hardness must be a number.", error);
                 }
             }
-            if (!Float.isFinite(hardness) || hardness < 0.1f || hardness > 100f) {
+            if (Float.isNaN(hardness) || Float.isInfinite(hardness)
+                    || hardness < 0.1f || hardness > 100f) {
                 throw new IOException("Block hardness must be between 0.1 and 100.");
             }
 
