@@ -18,6 +18,7 @@ import com.badlogic.gdx.math.Vector3;
 import com.tsi.bedrock.sdk.SurvivalSystems;
 import com.tsi.bedrock.sdk.VoxelModLoader;
 import com.tsi.bedrock.sdk.WorldSaveCodec;
+import com.tsi.bedrock.sdk.WorldSystems;
 
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -56,6 +57,9 @@ public final class VoxelGame extends ApplicationAdapter {
     private final SurvivalSystems.PlayerStats stats=new SurvivalSystems.PlayerStats();
     private final SurvivalSystems.Inventory inventory=new SurvivalSystems.Inventory();
     private final SurvivalSystems.CraftingManager crafting=new SurvivalSystems.CraftingManager();
+    private final WorldSystems.WorldClock worldClock=new WorldSystems.WorldClock();
+    private final WorldSystems.WeatherCycle weatherCycle=
+            new WorldSystems.WeatherCycle(VoxelWorld.DEFAULT_SEED);
     private final List<SurvivalSystems.Mob> mobs=new ArrayList<>();
     private final ExecutorService networkExecutor=Executors.newSingleThreadExecutor();
 
@@ -75,6 +79,7 @@ public final class VoxelGame extends ApplicationAdapter {
     private boolean settingsFromTitle;
     private float exhaustionTimer;
     private float autosaveTimer;
+    private float worldTickAccumulator;
     private float fov=70f;
     private int loadedMods;
     private String status="World generated";
@@ -165,11 +170,15 @@ public final class VoxelGame extends ApplicationAdapter {
             updatePlayer(delta);
             updateMobs(delta);
             stats.tick(delta);
+            tickEnvironment(delta);
             autosaveTimer+=delta;
             if (autosaveTimer>=90f) { autosaveTimer=0f; saveWorld(false); }
         }
 
-        Gdx.gl.glClearColor(0.48f,0.70f,0.84f,1f);
+        float daylight=daylightFactor();
+        float weatherDim=weatherCycle.getWeather()==WorldSystems.Weather.CLEAR?1f:0.72f;
+        Gdx.gl.glClearColor(0.48f*daylight*weatherDim,
+                0.70f*daylight*weatherDim,0.84f*daylight*weatherDim,1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT|GL20.GL_DEPTH_BUFFER_BIT);
         camera.update();
         worldShader.bind();
@@ -179,6 +188,32 @@ public final class VoxelGame extends ApplicationAdapter {
         world.render(worldShader);
         renderMobs();
         renderHud();
+    }
+
+    private void tickEnvironment(float delta) {
+        worldTickAccumulator+=delta*20f;
+        long ticks=(long)worldTickAccumulator;
+        if (ticks<=0L) return;
+        worldTickAccumulator-=ticks;
+        worldClock.advance(ticks);
+        weatherCycle.tick(ticks);
+    }
+
+    private float daylightFactor() {
+        int time=worldClock.getTimeOfDay();
+        if (time>=13000 && time<23000) return 0.20f;
+        if (time>=11000 && time<13000) return 0.55f;
+        if (time>=23000 || time<1000) return 0.35f;
+        if (time>=1000 && time<3000) return 0.65f;
+        return 1f;
+    }
+
+    private String environmentLabel() {
+        int minutes=(worldClock.getTimeOfDay()*24*60)/WorldSystems.DAY_LENGTH_TICKS;
+        int hour=(minutes/60)%24;
+        int minute=minutes%60;
+        String clock=(hour<10?"0":"")+hour+":"+(minute<10?"0":"")+minute;
+        return "DAY "+(worldClock.getDay()+1)+"  "+clock+"  "+weatherCycle.getWeather();
     }
 
     private void updatePlayer(float delta) {
@@ -380,6 +415,11 @@ public final class VoxelGame extends ApplicationAdapter {
             data.inventoryIds=inventory.copyItemIds();
             data.inventoryCounts=inventory.copyCounts();
             data.selectedSlot=inventory.getSelectedSlot();
+            data.totalWorldTicks=worldClock.getTotalTicks();
+            data.dimension=WorldSystems.Dimension.OVERWORLD.name();
+            data.weather=weatherCycle.getWeather().name();
+            data.weatherTicksUntilChange=weatherCycle.getTicksUntilChange();
+            data.weatherTransition=weatherCycle.getTransitionCount();
             for (SurvivalSystems.Mob mob:mobs) {
                 if (mob.isAlive()) data.mobs.add(new WorldSaveCodec.MobRecord(
                         mob.getType(),mob.getX(),mob.getY(),mob.getZ(),mob.getHealth()));
@@ -407,6 +447,15 @@ public final class VoxelGame extends ApplicationAdapter {
             camera.position.set(data.playerX,data.playerY,data.playerZ);
             stats.restore(data.health,data.hunger);
             inventory.restore(data.inventoryIds,data.inventoryCounts,data.selectedSlot);
+            if (data.version>=2) {
+                worldClock.setTotalTicks(data.totalWorldTicks);
+                weatherCycle.restore(WorldSystems.Weather.valueOf(data.weather),
+                        data.weatherTicksUntilChange,data.weatherTransition);
+            } else {
+                worldClock.setTotalTicks(0L);
+                weatherCycle.restore(WorldSystems.Weather.CLEAR,12000L,0L);
+            }
+            worldTickAccumulator=0f;
             verticalVelocity=0f;
             onGround=false;
             fallStartHeight=camera.position.y;
@@ -510,6 +559,7 @@ public final class VoxelGame extends ApplicationAdapter {
             font.draw(batch,"HUNGER  "+Math.round(stats.getHunger())+"/20",24,height-43);
             font.draw(batch,status,24,48);
             font.getData().setScale(0.72f);
+            font.draw(batch,environmentLabel(),24,height-76);
             for (int i=0;i<9;i++) {
                 String id=inventory.getItemId(i);
                 if (id!=null) {
