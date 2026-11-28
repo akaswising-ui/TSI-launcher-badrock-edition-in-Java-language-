@@ -100,8 +100,18 @@ public final class CommunityContentSystems {
             entry.enabled=enabled; return true;
         }
         public synchronized boolean move(String id,int priority) {
-            Entry entry=packs.get(id); if(entry==null) return false;
-            entry.priority=Math.max(0,Math.min(Math.max(0,packs.size()-1),priority));
+            Entry entry=packs.get(id);
+            if(entry==null) return false;
+            List<Entry> ordered=new ArrayList<>(packs.values());
+            Collections.sort(ordered,new Comparator<Entry>() {
+                @Override public int compare(Entry first,Entry second) {
+                    return Integer.compare(first.priority,second.priority);
+                }
+            });
+            ordered.remove(entry);
+            int target=Math.max(0,Math.min(ordered.size(),priority));
+            ordered.add(target,entry);
+            for(int i=0;i<ordered.size();i++) ordered.get(i).priority=i;
             return true;
         }
         public synchronized List<PackManifest> enabled(PackType type) {
