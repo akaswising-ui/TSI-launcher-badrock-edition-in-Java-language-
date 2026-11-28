@@ -380,8 +380,8 @@ public final class CraftingSystems {
                 new String[]{"I", "F"}, key('I', "tsi:iron_ingot", 'F', "tsi:flint"));
         book.addShaped("shears", "tsi:shears", 1, Station.PLAYER,
                 new String[]{" I", "I "}, key('I', "tsi:iron_ingot"));
-        book.addShapeless("iron_nugget_from_ingot", "tsi:iron_ingot", 1, Station.PLAYER,
-                ingredients("tsi:iron_ingot", 1));
+        book.addShaped("iron_nuggets_from_ingot", "tsi:iron_nugget", 9, Station.PLAYER,
+                new String[]{"I"}, key('I', "tsi:iron_ingot"));
 
         // Wood families: every species gets its own planks, slabs, stairs, doors and storage pieces.
         String[] woods = {"oak","spruce","birch","jungle","acacia","dark_oak","mangrove",
@@ -397,7 +397,6 @@ public final class CraftingSystems {
             String fence = "tsi:" + wood + "_fence";
             String gate = "tsi:" + wood + "_fence_gate";
             String sign = "tsi:" + wood + "_sign";
-            if (wood.equals("oak")) continue; // Generic starter recipes above cover oak-compatible TSI items.
             book.addShaped(wood + "_planks_from_log", planks, 4, Station.PLAYER,
                     new String[]{"L"}, key('L', log));
             book.addShaped(wood + "_planks_from_stripped_log", planks, 4, Station.PLAYER,
@@ -451,6 +450,12 @@ public final class CraftingSystems {
                 new String[]{"F", "S", "P"}, key('F', "tsi:flint", 'S', "tsi:stick", 'P', "tsi:feather"));
         book.addShaped("bucket", "tsi:bucket", 1, Station.CRAFTING_TABLE,
                 new String[]{"I I", " I "}, key('I', "tsi:iron_ingot"));
+        book.addShaped("netherite_ingot", "tsi:netherite_ingot", 1, Station.CRAFTING_TABLE,
+                new String[]{"SGS", "GSG", "SGS"}, key('S', "tsi:netherite_scrap", 'G', "tsi:gold_ingot"));
+        book.addShaped("bread", "tsi:bread", 1, Station.CRAFTING_TABLE,
+                new String[]{"WWW"}, key('W', "tsi:wheat"));
+        book.addShaped("golden_apple", "tsi:golden_apple", 1, Station.CRAFTING_TABLE,
+                new String[]{"GGG", "GAG", "GGG"}, key('G', "tsi:gold_ingot", 'A', "tsi:apple"));
         book.addShaped("redstone_block", "tsi:redstone_block", 1, Station.CRAFTING_TABLE,
                 new String[]{"RRR", "RRR", "RRR"}, key('R', "tsi:redstone_dust"));
         book.addShaped("iron_block", "tsi:iron_block", 1, Station.CRAFTING_TABLE,
@@ -468,10 +473,11 @@ public final class CraftingSystems {
         book.addShaped("redstone_torch", "tsi:redstone_torch", 1, Station.PLAYER,
                 new String[]{"R", "S"}, key('R', "tsi:redstone_dust", 'S', "tsi:stick"));
         book.addShaped("repeater", "tsi:repeater", 1, Station.CRAFTING_TABLE,
-                new String[]{"T R", "SSS"}, key('T', "tsi:redstone_torch", 'R', "tsi:redstone_dust",
+                new String[]{"TRT", "SSS"}, key('T', "tsi:redstone_torch", 'R', "tsi:redstone_dust",
                         'S', "tsi:stone"));
         book.addShaped("comparator", "tsi:comparator", 1, Station.CRAFTING_TABLE,
-                new String[]{" T ", "STS"}, key('T', "tsi:redstone_torch", 'S', "tsi:stone"));
+                new String[]{" T ", "TQT", "SSS"}, key('T', "tsi:redstone_torch", 'Q', "tsi:quartz",
+                        'S', "tsi:stone"));
         book.addShaped("tnt", "tsi:tnt", 1, Station.CRAFTING_TABLE,
                 new String[]{"GSG", "SGS", "GSG"}, key('G', "tsi:gunpowder", 'S', "tsi:sand"));
 
@@ -482,9 +488,6 @@ public final class CraftingSystems {
         registerToolSet(book, "diamond", "tsi:diamond");
         book.addShaped("fishing_rod", "tsi:fishing_rod", 1, Station.CRAFTING_TABLE,
                 new String[]{"  S", " ST", "S T"}, key('S', "tsi:stick", 'T', "tsi:string"));
-        book.addShaped("crossbow", "tsi:crossbow", 1, Station.CRAFTING_TABLE,
-                new String[]{"SIS", "TBT", " S "}, key('S', "tsi:stick", 'I', "tsi:iron_ingot",
-                        'T', "tsi:string", 'B', "tsi:bow"));
         book.addShaped("shield", "tsi:shield", 1, Station.CRAFTING_TABLE,
                 new String[]{"PIP", "PPP", " P "}, key('P', "tsi:planks", 'I', "tsi:iron_ingot"));
 
@@ -506,11 +509,11 @@ public final class CraftingSystems {
         book.addShaped(tier + "_pickaxe", outputPrefix + "pickaxe", 1, Station.CRAFTING_TABLE,
                 new String[]{"" + m + m + m, " S ", " S "}, key);
         book.addShaped(tier + "_axe", outputPrefix + "axe", 1, Station.CRAFTING_TABLE,
-                new String[]{"" + m + m, "" + m + "S", " S "}, key);
+                new String[]{"" + m + m + " ", "" + m + "S ", " S "}, key);
         book.addShaped(tier + "_shovel", outputPrefix + "shovel", 1, Station.CRAFTING_TABLE,
                 new String[]{"" + m, "S", "S"}, key);
         book.addShaped(tier + "_hoe", outputPrefix + "hoe", 1, Station.CRAFTING_TABLE,
-                new String[]{"" + m + m, " S ", " S "}, key);
+                new String[]{"" + m + m + " ", " S ", " S "}, key);
         book.addShaped(tier + "_sword", outputPrefix + "sword", 1, Station.CRAFTING_TABLE,
                 new String[]{"" + m, "S", "S"}, key);
     }
