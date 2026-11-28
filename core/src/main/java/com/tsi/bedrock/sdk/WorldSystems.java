@@ -293,6 +293,39 @@ public final class WorldSystems {
         return Collections.unmodifiableList(result);
     }
 
+    public static List<Structure> generateDimensionStructures(long seed,int width,int depth,
+                                                                       int worldHeight,Dimension dimension) {
+        if(width<1||depth<1||worldHeight<8||dimension==null) {
+            throw new IllegalArgumentException("Dimension structure parameters are invalid.");
+        }
+        if(dimension==Dimension.OVERWORLD) {
+            return generateStructures(seed,width,depth,worldHeight,DEFAULT_SEA_LEVEL);
+        }
+        List<Structure> result=new ArrayList<>();
+        final int region=20;
+        for(int rx=0;rx*region<width;rx++) {
+            for(int rz=0;rz*region<depth;rz++) {
+                int x=Math.min(width-2,rx*region+5+(int)(positiveHash(seed,rx,rz)%8));
+                int z=Math.min(depth-2,rz*region+5+(int)(positiveHash(seed^0x5F3759DFL,rz,rx)%8));
+                long choice=positiveHash(seed^0xD1B54A32D192ED03L,x,z)%100L;
+                if(dimension==Dimension.NETHER) {
+                    StructureType type=choice<35?StructureType.NETHER_FORTRESS:
+                            (choice<58?StructureType.BASTION:null);
+                    if(type!=null) {
+                        int y=Math.max(5,Math.min(worldHeight-9,worldHeight/2+(int)(choice%5)-2));
+                        result.add(new Structure(type,x,y,z,Biome.MOUNTAINS));
+                    }
+                } else {
+                    if(choice<34L) {
+                        int y=Math.max(8,Math.min(worldHeight-12,14+(int)(choice%5)));
+                        result.add(new Structure(StructureType.END_CITY,x,y,z,Biome.MUSHROOM_FIELDS));
+                    }
+                }
+            }
+        }
+        return Collections.unmodifiableList(result);
+    }
+
     public static final class Structure {
         private final StructureType type;
         private final int x;
