@@ -100,8 +100,8 @@ public final class MainActivity extends AndroidApplication {
             long total = 0;
             while ((count = input.read(buffer)) != -1) {
                 total += count;
-                if (total > 16L * 1024L * 1024L) {
-                    throw new IllegalStateException("Mod archive is larger than 16 MiB.");
+                if (total > 8L * 1024L * 1024L) {
+                    throw new IllegalStateException("Mod archive is larger than 8 MiB.");
                 }
                 output.write(buffer, 0, count);
             }

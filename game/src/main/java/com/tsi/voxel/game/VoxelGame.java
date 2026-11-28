@@ -45,6 +45,8 @@ public final class VoxelGame extends ApplicationAdapter {
     private float pitch;
     private float moveForward;
     private float moveStrafe;
+    private float moveStartX;
+    private float moveStartY;
     private int movementPointer = -1;
     private int lookPointer = -1;
     private float lastLookX;
@@ -251,6 +253,8 @@ public final class VoxelGame extends ApplicationAdapter {
             }
             if (screenX < width * 0.36f && y < 190) {
                 movementPointer = pointer;
+                moveStartX = screenX;
+                moveStartY = screenY;
                 updateMovement(screenX, screenY);
                 return true;
             }
@@ -283,8 +287,8 @@ public final class VoxelGame extends ApplicationAdapter {
         private void updateMovement(int screenX, int screenY) {
             float width = Gdx.graphics.getWidth();
             float height = Gdx.graphics.getHeight();
-            moveStrafe = MathUtils.clamp((screenX - width * 0.12f) / 52f, -1f, 1f);
-            moveForward = MathUtils.clamp((height * 0.88f - screenY) / 52f, -1f, 1f);
+            moveStrafe = MathUtils.clamp((screenX - moveStartX) / 52f, -1f, 1f);
+            moveForward = MathUtils.clamp((moveStartY - screenY) / 52f, -1f, 1f);
         }
 
         @Override
