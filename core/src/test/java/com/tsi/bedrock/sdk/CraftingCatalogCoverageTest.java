@@ -58,6 +58,16 @@ public class CraftingCatalogCoverageTest {
         }
     }
 
+    @Test public void sameOutputSupportsAlternateWoodForms() {
+        CraftingSystem system = CraftingSystem.standard();
+        SurvivalSystems.Inventory inventory = new SurvivalSystems.Inventory();
+        inventory.add("tsi:oak_stripped_log", 1);
+        assertTrue(system.canCraft(inventory, "tsi:oak_planks", 2));
+        assertTrue(system.craft(inventory, "tsi:oak_planks", 2));
+        assertEquals(0, inventory.count("tsi:oak_stripped_log"));
+        assertEquals(4, inventory.count("tsi:oak_planks"));
+    }
+
     private static boolean hasRecipe(CraftingSystem system, String outputId) {
         for (CraftingSystem.Recipe recipe : system.getRecipes()) {
             if (outputId.equals(recipe.getOutputId())) return true;
