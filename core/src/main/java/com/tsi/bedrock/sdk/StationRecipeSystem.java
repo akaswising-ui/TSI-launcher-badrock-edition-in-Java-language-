@@ -351,17 +351,17 @@ public final class StationRecipeSystem {
     }
 
     private void registerFood(Station station, int ticks) {
-        register(station, station.name().toLowerCase() + "_beef",
+        register(station, "tsi:" + station.name().toLowerCase() + "_beef",
                 inputs("tsi:beef", 1), "tsi:cooked_beef", 1, ticks, 0.35f);
-        register(station, station.name().toLowerCase() + "_porkchop",
+        register(station, "tsi:" + station.name().toLowerCase() + "_porkchop",
                 inputs("tsi:porkchop", 1), "tsi:cooked_porkchop", 1, ticks, 0.35f);
-        register(station, station.name().toLowerCase() + "_chicken",
+        register(station, "tsi:" + station.name().toLowerCase() + "_chicken",
                 inputs("tsi:raw_chicken", 1), "tsi:cooked_chicken", 1, ticks, 0.35f);
-        register(station, station.name().toLowerCase() + "_mutton",
+        register(station, "tsi:" + station.name().toLowerCase() + "_mutton",
                 inputs("tsi:raw_mutton", 1), "tsi:cooked_mutton", 1, ticks, 0.35f);
-        register(station, station.name().toLowerCase() + "_cod",
+        register(station, "tsi:" + station.name().toLowerCase() + "_cod",
                 inputs("tsi:raw_fish", 1), "tsi:cooked_fish", 1, ticks, 0.35f);
-        register(station, station.name().toLowerCase() + "_salmon",
+        register(station, "tsi:" + station.name().toLowerCase() + "_salmon",
                 inputs("tsi:salmon", 1), "tsi:cooked_salmon", 1, ticks, 0.35f);
     }
 
