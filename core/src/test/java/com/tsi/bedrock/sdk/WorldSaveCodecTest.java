@@ -76,6 +76,7 @@ public class WorldSaveCodecTest {
     @Test
     public void versionThreePersistsGameModeAndHardcoreLock() throws Exception {
         WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.version=3;
         data.worldWidth=2; data.worldHeight=2; data.worldDepth=2;
         data.blocks=new int[8];
         data.inventoryIds=new String[36]; data.inventoryCounts=new int[36];
@@ -90,6 +91,7 @@ public class WorldSaveCodecTest {
     @Test(expected = java.io.IOException.class)
     public void hardcoreLockCannotBeStoredOnCreativeWorld() throws Exception {
         WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.version=3;
         data.worldWidth=2; data.worldHeight=2; data.worldDepth=2;
         data.blocks=new int[8];
         data.inventoryIds=new String[36]; data.inventoryCounts=new int[36];
