@@ -9,7 +9,7 @@ public class BlockBuildingSystemTest {
     private static final class World implements BlockBuildingSystem.WorldAccess {
         final Map<String,String> blocks=new HashMap<>();
         boolean collision;
-        int getMinY(){return 0;}
+        public int getMinY(){return 0;}
         public int getMaxY(){return 319;}
         public int getBlock(int x,int y,int z){return blocks.containsKey(pos(x,y,z))?1:0;}
         public boolean isReplaceable(int x,int y,int z){return y>=0&&y<=319&&!blocks.containsKey(pos(x,y,z));}
