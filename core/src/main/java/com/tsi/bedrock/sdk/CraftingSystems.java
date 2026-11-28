@@ -388,7 +388,7 @@ public final class CraftingSystems {
                 "cherry","bamboo","crimson","warped","pale_oak"};
         for (String wood : woods) {
             String log = "tsi:" + wood + "_log";
-            String stripped = "tsi:stripped_" + wood + "_log";
+            String stripped = "tsi:" + wood + "_stripped_log";
             String planks = "tsi:" + wood + "_planks";
             String slab = "tsi:" + wood + "_slab";
             String stairs = "tsi:" + wood + "_stairs";
@@ -422,10 +422,6 @@ public final class CraftingSystems {
                 new String[]{"CCC", "C C", "CCC"}, key('C', "tsi:cobblestone"));
         book.addShaped("chest", "tsi:chest", 1, Station.CRAFTING_TABLE,
                 new String[]{"PPP", "P P", "PPP"}, key('P', "tsi:planks"));
-        book.addShaped("oak_door", "tsi:oak_door", 3, Station.CRAFTING_TABLE,
-                new String[]{"PP", "PP", "PP"}, key('P', "tsi:planks"));
-        book.addShaped("oak_trapdoor", "tsi:oak_trapdoor", 2, Station.CRAFTING_TABLE,
-                new String[]{"PPP", "PPP"}, key('P', "tsi:planks"));
         book.addShaped("stone_bricks", "tsi:stone_bricks", 4, Station.PLAYER,
                 new String[]{"SS", "SS"}, key('S', "tsi:stone"));
         book.addShaped("stone_slab", "tsi:stone_slab", 6, Station.CRAFTING_TABLE,
@@ -450,8 +446,8 @@ public final class CraftingSystems {
                 new String[]{"F", "S", "P"}, key('F', "tsi:flint", 'S', "tsi:stick", 'P', "tsi:feather"));
         book.addShaped("bucket", "tsi:bucket", 1, Station.CRAFTING_TABLE,
                 new String[]{"I I", " I "}, key('I', "tsi:iron_ingot"));
-        book.addShaped("netherite_ingot", "tsi:netherite_ingot", 1, Station.CRAFTING_TABLE,
-                new String[]{"SGS", "GSG", "SGS"}, key('S', "tsi:netherite_scrap", 'G', "tsi:gold_ingot"));
+        book.addShapeless("netherite_ingot", "tsi:netherite_ingot", 1, Station.CRAFTING_TABLE,
+                ingredients("tsi:netherite_scrap", 4, "tsi:gold_ingot", 4));
         book.addShaped("bread", "tsi:bread", 1, Station.CRAFTING_TABLE,
                 new String[]{"WWW"}, key('W', "tsi:wheat"));
         book.addShaped("golden_apple", "tsi:golden_apple", 1, Station.CRAFTING_TABLE,
