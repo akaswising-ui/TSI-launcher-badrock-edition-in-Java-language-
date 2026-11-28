@@ -141,6 +141,8 @@ public final class ItemCatalog {
         block(c, "tsi:glowstone", "Glowstone");
         block(c, "tsi:glass", "Glass");
         block(c, "tsi:redstone_block", "Redstone Block");
+        block(c, "tsi:farmland", "Farmland");
+        block(c, "tsi:nether_portal", "Nether Portal");
         register(c, "tsi:water", "Water", Category.FLUID, 64, 0, 0, 0, 0, 0, 0f, null);
         register(c, "tsi:lava", "Lava", Category.FLUID, 1, 0, 0, 0, 0, 0, 0f, null);
         register(c, "tsi:coal_ore", "Coal Ore", Category.ORE, 64, 0, 0, 0, 0, 0, 0f, null);
@@ -226,6 +228,10 @@ public final class ItemCatalog {
         register(c, "tsi:wheat", "Wheat", Category.CROP, 64, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:glass_bottle", "Glass Bottle", Category.UTILITY, 16, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:bucket", "Bucket", Category.UTILITY, 16, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:awkward_potion", "Awkward Potion", Category.POTION, 1, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:healing_potion", "Healing Potion", Category.POTION, 1, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:strength_potion", "Strength Potion", Category.POTION, 1, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:swiftness_potion", "Swiftness Potion", Category.POTION, 1, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:water_bucket", "Water Bucket", Category.FLUID, 1, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:lava_bucket", "Lava Bucket", Category.FLUID, 1, 0, 0, 0f, 0, 20000, 0f, null);
         register(c, "tsi:milk_bucket", "Milk Bucket", Category.FLUID, 1, 0, 0, 0f, 0, 0, 0f, null);
