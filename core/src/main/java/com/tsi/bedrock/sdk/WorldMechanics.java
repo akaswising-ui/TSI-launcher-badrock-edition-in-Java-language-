@@ -51,7 +51,8 @@ public final class WorldMechanics {
                 }
             }
             if (!farmland || lightLevel < 9 || isMature()) return 0;
-            int oldStage = stage;\n            long progress = (long) growthProgress + (long) ticks * (moisture > 0 ? 2L : 1L);
+            int oldStage = stage;
+            long progress = (long) growthProgress + (long) ticks * (moisture > 0 ? 2L : 1L);
             while (progress >= 24000L && stage < MAX_STAGE) {
                 progress -= 24000L;
                 stage++;
@@ -62,7 +63,8 @@ public final class WorldMechanics {
 
         public HarvestResult harvest() {
             if (!isMature()) return new HarvestResult(0, 0);
-            stage = 0;\n            growthProgress = 0;
+            stage = 0;
+            growthProgress = 0;
             return new HarvestResult(1, 1 + (int) (positiveHash(moisture, 7, 3) % 3L));
         }
 
