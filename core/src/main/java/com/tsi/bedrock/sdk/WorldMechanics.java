@@ -269,7 +269,7 @@ public final class WorldMechanics {
         }
 
         private static final String[] FISH = {"tsi:raw_fish", "tsi:salmon", "tsi:tropical_fish", "tsi:pufferfish"};
-        private static final String[] TREASURE = {"tsi:bow", "tsi:enchanted_book", "tsi:nametag", "tsi:saddle"};
+        private static final String[] TREASURE = {"tsi:bow", "tsi:enchanted_book", "tsi:name_tag", "tsi:saddle"};
         private static final String[] JUNK = {"tsi:stick", "tsi:leather", "tsi:rotten_flesh"};
 
         public Catch roll(long seed, boolean raining, int luckLevel) {
