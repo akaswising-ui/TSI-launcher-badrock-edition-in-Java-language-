@@ -112,7 +112,6 @@ public final class VoxelGame extends ApplicationAdapter {
         batch=new SpriteBatch();
         font=new BitmapFont();
         font.setColor(Color.WHITE);
-        textureAtlas=new VoxelTextureAtlas();
 
         camera=new PerspectiveCamera(fov,Gdx.graphics.getWidth(),Gdx.graphics.getHeight());
         camera.near=0.1f; camera.far=180f;
@@ -152,6 +151,8 @@ public final class VoxelGame extends ApplicationAdapter {
             Gdx.app.error("TSI Voxel","Mod directory error",error);
         }
 
+        if(textureAtlas!=null) textureAtlas.dispose();
+        textureAtlas=new VoxelTextureAtlas(blocks);
         world=new VoxelWorld(blocks,activeDimension);
         inventory.add("tsi:grass",16);
         inventory.add("tsi:wood",8);
@@ -443,7 +444,31 @@ public final class VoxelGame extends ApplicationAdapter {
                     (temperament==CreatureSystems.Temperament.HOSTILE?1.65f:1.05f);
             float width=mob.getDefinition().isBoss()?1.5f:
                     (temperament==CreatureSystems.Temperament.HOSTILE?0.58f:0.82f);
-            mobShapes.box(mob.getX()-width/2f,mob.getY(),mob.getZ()-width/2f,width,height,width);
+            float x=mob.getX(), y=mob.getY(), z=mob.getZ();
+            float phase=worldClock.getTotalTicks()*0.42f+(x+z)*0.8f+mob.getKind().ordinal();
+            float gait=MathUtils.sin(phase)*0.20f;
+            float bodyY=y+height*0.34f;
+            float bodyH=height*0.43f;
+            float bodyW=width*0.72f;
+            mobShapes.box(x-bodyW/2f,bodyY,z-width*0.36f,bodyW,bodyH,width*0.72f);
+            mobShapes.setColor(0.78f,0.70f,0.59f,1f);
+            float head=width*(mob.getDefinition().isBoss()?0.58f:0.46f);
+            mobShapes.box(x-head/2f,y+height*0.70f,z-head/2f,head,height*0.25f,head);
+            mobShapes.setColor(0.24f,0.22f,0.20f,1f);
+            float legW=width*0.20f, legH=height*0.34f;
+            float[] legX={-width*0.25f,width*0.25f,-width*0.25f,width*0.25f};
+            float[] legZ={-width*0.22f,-width*0.22f,width*0.22f,width*0.22f};
+            for(int leg=0;leg<4;leg++) {
+                float swing=(leg%2==0)?gait:-gait;
+                float legY=y+Math.max(0f,swing);
+                mobShapes.box(x+legX[leg]-legW/2f,legY,z+legZ[leg]-legW/2f,
+                        legW,legH-Math.abs(swing)*0.5f,legW);
+            }
+            if(temperament==CreatureSystems.Temperament.HOSTILE) {
+                mobShapes.setColor(0.92f,0.24f,0.18f,1f);
+                mobShapes.box(x-width*0.20f,y+height*0.78f,z+width*0.34f,width*0.12f,height*0.07f,width*0.10f);
+                mobShapes.box(x+width*0.08f,y+height*0.78f,z+width*0.34f,width*0.12f,height*0.07f,width*0.10f);
+            }
         }
         mobShapes.end();
     }
