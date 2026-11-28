@@ -606,9 +606,12 @@ public final class VoxelWorld implements Disposable {
     private void addFace(FloatArray vertices,ShortArray indices,int x,int y,int z,
                          int face,Color color,float shade,int tile) {
         short base=(short)(vertices.size/9);
-        float u0=tile/(float)VoxelTextureAtlas.TILE_COUNT;
-        float u1=(tile+1)/(float)VoxelTextureAtlas.TILE_COUNT;
-        float[][] uv={{u0,0f},{u0,1f},{u1,1f},{u1,0f}};
+        int safeTile=Math.max(0,Math.min(VoxelTextureAtlas.TILE_COUNT-1,tile));
+        float u0=(safeTile%VoxelTextureAtlas.TILES_PER_ROW)/(float)VoxelTextureAtlas.TILES_PER_ROW;
+        float u1=u0+1f/VoxelTextureAtlas.TILES_PER_ROW;
+        float v0=(safeTile/VoxelTextureAtlas.TILES_PER_ROW)/(float)VoxelTextureAtlas.TILE_ROWS;
+        float v1=v0+1f/VoxelTextureAtlas.TILE_ROWS;
+        float[][] uv={{u0,v0},{u0,v1},{u1,v1},{u1,v0}};
         for (int corner=0;corner<4;corner++) {
             float[] point=FACE[face][corner];
             vertices.add(x+point[0]); vertices.add(y+point[1]); vertices.add(z+point[2]);
