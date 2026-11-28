@@ -13,7 +13,7 @@ public class BlockCatalogTest {
 
     @Test public void woodColorAndStoneVariantsHaveStableNamespacedIds() {
         assertNotNull(BlockCatalog.get("tsi:cherry_planks"));
-        assertNotNull(BlockCatalog.get("tsi:stripped_mangrove_log"));
+        assertNotNull(BlockCatalog.get("tsi:mangrove_stripped_log"));
         assertNotNull(BlockCatalog.get("tsi:blue_wool"));
         assertNotNull(BlockCatalog.get("tsi:red_concrete"));
         assertNotNull(BlockCatalog.get("tsi:deepslate_diamond_ore"));
