@@ -158,6 +158,13 @@ public final class SurvivalSystems {
             return true;
         }
 
+        public void swapSlots(int first,int second) {
+            checkSlot(first);
+            checkSlot(second);
+            String id=itemIds[first]; itemIds[first]=itemIds[second]; itemIds[second]=id;
+            int count=counts[first]; counts[first]=counts[second]; counts[second]=count;
+        }
+
         public String[] copyItemIds() { return itemIds.clone(); }
         public int[] copyCounts() { return counts.clone(); }
 

@@ -96,6 +96,8 @@ public final class VoxelGame extends ApplicationAdapter {
 
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);
         Gdx.gl.glEnable(GL20.GL_CULL_FACE);
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA);
         Gdx.input.setInputProcessor(new Controls());
         loadModsAndWorld();
     }
@@ -386,10 +388,13 @@ public final class VoxelGame extends ApplicationAdapter {
             camera.position.set(data.playerX,data.playerY,data.playerZ);
             stats.restore(data.health,data.hunger);
             inventory.restore(data.inventoryIds,data.inventoryCounts,data.selectedSlot);
+            verticalVelocity=0f;
+            onGround=false;
+            fallStartHeight=camera.position.y;
             mobs.clear();
             for (WorldSaveCodec.MobRecord record:data.mobs) {
                 SurvivalSystems.Mob mob=new SurvivalSystems.Mob(record.type,record.x,record.y,record.z);
-                mob.damage(Math.max(0f,mob.getHealth()-record.health));
+                mob.restoreHealth(record.health);
                 mobs.add(mob);
             }
             status="World save loaded";
@@ -442,6 +447,9 @@ public final class VoxelGame extends ApplicationAdapter {
         if (screen==Screen.TITLE) {
             shapes.setColor(0f,0f,0f,0.68f); shapes.rect(0,0,width,height);
             panel(width*0.5f-210,height*0.5f-150,420,300,0xFF26382D);
+            panel(width*0.5f-100,height*0.5f+29,200,52,0xFF4A803F);
+            panel(width*0.5f-100,height*0.5f-39,200,52,0xFF405C4A);
+            panel(width*0.5f-100,height*0.5f-107,200,52,0xFF40505B);
             shapes.end();
             batch.setProjectionMatrix(hudCamera.combined); batch.begin();
             font.getData().setScale(2.2f);
@@ -523,6 +531,7 @@ public final class VoxelGame extends ApplicationAdapter {
                 float y=height/2f+82f-row*38f;
                 String id=inventory.getItemId(i);
                 String label=id==null?"Empty":id.substring(id.indexOf(':')+1);
+                if (label.length()>6) label=label.substring(0,6);
                 font.draw(batch,(i+1)+". "+label+" x"+inventory.getCount(i),x,y);
             }
         } else if (screen==Screen.CRAFTING) {
@@ -623,12 +632,16 @@ public final class VoxelGame extends ApplicationAdapter {
                 lookPointer=pointer; lastLookX=x; lastLookY=screenY; return true;
             }
             if (screen==Screen.INVENTORY) {
-                if (x>width/2f-200&&x<width/2f+200&&y>height/2f-95&&y<height/2f+100) {
+                if (x>width/2f-200&&x<width/2f+200&&y>height/2f-125&&y<height/2f+100) {
                     int col=MathUtils.clamp((int)((x-(width/2f-195))/65f),0,5);
                     int row=MathUtils.clamp((int)((height/2f+82-y)/38f),0,5);
                     int slot=row*6+col;
-                    if (slot<SurvivalSystems.Inventory.HOTBAR_SIZE) inventory.selectSlot(slot);
-                    status="Selected inventory slot "+(slot+1);
+                    if (slot<SurvivalSystems.Inventory.HOTBAR_SIZE) {
+                        inventory.selectSlot(slot);
+                    } else {
+                        inventory.swapSlots(slot,inventory.getSelectedSlot());
+                    }
+                    status="Inventory slot "+(slot+1)+" selected / moved to hotbar";
                 } else screen=Screen.WORLD;
                 return true;
             }
