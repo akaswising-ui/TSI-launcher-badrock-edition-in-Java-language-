@@ -18,6 +18,7 @@ import com.badlogic.gdx.math.Vector3;
 import com.tsi.bedrock.sdk.SurvivalSystems;
 import com.tsi.bedrock.sdk.VoxelModLoader;
 import com.tsi.bedrock.sdk.WorldSaveCodec;
+import com.tsi.bedrock.sdk.WorldSystems;
 
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -52,10 +53,14 @@ public final class VoxelGame extends ApplicationAdapter {
     private BitmapFont font;
     private BlockRegistry blocks;
     private VoxelWorld world;
+    private WorldSystems.Dimension activeDimension=WorldSystems.Dimension.OVERWORLD;
     private VoxelTextureAtlas textureAtlas;
     private final SurvivalSystems.PlayerStats stats=new SurvivalSystems.PlayerStats();
     private final SurvivalSystems.Inventory inventory=new SurvivalSystems.Inventory();
     private final SurvivalSystems.CraftingManager crafting=new SurvivalSystems.CraftingManager();
+    private final WorldSystems.WorldClock worldClock=new WorldSystems.WorldClock();
+    private final WorldSystems.WeatherCycle weatherCycle=
+            new WorldSystems.WeatherCycle(VoxelWorld.DEFAULT_SEED);
     private final List<SurvivalSystems.Mob> mobs=new ArrayList<>();
     private final ExecutorService networkExecutor=Executors.newSingleThreadExecutor();
 
@@ -75,6 +80,7 @@ public final class VoxelGame extends ApplicationAdapter {
     private boolean settingsFromTitle;
     private float exhaustionTimer;
     private float autosaveTimer;
+    private float worldTickAccumulator;
     private float fov=70f;
     private int loadedMods;
     private String status="World generated";
@@ -131,7 +137,7 @@ public final class VoxelGame extends ApplicationAdapter {
             Gdx.app.error("TSI Voxel","Mod directory error",error);
         }
 
-        world=new VoxelWorld(blocks);
+        world=new VoxelWorld(blocks,activeDimension);
         inventory.add("tsi:grass",16);
         inventory.add("tsi:wood",8);
         inventory.add("tsi:stone",8);
@@ -165,11 +171,15 @@ public final class VoxelGame extends ApplicationAdapter {
             updatePlayer(delta);
             updateMobs(delta);
             stats.tick(delta);
+            tickEnvironment(delta);
             autosaveTimer+=delta;
             if (autosaveTimer>=90f) { autosaveTimer=0f; saveWorld(false); }
         }
 
-        Gdx.gl.glClearColor(0.48f,0.70f,0.84f,1f);
+        float daylight=daylightFactor();
+        float weatherDim=weatherCycle.getWeather()==WorldSystems.Weather.CLEAR?1f:0.72f;
+        Gdx.gl.glClearColor(0.48f*daylight*weatherDim,
+                0.70f*daylight*weatherDim,0.84f*daylight*weatherDim,1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT|GL20.GL_DEPTH_BUFFER_BIT);
         camera.update();
         worldShader.bind();
@@ -179,6 +189,32 @@ public final class VoxelGame extends ApplicationAdapter {
         world.render(worldShader);
         renderMobs();
         renderHud();
+    }
+
+    private void tickEnvironment(float delta) {
+        worldTickAccumulator+=delta*20f;
+        long ticks=(long)worldTickAccumulator;
+        if (ticks<=0L) return;
+        worldTickAccumulator-=ticks;
+        worldClock.advance(ticks);
+        weatherCycle.tick(ticks);
+    }
+
+    private float daylightFactor() {
+        int time=worldClock.getTimeOfDay();
+        if (time>=13000 && time<23000) return 0.20f;
+        if (time>=11000 && time<13000) return 0.55f;
+        if (time>=23000 || time<1000) return 0.35f;
+        if (time>=1000 && time<3000) return 0.65f;
+        return 1f;
+    }
+
+    private String environmentLabel() {
+        int minutes=(worldClock.getTimeOfDay()*24*60)/WorldSystems.DAY_LENGTH_TICKS;
+        int hour=(minutes/60)%24;
+        int minute=minutes%60;
+        String clock=(hour<10?"0":"")+hour+":"+(minute<10?"0":"")+minute;
+        return "DAY "+(worldClock.getDay()+1)+"  "+clock+"  "+weatherCycle.getWeather();
     }
 
     private void updatePlayer(float delta) {
@@ -380,11 +416,16 @@ public final class VoxelGame extends ApplicationAdapter {
             data.inventoryIds=inventory.copyItemIds();
             data.inventoryCounts=inventory.copyCounts();
             data.selectedSlot=inventory.getSelectedSlot();
+            data.totalWorldTicks=worldClock.getTotalTicks();
+            data.dimension=activeDimension.name();
+            data.weather=weatherCycle.getWeather().name();
+            data.weatherTicksUntilChange=weatherCycle.getTicksUntilChange();
+            data.weatherTransition=weatherCycle.getTransitionCount();
             for (SurvivalSystems.Mob mob:mobs) {
                 if (mob.isAlive()) data.mobs.add(new WorldSaveCodec.MobRecord(
                         mob.getType(),mob.getX(),mob.getY(),mob.getZ(),mob.getHealth()));
             }
-            FileHandle file=Gdx.files.local("saves/default-world.json");
+            FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)+".json");
             file.parent().mkdirs();
             file.writeString(WorldSaveCodec.encode(data),false,"UTF-8");
             if (announce) status="World saved locally";
@@ -395,9 +436,13 @@ public final class VoxelGame extends ApplicationAdapter {
 
     private void loadWorld() {
         try {
-            FileHandle file=Gdx.files.local("saves/default-world.json");
+            FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)+".json");
             if (!file.exists()) return;
             WorldSaveCodec.SaveData data=WorldSaveCodec.decode(file.readString("UTF-8"));
+            if (data.version>=2 && !activeDimension.name().equals(data.dimension)) {
+                status="Save belongs to a different dimension";
+                return;
+            }
             if (data.worldWidth!=VoxelWorld.WIDTH||data.worldHeight!=VoxelWorld.HEIGHT
                     ||data.worldDepth!=VoxelWorld.DEPTH) {
                 status="Save dimensions differ from this build; starting new world";
@@ -407,6 +452,15 @@ public final class VoxelGame extends ApplicationAdapter {
             camera.position.set(data.playerX,data.playerY,data.playerZ);
             stats.restore(data.health,data.hunger);
             inventory.restore(data.inventoryIds,data.inventoryCounts,data.selectedSlot);
+            if (data.version>=2) {
+                worldClock.setTotalTicks(data.totalWorldTicks);
+                weatherCycle.restore(WorldSystems.Weather.valueOf(data.weather),
+                        data.weatherTicksUntilChange,data.weatherTransition);
+            } else {
+                worldClock.setTotalTicks(0L);
+                weatherCycle.restore(WorldSystems.Weather.CLEAR,12000L,0L);
+            }
+            worldTickAccumulator=0f;
             verticalVelocity=0f;
             onGround=false;
             fallStartHeight=camera.position.y;
@@ -420,6 +474,33 @@ public final class VoxelGame extends ApplicationAdapter {
         } catch (Exception error) {
             status="Save load failed: "+error.getMessage();
         }
+    }
+
+    private void switchDimension() {
+        WorldSystems.Dimension[] dimensions=WorldSystems.Dimension.values();
+        int next=(activeDimension.ordinal()+1)%dimensions.length;
+        saveWorld(false);
+        if (world!=null) world.dispose();
+        activeDimension=dimensions[next];
+        world=new VoxelWorld(blocks,activeDimension);
+        int ground=world.getTopSolidY(VoxelWorld.WIDTH/2,VoxelWorld.DEPTH/2);
+        camera.position.set(VoxelWorld.WIDTH/2f,ground+2.62f,VoxelWorld.DEPTH/2f+2f);
+        verticalVelocity=0f;
+        onGround=true;
+        fallStartHeight=camera.position.y;
+        mobs.clear();
+        if (activeDimension==WorldSystems.Dimension.OVERWORLD) {
+            spawnMob("sheep",10,12);
+            spawnMob("cow",23,22);
+            spawnMob("zombie",7,23);
+        } else if (activeDimension==WorldSystems.Dimension.NETHER) {
+            spawnMob("zombie",9,12);
+            spawnMob("zombie",22,20);
+        } else {
+            spawnMob("zombie",16,8);
+        }
+        loadWorld();
+        status="Entered "+activeDimension.name()+" dimension";
     }
 
     private void openServerCheck() {
@@ -510,6 +591,7 @@ public final class VoxelGame extends ApplicationAdapter {
             font.draw(batch,"HUNGER  "+Math.round(stats.getHunger())+"/20",24,height-43);
             font.draw(batch,status,24,48);
             font.getData().setScale(0.72f);
+            font.draw(batch,environmentLabel(),24,height-76);
             for (int i=0;i<9;i++) {
                 String id=inventory.getItemId(i);
                 if (id!=null) {
@@ -529,6 +611,7 @@ public final class VoxelGame extends ApplicationAdapter {
             font.draw(batch,"BAG",width-115,91);
             font.draw(batch,"CRAFT",width-65,91);
             font.draw(batch,"SAVE",width-65,145);
+            font.draw(batch,"DIM",width-65,height-180);
             font.draw(batch,"EAT",width-65,height-105);
             font.draw(batch,"JUMP",width-65,height-45);
             font.getData().setScale(1f);
@@ -660,6 +743,7 @@ public final class VoxelGame extends ApplicationAdapter {
                 return true;
             }
             if (screen==Screen.WORLD) {
+                if (x>width-110 && y>height-215 && y<height-155) { switchDimension(); return true; }
                 if (x>width-100 && y>height-85 && y<height-20) { verticalVelocity=8.2f; onGround=false; fallStartHeight=camera.position.y; return true; }
                 if (x>width-100 && y>height-150 && y<height-85) { eatSelected(); return true; }
                 if (y<75 && x>width-345 && x<width-275) { breakBlock(); return true; }

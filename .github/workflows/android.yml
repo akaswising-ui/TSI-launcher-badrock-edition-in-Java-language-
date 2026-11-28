@@ -2,7 +2,7 @@ name: Java Voxel Game CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/world-survival-expansion]
   pull_request:
   workflow_dispatch:
 
@@ -37,6 +37,9 @@ jobs:
 
       - name: Run Java SDK tests
         run: gradle :core:test
+
+      - name: Run game module tests
+        run: gradle :game:test
 
       - name: Build Android debug APK
         run: gradle :app:assembleDebug

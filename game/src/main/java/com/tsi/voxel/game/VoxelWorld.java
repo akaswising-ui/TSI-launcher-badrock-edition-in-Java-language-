@@ -1,5 +1,6 @@
 package com.tsi.voxel.game;
 
+import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.Mesh;
 import com.badlogic.gdx.graphics.VertexAttribute;
@@ -10,11 +11,14 @@ import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.Disposable;
 import com.badlogic.gdx.utils.FloatArray;
 import com.badlogic.gdx.utils.ShortArray;
+import com.tsi.bedrock.sdk.WorldSystems;
 
 public final class VoxelWorld implements Disposable {
     public static final int WIDTH = 32;
     public static final int HEIGHT = 32;
     public static final int DEPTH = 32;
+    public static final int SEA_LEVEL = WorldSystems.DEFAULT_SEA_LEVEL;
+    public static final long DEFAULT_SEED = 0x545349564F58454CL;
     private static final int CHUNK_SIZE = 16;
 
     private static final float[][][] FACE = {
@@ -40,56 +44,251 @@ public final class VoxelWorld implements Disposable {
     }
 
     private final BlockRegistry registry;
+    private final WorldSystems.Dimension dimension;
     private final int[][][] blocks = new int[WIDTH][HEIGHT][DEPTH];
     private final ChunkMesh[][] chunks = new ChunkMesh[WIDTH/CHUNK_SIZE][DEPTH/CHUNK_SIZE];
 
     public VoxelWorld(BlockRegistry registry) {
+        this(registry, WorldSystems.Dimension.OVERWORLD);
+    }
+
+    public VoxelWorld(BlockRegistry registry, WorldSystems.Dimension dimension) {
+        if (registry == null || dimension == null) throw new IllegalArgumentException("Registry and dimension are required.");
         this.registry = registry;
-        generateTerrain();
+        this.dimension = dimension;
+        if (dimension == WorldSystems.Dimension.OVERWORLD) generateTerrain();
+        else generateDimensionTerrain();
         rebuildAllChunks();
     }
 
+    public WorldSystems.Dimension getDimension() { return dimension; }
+
+    private void generateDimensionTerrain() {
+        if (dimension == WorldSystems.Dimension.NETHER) generateNetherTerrain();
+        else generateEndTerrain();
+    }
+
+    private void generateNetherTerrain() {
+        int bedrock=registry.getNumericId("tsi:bedrock");
+        int netherrack=registry.getNumericId("tsi:netherrack");
+        int quartz=registry.getNumericId("tsi:quartz_ore");
+        int lava=registry.getNumericId("tsi:lava");
+        int soulSand=registry.getNumericId("tsi:soul_sand");
+        int glowstone=registry.getNumericId("tsi:glowstone");
+        for (int x=0;x<WIDTH;x++) for (int z=0;z<DEPTH;z++) {
+            blocks[x][0][z]=bedrock;
+            for (int y=1;y<HEIGHT-4;y++) {
+                int hash=terrainHash(x*19349663+y*83492791+z*297121507);
+                if (y>3 && y<HEIGHT-7 && WorldSystems.isCave(DEFAULT_SEED^0x4E45544845524CL,x,y,z,HEIGHT-2)) {
+                    continue;
+                }
+                int id=netherrack;
+                if (y>5 && (hash&255)<7) id=quartz;
+                if (y==3 && (hash&31)<5) id=lava;
+                if (y==2 && (hash&127)<4) id=soulSand;
+                if (y==HEIGHT-8 && (hash&63)<4) id=glowstone;
+                blocks[x][y][z]=id;
+            }
+        }
+    }
+
+    private void generateEndTerrain() {
+        int endStone=registry.getNumericId("tsi:end_stone");
+        int obsidian=registry.getNumericId("tsi:obsidian");
+        int[][] centers={{16,16,10},{4,6,4},{27,5,4},{5,27,3},{28,27,4}};
+        for (int x=0;x<WIDTH;x++) for (int z=0;z<DEPTH;z++) {
+            for (int[] center:centers) {
+                int dx=x-center[0],dz=z-center[1];
+                int distanceSquared=dx*dx+dz*dz;
+                if (distanceSquared>center[2]*center[2]) continue;
+                int variation=terrainHash(x*73+z*193)&3;
+                int surface=12+variation-(distanceSquared>center[2]*center[2]*3/4?2:0);
+                for (int y=5;y<=surface;y++) blocks[x][y][z]=endStone;
+            }
+        }
+        int[][] pillars={{10,10},{22,10},{10,22},{22,22}};
+        for (int[] pillar:pillars) {
+            int x=pillar[0],z=pillar[1];
+            int ground=blocks[x][13][z]==0?12:13;
+            for (int y=ground+1;y<Math.min(HEIGHT-4,ground+8);y++) blocks[x][y][z]=obsidian;
+        }
+    }
+
     private void generateTerrain() {
+        int grass = registry.getNumericId("tsi:grass");
+        int dirt = registry.getNumericId("tsi:dirt");
+        int stone = registry.getNumericId("tsi:stone");
+        int water = registry.getNumericId("tsi:water");
+        int coal = registry.getNumericId("tsi:coal_ore");
+        int iron = registry.getNumericId("tsi:iron_ore");
+        int gold = registry.getNumericId("tsi:gold_ore");
+        int redstone = registry.getNumericId("tsi:redstone_ore");
+        int lapis = registry.getNumericId("tsi:lapis_ore");
+        int diamond = registry.getNumericId("tsi:diamond_ore");
+        int emerald = registry.getNumericId("tsi:emerald_ore");
+
         for (int x=0;x<WIDTH;x++) {
             for (int z=0;z<DEPTH;z++) {
-                double wave = Math.sin(x*0.32)*1.35 + Math.cos(z*0.27)*1.15
-                        + Math.sin((x+z)*0.18)*0.7;
-                int surface = MathUtils.clamp(7 + Math.round((float)wave), 4, 11);
+                WorldSystems.TerrainColumn column = WorldSystems.sampleColumn(
+                        DEFAULT_SEED,x,z,HEIGHT,SEA_LEVEL);
+                int surface = column.getSurfaceY();
+                int top = registry.getNumericId(column.getTopBlock());
+                int filler = registry.getNumericId(column.getFillerBlock());
                 for (int y=0;y<=surface;y++) {
-                    int id=y==surface?1:(y>=surface-2?2:3);
-                    if (y>=2 && y<surface-3) {
-                        int cave=terrainHash(x*734287+y*912931+z*438289);
-                        if ((cave&63)<5) continue;
+                    if (WorldSystems.isCave(DEFAULT_SEED,x,y,z,surface)) continue;
+                    int id;
+                    if (y==surface) id=top==0?grass:top;
+                    else if (y>=surface-2) id=filler==0?dirt:filler;
+                    else id=stone;
+
+                    if (y<surface-4) {
                         int ore=terrainHash(x*19349663+y*83492791+z*297121507);
-                        if (y<surface-4 && (ore&255)<5) id=11;
-                        else if (y<surface-5 && (ore&511)<4) id=12;
-                        else if (y<surface-7 && (ore&1023)<3) id=13;
+                        if (y<5 && (ore&1023)<5) id=diamond;
+                        else if (y<8 && (ore&2047)<4) id=emerald;
+                        else if (y<10 && (ore&511)<7) id=redstone;
+                        else if (y<13 && (ore&511)<5) id=lapis;
+                        else if (y<surface-6 && (ore&255)<5) id=gold;
+                        else if (y<surface-3 && (ore&127)<7) id=iron;
+                        else if ((ore&63)<5) id=coal;
                     }
                     blocks[x][y][z]=id;
                 }
-            }
-        }
-        for (int x=5;x<WIDTH-4;x+=9) {
-            for (int z=5;z<DEPTH-4;z+=10) {
-                int ground=getTopSolidY(x,z);
-                if (ground<1 || x==WIDTH/2 || z==DEPTH/2) continue;
-                for (int y=ground+1;y<=Math.min(ground+4,HEIGHT-1);y++) blocks[x][y][z]=5;
-                int leafY=Math.min(ground+4,HEIGHT-2);
-                for (int dx=-2;dx<=2;dx++) for (int dz=-2;dz<=2;dz++) for (int dy=0;dy<=2;dy++) {
-                    if (Math.abs(dx)+Math.abs(dz)+dy>4) continue;
-                    int px=x+dx,py=leafY+dy,pz=z+dz;
-                    if (inside(px,py,pz) && blocks[px][py][pz]==0) blocks[px][py][pz]=6;
+                if (surface<SEA_LEVEL) {
+                    for (int y=surface+1;y<=SEA_LEVEL && y<HEIGHT;y++) blocks[x][y][z]=water;
                 }
             }
         }
-        int modId=7;
-        for (BlockRegistry.BlockType block:registry.all()) {
-            if (!block.isModded()) continue;
-            int px=14+(modId-7)%4, pz=13+(modId-7)/4;
-            int py=Math.min(HEIGHT-1,getTopSolidY(px,pz)+1);
-            if (inside(px,py,pz)) blocks[px][py][pz]=modId;
-            modId++;
+
+        generateVegetation();
+        generateStructures();
+    }
+
+    private void generateVegetation() {
+        int wood=registry.getNumericId("tsi:wood");
+        int leaves=registry.getNumericId("tsi:leaves");
+        for (int x=4;x<WIDTH-3;x+=7) {
+            for (int z=4;z<DEPTH-3;z+=8) {
+                WorldSystems.TerrainColumn column=WorldSystems.sampleColumn(
+                        DEFAULT_SEED,x,z,HEIGHT,SEA_LEVEL);
+                if (!column.hasTrees() || column.isUnderwater()) continue;
+                if ((terrainHash(x*31+z*97)&3)==0) continue;
+                int ground=column.getSurfaceY();
+                int trunkHeight=3+(terrainHash(x*173+z*311)&1);
+                if (ground+trunkHeight+2>=HEIGHT) continue;
+                for (int y=ground+1;y<=ground+trunkHeight;y++) blocks[x][y][z]=wood;
+                int leafY=ground+trunkHeight-1;
+                for (int dx=-2;dx<=2;dx++) for (int dz=-2;dz<=2;dz++) for (int dy=0;dy<=2;dy++) {
+                    if (Math.abs(dx)+Math.abs(dz)+dy>4) continue;
+                    int px=x+dx,py=leafY+dy,pz=z+dz;
+                    if (inside(px,py,pz) && blocks[px][py][pz]==0) blocks[px][py][pz]=leaves;
+                }
+            }
         }
+    }
+
+    private void generateStructures() {
+        for (WorldSystems.Structure structure:WorldSystems.generateStructures(
+                DEFAULT_SEED,WIDTH,DEPTH,HEIGHT,SEA_LEVEL)) {
+            switch (structure.getType()) {
+                case VILLAGE:
+                    placeVillage(structure.getX(),structure.getZ(),structure.getY());
+                    break;
+                case DESERT_TEMPLE:
+                    placeDesertRuin(structure.getX(),structure.getZ(),structure.getY());
+                    break;
+                case OCEAN_RUIN:
+                    placeOceanRuin(structure.getX(),structure.getZ(),structure.getY());
+                    break;
+                case RUINED_PORTAL:
+                    placePortalRuin(structure.getX(),structure.getZ(),structure.getY());
+                    break;
+                case MINESHAFT:
+                    placeMineSupport(structure.getX(),structure.getZ(),structure.getY());
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+
+    private void placeVillage(int centerX,int centerZ,int groundY) {
+        int plank=registry.getNumericId("tsi:planks");
+        int roof=registry.getNumericId("tsi:cobblestone");
+        int door=registry.getNumericId("tsi:oak_door");
+        placeHut(centerX-3,centerZ-1,groundY,plank,roof,door);
+        placeHut(centerX+2,centerZ-2,groundY,plank,roof,door);
+        placeHut(centerX-1,centerZ+3,groundY,plank,roof,door);
+    }
+
+    private void placeHut(int x,int z,int groundY,int wall,int roof,int door) {
+        for (int dx=0;dx<4;dx++) for (int dz=0;dz<4;dz++) {
+            int px=x+dx,pz=z+dz;
+            if (!inside(px,groundY+4,pz)) continue;
+            blocks[px][groundY+1][pz]=wall;
+            for (int dy=2;dy<=3;dy++) {
+                if (dx==0||dx==3||dz==0||dz==3) blocks[px][groundY+dy][pz]=wall;
+            }
+            if (dx==2 && dz==0) blocks[px][groundY+2][pz]=door;
+            if (dySafe(groundY+4) && (dx==0||dx==3||dz==0||dz==3)) {
+                blocks[px][groundY+4][pz]=roof;
+            }
+        }
+    }
+
+    private void placeDesertRuin(int x,int z,int y) {
+        int sandstone=registry.getNumericId("tsi:sandstone");
+        for (int dx=-2;dx<=2;dx++) for (int dz=-2;dz<=2;dz++) {
+            setGeneratedBlock(x+dx,y+1,z+dz,sandstone);
+        }
+        for (int dy=2;dy<=4;dy++) {
+            setGeneratedBlock(x,y+dy,z,sandstone);
+            setGeneratedBlock(x+1,y+dy,z,sandstone);
+            setGeneratedBlock(x,y+dy,z+1,sandstone);
+            setGeneratedBlock(x+1,y+dy,z+1,sandstone);
+        }
+    }
+
+    private void placeOceanRuin(int x,int z,int y) {
+        int brick=registry.getNumericId("tsi:bricks");
+        setGeneratedBlock(x,y+1,z,brick);
+        setGeneratedBlock(x+1,y+1,z,brick);
+        setGeneratedBlock(x,y+1,z+1,brick);
+        setGeneratedBlock(x-1,y+1,z,brick);
+        setGeneratedBlock(x,y+2,z,brick);
+    }
+
+    private void placePortalRuin(int x,int z,int y) {
+        int obsidian=registry.getNumericId("tsi:obsidian");
+        int netherrack=registry.getNumericId("tsi:netherrack");
+        for (int dy=1;dy<=4;dy++) {
+            setGeneratedBlock(x-1,y+dy,z,obsidian);
+            setGeneratedBlock(x+1,y+dy,z,obsidian);
+        }
+        for (int dx=-1;dx<=1;dx++) {
+            setGeneratedBlock(x+dx,y+1,z,obsidian);
+            setGeneratedBlock(x+dx,y+4,z,obsidian);
+        }
+        setGeneratedBlock(x,y+1,z-1,netherrack);
+        int portal=registry.getNumericId("tsi:nether_portal");
+        setGeneratedBlock(x,y+2,z,portal);
+        setGeneratedBlock(x,y+3,z,portal);
+    }
+
+    private void placeMineSupport(int x,int z,int y) {
+        int wood=registry.getNumericId("tsi:wood");
+        int tunnelY=Math.max(3,y-5);
+        for (int dy=0;dy<3;dy++) {
+            setGeneratedBlock(x-1,tunnelY+dy,z,wood);
+            setGeneratedBlock(x+1,tunnelY+dy,z,wood);
+        }
+        setGeneratedBlock(x,tunnelY,z,0);
+        setGeneratedBlock(x,tunnelY+1,z,0);
+    }
+
+    private boolean dySafe(int y) { return y>=0 && y<HEIGHT; }
+
+    private void setGeneratedBlock(int x,int y,int z,int id) {
+        if (inside(x,y,z) && id>=0) blocks[x][y][z]=id;
     }
 
     private static int terrainHash(int value) {
@@ -114,14 +313,20 @@ public final class VoxelWorld implements Disposable {
     public boolean isSolid(int x,int y,int z) {
         if (x<0 || x>=WIDTH || z<0 || z>=DEPTH || y<0) return true;
         int id=getBlock(x,y,z);
+        if (id==0) return false;
         BlockRegistry.BlockType type=registry.get(id);
-        return id!=0 && (type==null || !"tsi:water".equals(type.getId()));
+        return type==null || (!type.isFluid() && !type.isTransparent());
     }
 
     public int getTopSolidY(int x,int z) {
         if (x<0 || x>=WIDTH || z<0 || z>=DEPTH) return 0;
-        for (int y=HEIGHT-1;y>=0;y--) if (blocks[x][y][z]!=0) return y;
+        for (int y=HEIGHT-4;y>=0;y--) if (isSolid(x,y,z)) return y;
         return 0;
+    }
+
+    public WorldSystems.Biome getBiome(int x,int z) {
+        if (dimension!=WorldSystems.Dimension.OVERWORLD) return WorldSystems.Biome.MOUNTAINS;
+        return WorldSystems.sampleColumn(DEFAULT_SEED,x,z,HEIGHT,SEA_LEVEL).getBiome();
     }
 
     public void setBlock(int x,int y,int z,int blockId) {
@@ -186,7 +391,12 @@ public final class VoxelWorld implements Disposable {
                 if (block==null) continue;
                 for (int face=0;face<FACE.length;face++) {
                     int[] normal=NORMAL[face];
-                    if (getBlock(x+normal[0],y+normal[1],z+normal[2])!=0) continue;
+                    int neighborId=getBlock(x+normal[0],y+normal[1],z+normal[2]);
+                    BlockRegistry.BlockType neighbor=registry.get(neighborId);
+                    if (neighborId!=0) {
+                        if (block.isFluid()) continue;
+                        if (neighbor==null || (!neighbor.isFluid() && !neighbor.isTransparent())) continue;
+                    }
                     addFace(vertices,indices,x,y,z,face,block.getColor(),SHADE[face],block.getTextureTile(face));
                 }
             }
@@ -202,7 +412,7 @@ public final class VoxelWorld implements Disposable {
     }
 
     private void addFace(FloatArray vertices,ShortArray indices,int x,int y,int z,
-                         int face,com.badlogic.gdx.graphics.Color color,float shade,int tile) {
+                         int face,Color color,float shade,int tile) {
         short base=(short)(vertices.size/9);
         float u0=tile/(float)VoxelTextureAtlas.TILE_COUNT;
         float u1=(tile+1)/(float)VoxelTextureAtlas.TILE_COUNT;

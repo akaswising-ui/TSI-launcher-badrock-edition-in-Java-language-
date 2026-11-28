@@ -1,34 +1,44 @@
-# TSI Voxel Modding Edition roadmap
+# TSI Voxel roadmap
 
-## Added in this build
-- [x] Original generated pixel-art texture atlas and UV-mapped block meshes.
-- [x] Per-face grass top/side/bottom textures and hotbar item icons.
-- [x] Additional blocks: planks, cobblestone, water, wool, coal/iron/gold ore, bricks, obsidian and bedrock.
-- [x] Deterministic underground cave pockets and ore deposits.
+## Implemented in the current 0.5.1 development branch
 
-- [x] Gravity, jumping, basic player AABB collision and fall damage.
-- [x] Health, hunger, exhaustion, starvation, healing and respawn.
-- [x] 36-slot inventory and 9-slot hotbar.
-- [x] Block pickup and inventory-backed block placement.
-- [x] Starter crafting recipes.
-- [x] Sheep/cow wander AI and zombie chase/attack AI.
-- [x] Melee attack and simple mob drops.
-- [x] Versioned local JSON save/load for world blocks, player, inventory and mobs.
-- [x] Main menu, pause, inventory, crafting, settings and server-check screens.
-- [x] NetherNet /v1/join metadata capability probe.
-- [x] Java tests for inventory, crafting, player stats, mob behavior, save codec and server URL validation.
+- [x] Original runtime-generated pixel-art texture atlas and UV-mapped chunk meshes.
+- [x] Expanded block registry for ores, stone variants, fluids, crops, doors, containers, stations, redstone components and dimension materials.
+- [x] Seeded biome sampling for plains, forest, desert, savanna, snowy plains, jungle, swamp, mountains, ocean and deep ocean.
+- [x] Finite Overworld terrain with height variation, water, cave pockets, ore layers, vegetation and starter structure templates.
+- [x] Separate Nether cavern/lava/ore generator and End island/obsidian-pillar generator.
+- [x] In-game dimension switching and separate local saves for Overworld, Nether and End.
+- [x] Persistent day/night clock and seeded clear/rain/thunder cycle.
+- [x] Health, hunger, exhaustion, starvation, healing, respawn and fall damage.
+- [x] 36-slot inventory and 9-slot hotbar, block drops/placement and starter crafting.
+- [x] Item catalogue for blocks, tools, weapons, armor, food, crops, ores, materials and utilities.
+- [x] Core equipment/armor mitigation, durability, XP and enchantment APIs.
+- [x] Core furnace/smelting/fuel and brewing APIs.
+- [x] Core crop growth/harvest, container storage, door state, redstone attenuation and fishing APIs.
+- [x] Expanded creature catalogue for passive, neutral, hostile and boss types.
+- [x] Creature simulation APIs for movement, attacks, spawn rules, taming, breeding, follow/sit behavior and drops.
+- [x] Version 2 world-save fields for time, dimension and weather, with version 1 read compatibility.
+- [x] Tests for world sampling, clock/weather, item catalogue, survival systems, farming, containers, redstone, fishing, creatures and save compatibility.
 
 ## Still incomplete
-- [ ] Robust capsule/AABB physics, swimming, ladders, fluids, step-up and moving-block collision.
-- [ ] Full item stack UI, armor, tools durability, furnace, enchanting and recipe data packs.
-- [ ] Realistic mob models, animation, pathfinding, drops/loot tables, breeding, hostile variants and AI nav.
-- [ ] Infinite procedural chunks, greedy meshing, lighting, biomes, caves, structures, weather, time and save migration.
-- [ ] Expanded high-resolution original texture packs, sound, particles, animation, crafting tables/furnaces and UI accessibility.
-- [ ] Bedrock authenticated login, Xbox identity token, NetherNet/WebRTC offer-answer, identity assertions, encrypted channels, versioned packet codecs and multiplayer state replication.
-- [ ] Bedrock .mcpack/.mcaddon behavior/resource pack compatibility and full Script API emulation.
-- [ ] Java Edition Forge/Fabric compatibility; it is not provided by the current .tmod API.
+
+- [ ] Infinite chunk streaming, large world heights, save migration across world-generation versions, advanced lighting and more realistic biome blending.
+- [ ] Full structure generation: strongholds, complete villages, temples, monuments, mineshaft networks, mansions and all generated structures.
+- [ ] More complete fluid simulation, swimming, waterlogging, ladders, step-up collision, boats and minecarts.
+- [ ] Wire the new farming, chest, furnace, enchanting, brewing, armor, redstone and fishing core APIs into complete in-game block screens and interactions.
+- [ ] Full item-stack rendering, armor slots, tool wear UI, experience bar, enchantment feedback and crafting data packs.
+- [ ] Full creature spawn loop and rendering for the expanded catalogue, boss encounters, navigation/pathfinding, animation, breeding cooldowns and tame companion commands.
+- [ ] More crops, farm animals, fishing catches, food effects, status effects, potions and world hazards.
+- [ ] Full redstone components and circuit semantics: repeaters, comparators, pistons, observers, dispensers, hoppers, clocks and update-order rules.
+- [ ] Complete Nether and End gameplay, portal block activation, boss arenas, dimension-specific entity spawning and dimension travel rules.
+- [ ] Authenticated Bedrock sign-in, Xbox identity, NetherNet/WebRTC negotiation, encrypted session channels, versioned Bedrock packet codecs and end-to-end multiplayer replication.
+- [ ] Complete Java Edition Forge/Fabric compatibility and full Bedrock mcpack/mcaddon Script API compatibility.
+- [ ] Device QA, performance profiling and APK testing across supported Android versions and chipsets.
 
 ## Compatibility notes
-The game is written in Java, but that does not make Forge/Fabric mods compatible automatically. Bedrock add-ons also need their own pack parser, API implementation, asset pipeline and script runtime. The current `.tmod` loader is an independent starter format.
 
-The server check only reads NetherNet metadata. It must not be described as login or multiplayer until a real session passes account authentication, WebRTC negotiation, Bedrock login and end-to-end world synchronization tests.
+The project is an independent voxel sandbox. It does not use Minecraft source code, textures, sounds or proprietary assets. Shared sandbox concepts are implemented with original TSI Voxel code.
+
+A successful NetherNet metadata probe is not a multiplayer login. The current server tool only reads the /v1/join metadata endpoint. The current tmod block loader is not a Forge/Fabric or full Bedrock add-on runtime.
+
+The current world generator is intentionally finite (32 x 32 x 32). The next major engine step is chunk streaming and world persistence before adding large structure catalogues.

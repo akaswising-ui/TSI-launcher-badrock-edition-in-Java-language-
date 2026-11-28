@@ -9,7 +9,7 @@ import java.util.List;
 
 /** Versioned, validated JSON save format for local TSI Voxel worlds. */
 public final class WorldSaveCodec {
-    public static final int SAVE_VERSION = 1;
+    public static final int SAVE_VERSION = 2;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private WorldSaveCodec() { }
@@ -41,6 +41,11 @@ public final class WorldSaveCodec {
         public String[] inventoryIds;
         public int[] inventoryCounts;
         public int selectedSlot;
+        public long totalWorldTicks;
+        public String dimension = "OVERWORLD";
+        public String weather = "CLEAR";
+        public long weatherTicksUntilChange = 12000L;
+        public long weatherTransition;
         public List<MobRecord> mobs = new ArrayList<>();
 
         public SaveData() { }
@@ -70,7 +75,9 @@ public final class WorldSaveCodec {
 
     private static void validate(SaveData data) throws IOException {
         if (data == null) throw new IOException("World save data is missing.");
-        if (data.version != SAVE_VERSION) throw new IOException("Unsupported world save version: " + data.version);
+        if (data.version != 1 && data.version != SAVE_VERSION) {
+            throw new IOException("Unsupported world save version: " + data.version);
+        }
         if (data.worldWidth <= 0 || data.worldHeight <= 0 || data.worldDepth <= 0
                 || data.worldWidth > 512 || data.worldHeight > 256 || data.worldDepth > 512) {
             throw new IOException("World dimensions are outside safe limits.");
@@ -98,6 +105,16 @@ public final class WorldSaveCodec {
             if (count>0 && (data.inventoryIds[i]==null
                     || !data.inventoryIds[i].matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))) {
                 throw new IOException("World save contains an invalid item identifier.");
+            }
+        }
+        if (data.version >= 2) {
+            if (data.totalWorldTicks < 0L || data.weatherTransition < 0L
+                    || data.weatherTicksUntilChange < 1L || data.weatherTicksUntilChange > 24000L
+                    || !("CLEAR".equals(data.weather) || "RAIN".equals(data.weather)
+                    || "THUNDER".equals(data.weather))
+                    || !("OVERWORLD".equals(data.dimension) || "NETHER".equals(data.dimension)
+                    || "END".equals(data.dimension))) {
+                throw new IOException("World environment state is invalid.");
             }
         }
         if (data.mobs == null || data.mobs.size() > 2048) {
