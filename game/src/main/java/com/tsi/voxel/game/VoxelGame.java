@@ -240,6 +240,10 @@ public final class VoxelGame extends ApplicationAdapter {
         float delta=Math.min(Gdx.graphics.getDeltaTime(),0.05f);
         if (screen==Screen.WORLD) {
             updatePlayer(delta);
+            camera.position.x=MathUtils.clamp(camera.position.x,
+                    -VoxelWorld.WORLD_BORDER+1f,VoxelWorld.WORLD_BORDER-1f);
+            camera.position.z=MathUtils.clamp(camera.position.z,
+                    -VoxelWorld.WORLD_BORDER+1f,VoxelWorld.WORLD_BORDER-1f);
             updateMobs(delta);
             if (gameMode.usesHunger()) stats.tick(delta,gameRules.getBoolean("naturalregeneration"));
             tickEnvironment(delta);
