@@ -57,6 +57,11 @@ public final class AdvancedSurvivalSystems {
             return item == null ? null : item.getItemId();
         }
 
+        public int getRemainingDurability(ItemCatalog.ArmorSlot slot) {
+            DurableItem item = armor.get(slot);
+            return item == null ? 0 : item.getRemainingDurability();
+        }
+
         public int getArmorPoints() {
             int points = 0;
             for (DurableItem item : armor.values()) {
