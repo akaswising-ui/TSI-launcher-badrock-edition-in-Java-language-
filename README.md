@@ -4,11 +4,11 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 ## Development build
 
-- App version: **0.6.0**
+- App version: **0.6.1**
 - Java 17 + LibGDX renderer
 - Android debug APK and desktop developer JAR
 - Android ABIs: arm64-v8a and armeabi-v7a
-- Runtime-generated 24-tile original texture atlas
+- Runtime-generated 2048-slot atlas; each registered block receives its own 16×16 procedural texture
 
 ## Game modes
 
@@ -62,9 +62,10 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 This is an expanded prototype, not a complete Minecraft replacement.
 
-- The world is still finite at **32 x 32 x 32**. Infinite chunk streaming, large world heights, advanced lighting and world-generation migration are not implemented.
-- The block registry has more than 800 distinct IDs, but the current renderer still uses a 24-tile generated atlas with palette/tile reuse. This is not 800 unique finished textures or full block-state coverage.
-- The full creature catalogue is defined, but the world has a small spawn budget and the creatures use simple primitive rendering. Complete models, animation, navigation, boss fights and full AI are unfinished.
+- The active game renderer is still finite at **32 x 32 x 32**. A separate tested ChunkSystems core API now generates deterministic 16×384 chunks (Y=-64..319) in all three dimensions, supports negative coordinates, streams a bounded set around a target position and exports block edits. It is not yet wired into VoxelGame's renderer, collision, live saves or mob spawning, so the playable world is not infinite yet.
+- Large-world lighting, full Bedrock terrain parity, all structure placements across chunk borders and legacy save migration remain unfinished.
+- The renderer now generates one distinct 16×16 procedural tile for each registered block ID (atlas capacity 2048). These are unique generated pixel-art variations, not 800 hand-painted production textures or full block-state coverage.
+- The creature catalogue remains 80+ definitions. Rendering now uses basic articulated multi-part primitive models and a procedural leg gait; these are not unique species-specific models. Detailed geometry, textures, rigged animation, navigation, boss fights and full AI remain unfinished.
 - Farming, storage, furnace, brewing, enchanting and redstone are reusable core systems; not every component has a polished in-world UI or complete block update behavior.
 - LAN discovery and packet handshake are implemented, but authoritative world replication, synchronized inventories/entities, encrypted channels, account authentication and internet multiplayer are not.
 - The server check only reads NetherNet signalling metadata. It does not complete Bedrock login or prove compatibility with a Bedrock server.
