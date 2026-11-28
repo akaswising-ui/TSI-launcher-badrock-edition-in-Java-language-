@@ -483,7 +483,7 @@ public final class CraftingSystem {
         shaped("door","tsi:oak_door",3,new String[]{"PP","PP","PP"},key('P',P),table);
         shaped("trapdoor","tsi:oak_trapdoor",2,new String[]{"PPP","PPP"},key('P',P),table);
         shaped("slab","tsi:oak_slab",6,new String[]{"PPP"},key('P',P),table);
-        shaped("stairs","tsi:oak_stairs",4,new String[]{"P  ","PP ","PPP"},key('P',P),table);
+        shaped("stairs","tsi:oak_stairs",6,new String[]{"P  ","PP ","PPP"},key('P',P),table);
         shaped("fence","tsi:oak_fence",3,new String[]{"PSP","PSP"},key('P',P,'S',S),table);
         shaped("fence_gate","tsi:oak_fence_gate",1,new String[]{"SPS","SPS"},key('P',P,'S',S),table);
         shaped("pressure_plate","tsi:oak_pressure_plate",1,new String[]{"PP"},key('P',P),table);
@@ -500,7 +500,30 @@ public final class CraftingSystem {
         shaped("minecart","tsi:minecart",1,new String[]{"I I","III"},key('I',I),table);
         shaped("tnt","tsi:tnt",1,new String[]{"GCG","CGC","GCG"},key('G',Ingredient.item("tsi:sand"),'C',Ingredient.item("tsi:gunpowder")),table);
         shaped("bread","tsi:bread",1,new String[]{"WWW"},key('W',Ingredient.item("tsi:wheat")),table);
-        shaped("golden_apple","tsi:golden_apple",1,new String[]{"GGG","GAG","GGG"},key('G',G,'A',Ingredient.item("tsi:apple")),table);
+        shaped("redstone_block","tsi:redstone_block",1,new String[]{"RRR","RRR","RRR"},
+                key('R',Ingredient.item("tsi:redstone_dust")),table);
+        shaped("iron_block","tsi:iron_block",1,new String[]{"III","III","III"},key('I',I),table);
+        shaped("gold_block","tsi:gold_block",1,new String[]{"GGG","GGG","GGG"},key('G',G),table);
+        shaped("diamond_block","tsi:diamond_block",1,new String[]{"DDD","DDD","DDD"},key('D',D),table);
+        shaped("emerald_block","tsi:emerald_block",1,new String[]{"EEE","EEE","EEE"},
+                key('E',Ingredient.item("tsi:emerald")),table);
+        shaped("lapis_block","tsi:lapis_block",1,new String[]{"LLL","LLL","LLL"},
+                key('L',Ingredient.item("tsi:lapis_lazuli")),table);
+        shaped("iron_ingot_from_nuggets","tsi:iron_ingot",1,new String[]{"NNN","NNN","NNN"},
+                key('N',Ingredient.item("tsi:iron_nugget")),table);
+        shaped("gold_ingot_from_nuggets","tsi:gold_ingot",1,new String[]{"NNN","NNN","NNN"},
+                key('N',Ingredient.item("tsi:gold_nugget")),table);
+        shapeless("iron_nuggets","tsi:iron_nugget",9,Collections.singletonList(I),table);
+        shapeless("gold_nuggets","tsi:gold_nugget",9,Collections.singletonList(G),table);
+        shaped("paper","tsi:paper",3,new String[]{"CCC"},
+                key('C',Ingredient.item("tsi:sugar_cane")),table);
+        shapeless("sugar","tsi:sugar",1,Collections.singletonList(Ingredient.item("tsi:sugar_cane")),table);
+        shapeless("book","tsi:book",1,Arrays.asList(Ingredient.item("tsi:paper"),
+                Ingredient.item("tsi:paper"),Ingredient.item("tsi:paper"),L),table);
+        shaped("white_bed","tsi:white_bed",1,new String[]{"WWW","PPP","PPP"},
+                key('W',Ingredient.item("tsi:wool"),'P',P),table);
+        shaped("white_carpet","tsi:white_carpet",3,new String[]{"WW"},
+                key('W',Ingredient.item("tsi:wool")),table);
 
         shaped("leather_helmet","tsi:leather_helmet",1,new String[]{"LLL","L L"},key('L',L),table);
         shaped("leather_chestplate","tsi:leather_chestplate",1,new String[]{"L L","LLL","LLL"},key('L',L),table);
@@ -510,7 +533,6 @@ public final class CraftingSystem {
         armor("diamond",D,table);
         armor("gold",G,table);
 
-        shapeless("redstone_block","tsi:redstone_block",1,Arrays.asList(Ingredient.item("tsi:redstone_dust",9)),table);
     }
 
     private void armor(String tier, Ingredient material, Set<String> table) {
