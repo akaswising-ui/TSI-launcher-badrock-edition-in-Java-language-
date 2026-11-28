@@ -480,13 +480,6 @@ public final class CraftingSystem {
 
         shaped("furnace","tsi:furnace",1,new String[]{"CCC","C C","CCC"},key('C',C),table);
         shaped("chest","tsi:chest",1,new String[]{"PPP","P P","PPP"},key('P',P),table);
-        shaped("door","tsi:oak_door",3,new String[]{"PP","PP","PP"},key('P',P),table);
-        shaped("trapdoor","tsi:oak_trapdoor",2,new String[]{"PPP","PPP"},key('P',P),table);
-        shaped("slab","tsi:oak_slab",6,new String[]{"PPP"},key('P',P),table);
-        shaped("stairs","tsi:oak_stairs",6,new String[]{"P  ","PP ","PPP"},key('P',P),table);
-        shaped("fence","tsi:oak_fence",3,new String[]{"PSP","PSP"},key('P',P,'S',S),table);
-        shaped("fence_gate","tsi:oak_fence_gate",1,new String[]{"SPS","SPS"},key('P',P,'S',S),table);
-        shaped("pressure_plate","tsi:oak_pressure_plate",1,new String[]{"PP"},key('P',P),table);
         shaped("button","tsi:stone_button",1,new String[]{"C"},key('C',C),table);
         shaped("torch","tsi:torch",4,new String[]{"C","S"},key('C',COAL,'S',S),table);
         shaped("lever","tsi:lever",1,new String[]{"S","C"},key('S',S,'C',C),table);
@@ -532,6 +525,52 @@ public final class CraftingSystem {
         armor("iron",I,table);
         armor("diamond",D,table);
         armor("gold",G,table);
+
+        // Species-preserving wood construction recipes. Every family is registered
+        // independently so spruce inputs do not silently produce oak outputs.
+        String[] woodFamilies={"oak","spruce","birch","jungle","acacia","dark_oak",
+                "mangrove","cherry","bamboo","crimson","warped","pale_oak"};
+        for(String wood:woodFamilies) {
+            Ingredient planks=Ingredient.item("tsi:"+wood+"_planks");
+            shaped("wood_planks_"+wood,"tsi:"+wood+"_planks",4,
+                    new String[]{"L"},key('L',Ingredient.tag("logs")),table);
+            shaped("wood_stairs_"+wood,"tsi:"+wood+"_stairs",4,
+                    new String[]{"P  ","PP ","PPP"},key('P',planks),table);
+            shaped("wood_slab_"+wood,"tsi:"+wood+"_slab",6,
+                    new String[]{"PPP"},key('P',planks),table);
+            shaped("wood_door_"+wood,"tsi:"+wood+"_door",3,
+                    new String[]{"PP","PP","PP"},key('P',planks),table);
+            shaped("wood_trapdoor_"+wood,"tsi:"+wood+"_trapdoor",2,
+                    new String[]{"PPP","PPP"},key('P',planks),table);
+            shaped("wood_fence_"+wood,"tsi:"+wood+"_fence",3,
+                    new String[]{"PSP","PSP"},key('P',planks,'S',S),table);
+            shaped("wood_fence_gate_"+wood,"tsi:"+wood+"_fence_gate",1,
+                    new String[]{"SPS","SPS"},key('P',planks,'S',S),table);
+            shaped("wood_pressure_plate_"+wood,"tsi:"+wood+"_pressure_plate",1,
+                    new String[]{"PP"},key('P',planks),table);
+            shaped("wood_button_"+wood,"tsi:"+wood+"_button",1,
+                    new String[]{"P"},key('P',planks),table);
+            shaped("wood_sign_"+wood,"tsi:"+wood+"_sign",3,
+                    new String[]{"PPP","PPP"," S "},key('P',planks,'S',S),table);
+            shaped("wood_hanging_sign_"+wood,"tsi:"+wood+"_hanging_sign",6,
+                    new String[]{"C C","LLL","LLL"},
+                    key('C',Ingredient.item("tsi:chain"),'L',Ingredient.item("tsi:"+wood+"_stripped_log")),table);
+        }
+
+        // Common stone and masonry variants.
+        String[] stoneFamilies={"stone","cobblestone","mossy_cobblestone","stone_bricks",
+                "mossy_stone_bricks","granite","diorite","andesite","deepslate","cobbled_deepslate",
+                "polished_deepslate","tuff","calcite","sandstone","red_sandstone","prismarine",
+                "blackstone","end_stone","nether_bricks","quartz","purpur"};
+        for(String stone:stoneFamilies) {
+            Ingredient material=Ingredient.item("tsi:"+stone);
+            shaped("stone_stairs_"+stone,"tsi:"+stone+"_stairs",4,
+                    new String[]{"M  ","MM ","MMM"},key('M',material),table);
+            shaped("stone_slab_"+stone,"tsi:"+stone+"_slab",6,
+                    new String[]{"MMM"},key('M',material),table);
+            shaped("stone_wall_"+stone,"tsi:"+stone+"_wall",6,
+                    new String[]{"MMM","MMM"},key('M',material),table);
+        }
 
     }
 
