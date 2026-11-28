@@ -19,17 +19,19 @@ public final class BlockRegistry {
         private final float hardness;
         private final boolean modded;
         private final int textureTile;
+        private final int textureStyle;
         private final boolean fluid;
         private final boolean transparent;
 
         private BlockType(String id, String name, int rgba, float hardness, boolean modded,
-                          int textureTile, boolean fluid, boolean transparent) {
+                          int textureTile, int textureStyle, boolean fluid, boolean transparent) {
             this.id = id;
             this.name = name;
             this.color = new Color(rgba);
             this.hardness = hardness;
             this.modded = modded;
             this.textureTile = textureTile;
+            this.textureStyle = textureStyle;
             this.fluid = fluid;
             this.transparent = transparent;
         }
@@ -41,15 +43,9 @@ public final class BlockRegistry {
         public boolean isModded() { return modded; }
         public boolean isFluid() { return fluid; }
         public boolean isTransparent() { return transparent; }
+        public int getTextureStyle() { return textureStyle; }
 
-        public int getTextureTile(int face) {
-            if ("tsi:grass".equals(id)) {
-                if (face == 2) return 1;
-                if (face == 3) return 2;
-                return 0;
-            }
-            return textureTile;
-        }
+        public int getTextureTile(int face) { return textureTile; }
     }
 
     private final List<BlockType> byNumericId = new ArrayList<>();
@@ -135,7 +131,7 @@ public final class BlockRegistry {
         }
         int id = byNumericId.size();
         byNumericId.add(new BlockType(block.getId(), block.getName(),
-                block.getColorRgba8888(), block.getHardness(), true, 7, false, false));
+                block.getColorRgba8888(), block.getHardness(), true, id - 1, 7, false, false));
         byName.put(block.getId(), id);
         moddedBlockCount++;
         return id;
@@ -149,7 +145,7 @@ public final class BlockRegistry {
                                  boolean fluid, boolean transparent) {
         if (byName.containsKey(id)) throw new IllegalArgumentException("Duplicate built-in block ID: " + id);
         int numericId = byNumericId.size();
-        byNumericId.add(new BlockType(id, name, rgba, hardness, false, tile, fluid, transparent));
+        byNumericId.add(new BlockType(id, name, rgba, hardness, false, numericId - 1, tile, fluid, transparent));
         byName.put(id, numericId);
     }
 

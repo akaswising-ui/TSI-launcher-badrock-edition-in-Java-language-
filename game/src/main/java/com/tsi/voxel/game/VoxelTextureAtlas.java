@@ -9,23 +9,33 @@ import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.utils.Disposable;
 
 /**
- * Generates original TSI Voxel pixel-art textures at runtime.
- * No Minecraft texture files or proprietary assets are included.
+ * Builds a separate original 16x16 pixel-art texture for each registered block.
+ * This atlas is generated from TSI block metadata and contains no imported game assets.
  */
 public final class VoxelTextureAtlas implements Disposable {
     public static final int TILE_SIZE = 16;
-    public static final int TILE_COUNT = 24;
-    public static final int ATLAS_WIDTH = TILE_SIZE * TILE_COUNT;
+    public static final int TILES_PER_ROW = 32;
+    public static final int TILE_ROWS = 64;
+    public static final int TILE_COUNT = TILES_PER_ROW * TILE_ROWS;
+    public static final int ATLAS_WIDTH = TILE_SIZE * TILES_PER_ROW;
+    public static final int ATLAS_HEIGHT = TILE_SIZE * TILE_ROWS;
 
     private final Texture texture;
     private final TextureRegion[] regions = new TextureRegion[TILE_COUNT];
 
-    public VoxelTextureAtlas() {
-        Pixmap pixmap = new Pixmap(ATLAS_WIDTH, TILE_SIZE, Pixmap.Format.RGBA8888);
+    public VoxelTextureAtlas(BlockRegistry registry) {
+        if (registry == null || registry.getBlockCount() > TILE_COUNT) {
+            throw new IllegalArgumentException("The texture atlas requires a registry with at most 2048 blocks.");
+        }
+        Pixmap pixmap = new Pixmap(ATLAS_WIDTH, ATLAS_HEIGHT, Pixmap.Format.RGBA8888);
         for (int tile = 0; tile < TILE_COUNT; tile++) {
+            BlockRegistry.BlockType block = tile < registry.getBlockCount() ? registry.get(tile + 1) : null;
+            int tileX = tile % TILES_PER_ROW;
+            int tileY = tile / TILES_PER_ROW;
             for (int y = 0; y < TILE_SIZE; y++) {
                 for (int x = 0; x < TILE_SIZE; x++) {
-                    pixmap.drawPixel(tile * TILE_SIZE + x, y, pixel(tile, x, y));
+                    pixmap.drawPixel(tileX * TILE_SIZE + x, tileY * TILE_SIZE + y,
+                            pixel(block, tile, x, y));
                 }
             }
         }
@@ -34,7 +44,9 @@ public final class VoxelTextureAtlas implements Disposable {
         texture.setWrap(TextureWrap.ClampToEdge, TextureWrap.ClampToEdge);
         pixmap.dispose();
         for (int tile = 0; tile < TILE_COUNT; tile++) {
-            regions[tile] = new TextureRegion(texture, tile * TILE_SIZE, 0, TILE_SIZE, TILE_SIZE);
+            regions[tile] = new TextureRegion(texture,
+                    (tile % TILES_PER_ROW) * TILE_SIZE,
+                    (tile / TILES_PER_ROW) * TILE_SIZE, TILE_SIZE, TILE_SIZE);
         }
     }
 
@@ -45,131 +57,81 @@ public final class VoxelTextureAtlas implements Disposable {
 
     public void bind() { texture.bind(0); }
 
-    private int pixel(int tile, int x, int y) {
-        int noise = hash(tile * 913 + x * 37 + y * 101);
-        int variation = (noise & 15) - 7;
-        float r, g, b;
+    private int pixel(BlockRegistry.BlockType block, int tile, int x, int y) {
+        String id = block == null ? "tsi:empty_" + tile : block.getId();
+        int seed = stableHash(id);
+        int noise = hash(seed ^ (x * 73428767) ^ (y * 912931));
+        int style = (seed >>> 5) & 7;
+        Color base = block == null ? new Color(0.25f, 0.28f, 0.31f, 1f) : block.getColor();
+        float r = base.r, g = base.g, b = base.b, a = base.a;
 
-        switch (tile) {
-            case 0:
-                if (y < 4 + (hash(x + tile * 71) & 3)) {
-                    r = 0.27f; g = 0.55f; b = 0.20f;
-                    variation = (noise & 23) - 11;
-                } else {
-                    r = 0.38f; g = 0.25f; b = 0.14f;
-                }
-                break;
-            case 1:
-                r = 0.34f; g = 0.62f; b = 0.24f;
-                if ((noise & 31) == 0) { r = 0.24f; g = 0.49f; b = 0.18f; }
-                break;
-            case 2:
-                r = 0.43f; g = 0.29f; b = 0.17f;
-                break;
-            case 3:
-                r = 0.49f; g = 0.52f; b = 0.54f;
-                break;
-            case 4:
-                r = 0.78f; g = 0.70f; b = 0.48f;
-                break;
-            case 5:
-                r = (x % 5 == 0) ? 0.30f : 0.48f; g = 0.30f; b = 0.16f;
-                break;
-            case 6:
-                r = 0.17f; g = 0.43f; b = 0.19f;
-                if ((noise & 15) == 0) { r = 0.28f; g = 0.56f; b = 0.21f; }
-                break;
-            case 7:
-                r = 0.60f; g = 0.42f; b = 0.23f;
-                if (y % 4 == 0) { r = 0.37f; g = 0.25f; b = 0.14f; }
-                break;
-            case 8:
-                r = 0.43f; g = 0.45f; b = 0.47f;
-                if (x % 8 == 0 || y % 8 == 0) { r = 0.25f; g = 0.27f; b = 0.28f; }
-                break;
-            case 9:
-                r = 0.16f; g = 0.39f; b = 0.72f;
-                if ((x + y * 3) % 11 < 2) { r = 0.27f; g = 0.53f; b = 0.80f; }
-                break;
-            case 10:
-                r = 0.82f; g = 0.81f; b = 0.75f;
-                break;
-            case 11:
-                r = 0.49f; g = 0.52f; b = 0.54f;
-                if ((noise & 15) < 3) { r = 0.10f; g = 0.11f; b = 0.12f; }
-                break;
-            case 12:
-                r = 0.49f; g = 0.52f; b = 0.54f;
-                if ((noise & 15) < 3) { r = 0.65f; g = 0.40f; b = 0.27f; }
-                break;
-            case 13:
-                r = 0.49f; g = 0.52f; b = 0.54f;
-                if ((noise & 15) < 3) { r = 0.88f; g = 0.68f; b = 0.16f; }
-                break;
-            case 14:
-                r = 0.60f; g = 0.26f; b = 0.20f;
-                if (y % 5 == 0 || ((x + (y / 5 % 2) * 4) % 8 == 0)) {
-                    r = 0.27f; g = 0.22f; b = 0.19f;
-                }
-                break;
-            case 15:
-                r = 0.18f; g = 0.13f; b = 0.29f;
-                if ((noise & 31) == 0) { r = 0.34f; g = 0.22f; b = 0.47f; }
-                break;
-            case 16: // Lava / warm light-emitting blocks.
-                r = 0.95f; g = 0.30f; b = 0.06f;
-                if ((noise & 7) < 2) { r = 1f; g = 0.72f; b = 0.12f; }
-                break;
-            case 17: // Gravel and rough clay.
-                r = 0.48f; g = 0.49f; b = 0.47f;
-                if ((noise & 7) < 3) { r = 0.35f; g = 0.36f; b = 0.35f; }
-                break;
-            case 18: // Snow.
-                r = 0.88f; g = 0.93f; b = 0.98f;
-                if ((noise & 31) == 0) { r = 0.73f; g = 0.84f; b = 0.93f; }
-                break;
-            case 19: // Ice and glass.
-                r = 0.57f; g = 0.78f; b = 0.91f;
-                if ((noise & 15) < 2) { r = 0.83f; g = 0.94f; b = 1f; }
-                break;
-            case 20: // Redstone ore, cactus and crop flecks.
-                r = 0.30f; g = 0.43f; b = 0.24f;
-                if ((noise & 15) < 4) { r = 0.72f; g = 0.12f; b = 0.09f; }
-                break;
-            case 21: // Lapis and copper ore.
-                r = 0.36f; g = 0.42f; b = 0.47f;
-                if ((noise & 15) < 4) {
-                    r = 0.12f; g = 0.28f; b = 0.78f;
-                } else if ((noise & 31) == 8) {
-                    r = 0.72f; g = 0.38f; b = 0.20f;
-                }
-                break;
-            case 22: // Gem ores and quartz.
-                r = 0.40f; g = 0.44f; b = 0.45f;
-                if ((noise & 15) < 3) { r = 0.20f; g = 0.82f; b = 0.75f; }
-                else if ((noise & 31) == 9) { r = 0.14f; g = 0.72f; b = 0.32f; }
-                break;
-            default: // Nether / End rock.
-                r = 0.47f; g = 0.20f; b = 0.19f;
-                if ((noise & 15) < 2) { r = 0.78f; g = 0.40f; b = 0.30f; }
-                break;
+        if (r > 0.96f && g > 0.96f && b > 0.96f) {
+            float[] palette = palette(id, seed);
+            r = palette[0]; g = palette[1]; b = palette[2];
         }
+        float shade = 0.90f + (noise & 31) / 155f;
+        boolean mark = false;
+        switch (style) {
+            case 0: mark = y % 5 == 0 || (noise & 31) < 2; break;
+            case 1: mark = x % 5 == 0 || (noise & 31) < 3; break;
+            case 2: mark = (x + y) % 7 == 0 || (noise & 63) == 0; break;
+            case 3: mark = (noise & 15) < 3; break;
+            case 4: mark = x == 2 || x == 13 || y == 2 || y == 13; break;
+            case 5: mark = (x + (y / 4) * 3 + (seed & 7)) % 9 < 2; break;
+            case 6: mark = (noise & 63) < 7; break;
+            default: mark = (x == 0 || y == 0 || x == 15 || y == 15); break;
+        }
+        if (id.contains("grass") || id.contains("leaves") || id.contains("sapling")) {
+            if (mark) { r *= 0.72f; g = Math.min(1f, g * 1.12f); b *= 0.72f; }
+        } else if (id.contains("ore")) {
+            if (mark) { r = Math.min(1f, r * 1.22f + 0.08f); g = Math.min(1f, g * 1.18f + 0.05f); b = Math.min(1f, b * 1.15f + 0.05f); }
+        } else if (id.contains("plank") || id.contains("log") || id.contains("wood")) {
+            if (mark) { r *= 0.68f; g *= 0.68f; b *= 0.68f; }
+        } else if (id.contains("brick") || id.contains("tile")) {
+            if (x == 0 || y == 0 || (y % 5 == 0 && (x + (y / 5) % 2 * 4) % 8 < 2)) {
+                r *= 0.62f; g *= 0.62f; b *= 0.62f;
+            }
+        } else if (mark) {
+            shade *= 0.78f;
+        }
+        if (id.contains("water") || id.contains("ice") || id.contains("glass")) {
+            a = Math.min(a, id.contains("glass") ? 0.72f : 0.90f);
+        }
+        if (x == 0 || y == 0 || x == 15 || y == 15) shade *= 0.83f;
+        float n = (noise & 7) / 190f;
+        return Color.rgba8888(clamp(r * shade + n), clamp(g * shade + n),
+                clamp(b * shade + n), clamp(a));
+    }
 
-        float n = variation / 255f;
-        r = clamp(r + n); g = clamp(g + n); b = clamp(b + n);
-        return Color.rgba8888(r, g, b, 1f);
+    private static float[] palette(String id, int seed) {
+        if (id.contains("grass") || id.contains("leaves")) return new float[]{0.30f,0.58f,0.23f};
+        if (id.contains("dirt") || id.contains("mud")) return new float[]{0.47f,0.31f,0.19f};
+        if (id.contains("sand")) return new float[]{0.79f,0.70f,0.48f};
+        if (id.contains("stone") || id.contains("ore")) return new float[]{0.47f,0.49f,0.51f};
+        if (id.contains("water") || id.contains("ice")) return new float[]{0.22f,0.54f,0.79f};
+        if (id.contains("snow")) return new float[]{0.86f,0.91f,0.97f};
+        if (id.contains("lava") || id.contains("fire")) return new float[]{0.91f,0.32f,0.07f};
+        return new float[]{0.22f + ((seed >>> 1) & 127) / 255f,
+                0.20f + ((seed >>> 9) & 127) / 255f,
+                0.20f + ((seed >>> 17) & 127) / 255f};
+    }
+
+    private static int stableHash(String value) {
+        int hash = 0x811c9dc5;
+        for (int i = 0; i < value.length(); i++) {
+            hash ^= value.charAt(i);
+            hash *= 0x01000193;
+        }
+        return hash(value.hashCode() ^ hash);
     }
 
     private static int hash(int value) {
         value ^= value >>> 16; value *= 0x7feb352d;
         value ^= value >>> 15; value *= 0x846ca68b;
-        value ^= value >>> 16;
-        return value;
+        return value ^ (value >>> 16);
     }
 
-    private static float clamp(float value) {
-        return Math.max(0f, Math.min(1f, value));
-    }
+    private static float clamp(float value) { return Math.max(0f, Math.min(1f, value)); }
 
     @Override public void dispose() { texture.dispose(); }
 }
