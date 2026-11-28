@@ -20,6 +20,7 @@ import com.tsi.bedrock.sdk.CreatureSystems;
 import com.tsi.bedrock.sdk.GameplayModes;
 import com.tsi.bedrock.sdk.ItemCatalog;
 import com.tsi.bedrock.sdk.BlockCatalog;
+import com.tsi.bedrock.sdk.LanMultiplayerSystems;
 import com.tsi.bedrock.sdk.VoxelModLoader;
 import com.tsi.bedrock.sdk.WorldSaveCodec;
 import com.tsi.bedrock.sdk.WorldSystems;
@@ -28,6 +29,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -45,7 +47,7 @@ public final class VoxelGame extends ApplicationAdapter {
             + "varying vec4 v_color;\nvarying vec2 v_texCoord;\n"
             + "void main(){gl_FragColor=texture2D(u_texture,v_texCoord)*v_color;}";
 
-    private enum Screen { TITLE, MODE_SELECT, WORLD, INVENTORY, CRAFTING, PAUSE, SETTINGS, SERVERS }
+    private enum Screen { TITLE, MODE_SELECT, LAN, WORLD, INVENTORY, CRAFTING, PAUSE, SETTINGS, SERVERS }
     private Screen screen=Screen.TITLE;
 
     private PerspectiveCamera camera;
@@ -69,6 +71,12 @@ public final class VoxelGame extends ApplicationAdapter {
     private final WorldSystems.WeatherCycle weatherCycle=
             new WorldSystems.WeatherCycle(VoxelWorld.DEFAULT_SEED);
     private final List<CreatureSystems.Creature> mobs=new ArrayList<>();
+    private final UUID lanPlayerId=UUID.randomUUID();
+    private final UUID lanSessionId=UUID.randomUUID();
+    private final LanMultiplayerSystems.PeerDirectory lanPeers=new LanMultiplayerSystems.PeerDirectory(16);
+    private LanMultiplayerSystems.UdpEndpoint lanEndpoint;
+    private UUID joiningLanSession;
+    private volatile String lanStatus="Local network discovery is not running.";
     private final ExecutorService networkExecutor=Executors.newSingleThreadExecutor();
 
     private float yaw;
@@ -642,6 +650,100 @@ public final class VoxelGame extends ApplicationAdapter {
         status="Entered "+activeDimension.name()+" dimension";
     }
 
+    private void openLanScreen() {
+        screen=Screen.LAN;
+        ensureLanEndpoint();
+    }
+
+    private void ensureLanEndpoint() {
+        if(lanEndpoint!=null&&lanEndpoint.isRunning()) return;
+        try {
+            lanEndpoint=new LanMultiplayerSystems.UdpEndpoint(LanMultiplayerSystems.DEFAULT_PORT);
+            lanEndpoint.start(this::onLanMessage);
+            lanStatus="Listening on UDP port "+LanMultiplayerSystems.DEFAULT_PORT;
+        } catch(Exception error) {
+            lanEndpoint=null;
+            lanStatus="LAN discovery could not start: "+error.getMessage();
+        }
+    }
+
+    private void discoverLan() {
+        ensureLanEndpoint();
+        if(lanEndpoint==null||!lanEndpoint.isRunning()) return;
+        lanPeers.expire(System.currentTimeMillis(),12000L);
+        try {
+            LanMultiplayerSystems.Message discover=LanMultiplayerSystems.Message.discover(
+                    lanPlayerId,"TSI Voxel Player",System.currentTimeMillis());
+            lanEndpoint.broadcast(discover,LanMultiplayerSystems.DEFAULT_PORT);
+            lanStatus="Searching local Wi-Fi/LAN for TSI Voxel hosts...";
+        } catch(Exception error) {
+            lanStatus="LAN discovery failed: "+error.getMessage();
+        }
+    }
+
+    private void onLanMessage(LanMultiplayerSystems.Message message) {
+        if(message==null||message.playerId.equals(lanPlayerId)) return;
+        if(message.type==LanMultiplayerSystems.Type.DISCOVER) {
+            LanMultiplayerSystems.UdpEndpoint endpoint=lanEndpoint;
+            if(endpoint!=null&&endpoint.isRunning()) {
+                try {
+                    endpoint.broadcast(LanMultiplayerSystems.Message.advertise(
+                            lanSessionId,lanPlayerId,"TSI Voxel World",
+                            LanMultiplayerSystems.DEFAULT_PORT,System.currentTimeMillis()),
+                            LanMultiplayerSystems.DEFAULT_PORT);
+                } catch(Exception error) {
+                    lanStatus="Could not advertise local world: "+error.getMessage();
+                }
+            }
+        } else if(message.type==LanMultiplayerSystems.Type.ADVERTISE
+                ||message.type==LanMultiplayerSystems.Type.PLAYER_STATE
+                ||message.type==LanMultiplayerSystems.Type.HEARTBEAT) {
+            lanPeers.update(message,"local-network",System.currentTimeMillis());
+            Gdx.app.postRunnable(() -> lanStatus="Found "+lanPeers.size()+" local peer(s).");
+        } else if(message.type==LanMultiplayerSystems.Type.JOIN
+                &&lanSessionId.equals(message.sessionId)) {
+            LanMultiplayerSystems.UdpEndpoint endpoint=lanEndpoint;
+            if(endpoint!=null&&endpoint.isRunning()) {
+                try {
+                    endpoint.broadcast(LanMultiplayerSystems.Message.welcome(
+                            lanSessionId,lanPlayerId,"TSI Voxel Host",System.currentTimeMillis()),
+                            LanMultiplayerSystems.DEFAULT_PORT);
+                    Gdx.app.postRunnable(() -> lanStatus=message.displayName+" requested to join. "
+                            +"Discovery handshake sent; gameplay sync is not enabled yet.");
+                } catch(Exception error) {
+                    lanStatus="Could not reply to LAN join: "+error.getMessage();
+                }
+            }
+        } else if(message.type==LanMultiplayerSystems.Type.WELCOME) {
+            lanPeers.update(message,"local-network",System.currentTimeMillis());
+            if(joiningLanSession!=null&&joiningLanSession.equals(message.sessionId)) {
+                Gdx.app.postRunnable(() -> lanStatus="LAN handshake with "+message.displayName
+                        +" succeeded. Shared-world replication is not enabled yet.");
+            }
+        } else if(message.type==LanMultiplayerSystems.Type.LEAVE) {
+            lanPeers.update(message,"local-network",System.currentTimeMillis());
+            Gdx.app.postRunnable(() -> lanStatus="A peer left the local session.");
+        }
+    }
+
+    private void joinLanPeer(int index) {
+        List<LanMultiplayerSystems.Peer> peers=lanPeers.all();
+        if(index<0||index>=peers.size()) return;
+        LanMultiplayerSystems.Peer peer=peers.get(index);
+        if(peer.getPlayerId().equals(lanPlayerId)) return;
+        ensureLanEndpoint();
+        if(lanEndpoint==null||!lanEndpoint.isRunning()) return;
+        joiningLanSession=peer.getSessionId();
+        try {
+            lanEndpoint.broadcast(LanMultiplayerSystems.Message.join(
+                    peer.getSessionId(),lanPlayerId,"TSI Voxel Player",System.currentTimeMillis()),
+                    LanMultiplayerSystems.DEFAULT_PORT);
+            lanStatus="Join request broadcast to "+peer.getDisplayName()+"...";
+        } catch(Exception error) {
+            lanStatus="LAN join request failed: "+error.getMessage();
+        }
+    }
+
     private void openServerCheck() {
         Gdx.input.getTextInput(new com.badlogic.gdx.Input.TextInputListener() {
             @Override public void input(String text) {
@@ -956,6 +1058,7 @@ public final class VoxelGame extends ApplicationAdapter {
         if (mobShapes!=null) mobShapes.dispose();
         if (batch!=null) batch.dispose();
         if (font!=null) font.dispose();
+        if(lanEndpoint!=null) lanEndpoint.close();
         networkExecutor.shutdownNow();
     }
 
