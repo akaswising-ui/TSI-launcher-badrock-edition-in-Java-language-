@@ -89,12 +89,12 @@ public final class BlockBuildingSystem {
         List<BlockPart> parts=new ArrayList<>();
         if(isDoor(blockId)) {
             if(y+1>world.getMaxY()||!world.isReplaceable(x,y+1,z)||!world.canOccupy(x,y+1,z)
-                    ||!world.isSolid(x,y-1,z)) return null;
+                    ||!hasFloorSupport(world,x,y,z)) return null;
             parts.add(new BlockPart(x,y,z,blockId,facing,Half.LOWER));
             parts.add(new BlockPart(x,y+1,z,blockId,facing,Half.UPPER));
         } else if(isBed(blockId)) {
             int hx=x+facing.dx,hz=z+facing.dz;
-            if(y-1<world.getMinY()||!world.isSolid(x,y-1,z)||!world.isSolid(hx,y-1,hz)
+            if(!hasFloorSupport(world,x,y,z)||!hasFloorSupport(world,hx,y,hz)
                     ||!world.isReplaceable(hx,y,z)||!world.canOccupy(hx,y,z)) return null;
             parts.add(new BlockPart(x,y,z,blockId,facing,Half.FOOT));
             parts.add(new BlockPart(hx,y,hz,blockId,facing,Half.HEAD));
@@ -104,9 +104,9 @@ public final class BlockBuildingSystem {
             parts.add(new BlockPart(x,y,z,blockId,facing,Half.LOWER));
             parts.add(new BlockPart(x,y+1,z,blockId,facing,Half.UPPER));
         } else {
-            if(needsFloorSupport(blockId)&&!world.isSolid(x,y-1,z)) return null;
+            if(needsFloorSupport(blockId)&&!hasFloorSupport(world,x,y,z)) return null;
             if(needsWallSupport(blockId)&&!hasWallSupport(world,x,y,z,facing)) return null;
-            if(isTorch(blockId)&&!world.isSolid(x,y-1,z)&&!hasAnySideSupport(world,x,y,z)) return null;
+            if(isTorch(blockId)&&!hasFloorSupport(world,x,y,z)&&!hasAnySideSupport(world,x,y,z)) return null;
             parts.add(new BlockPart(x,y,z,blockId,facing,Half.SINGLE));
         }
         return new PlacementPlan(blockId,facing,parts);
@@ -137,6 +137,9 @@ public final class BlockBuildingSystem {
     private static boolean needsWallSupport(String id) {
         return id.contains("button")||id.endsWith("_lever")||id.contains("ladder")
                 ||id.contains("wall_sign")||id.contains("wall_banner");
+    }
+    private static boolean hasFloorSupport(WorldAccess world,int x,int y,int z) {
+        return y>world.getMinY() && world.isSolid(x,y-1,z);
     }
     private static boolean hasWallSupport(WorldAccess world,int x,int y,int z,Facing facing) {
         return world.isSolid(x-facing.dx,y,z-facing.dz)
