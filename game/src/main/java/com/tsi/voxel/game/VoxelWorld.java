@@ -1,6 +1,7 @@
 package com.tsi.voxel.game;
 
 import com.badlogic.gdx.graphics.Mesh;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.VertexAttribute;
 import com.badlogic.gdx.graphics.VertexAttributes;
 import com.badlogic.gdx.graphics.glutils.ShaderProgram;
@@ -146,7 +147,7 @@ public final class VoxelWorld implements Disposable {
     public void render(ShaderProgram shader) {
         for (ChunkMesh[] column : chunks) {
             for (ChunkMesh chunk : column) {
-                if (chunk != null && chunk.mesh != null) chunk.mesh.render(shader);
+                if (chunk != null && chunk.mesh != null) chunk.mesh.render(shader, GL20.GL_TRIANGLES);
             }
         }
     }
