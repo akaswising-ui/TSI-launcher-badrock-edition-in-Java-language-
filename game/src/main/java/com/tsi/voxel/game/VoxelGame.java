@@ -17,6 +17,7 @@ import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
 import com.tsi.bedrock.sdk.SurvivalSystems;
 import com.tsi.bedrock.sdk.CraftingSystem;
+import com.tsi.bedrock.sdk.StationRecipeSystem;
 import com.tsi.bedrock.sdk.BlockBuildingSystem;
 import com.tsi.bedrock.sdk.CreatureSystems;
 import com.tsi.bedrock.sdk.GameplayModes;
@@ -29,8 +30,10 @@ import com.tsi.bedrock.sdk.WorldSystems;
 
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -71,6 +74,11 @@ public final class VoxelGame extends ApplicationAdapter {
     private GameplayModes.Mode selectedMode=GameplayModes.Mode.SURVIVAL;
     private int creativeCatalogPage;
     private final CraftingSystem crafting=CraftingSystem.standard();
+    private final StationRecipeSystem stationRecipes=StationRecipeSystem.standard();
+    private final Map<String,StationRecipeSystem.StationSession> stationSessions=new HashMap<>();
+    private StationRecipeSystem.Station activeStation;
+    private StationRecipeSystem.StationSession activeStationSession;
+    private String activeStationKey;
     private int craftingPage;
     private final WorldSystems.WorldClock worldClock=new WorldSystems.WorldClock();
     private final WorldSystems.WeatherCycle weatherCycle=
@@ -594,6 +602,29 @@ public final class VoxelGame extends ApplicationAdapter {
         status=plan.getParts().size()>1?"Multi-block structure placed":"Block placed";
     }
 
+    private void openCraftingScreen() {
+        activeStation=null;
+        activeStationSession=null;
+        activeStationKey=null;
+        VoxelWorld.RayHit target=world.raycast(camera.position,camera.direction,5.5f);
+        if(target!=null) {
+            BlockRegistry.BlockType selected=blocks.get(world.getBlock(target.x,target.y,target.z));
+            if(selected!=null) {
+                for(StationRecipeSystem.Station station:StationRecipeSystem.Station.values()) {
+                    if(station.getBlockId().equals(selected.getId())) {
+                        activeStation=station;
+                        activeStationKey=station.name()+":"+target.x+":"+target.y+":"+target.z;
+                        activeStationSession=stationSessions.computeIfAbsent(activeStationKey,
+                                ignored->new StationRecipeSystem.StationSession(station));
+                        break;
+                    }
+                }
+            }
+        }
+        craftingPage=0;
+        screen=Screen.CRAFTING;
+    }
+
     private int craftingGridSize() {
         VoxelWorld.RayHit target=world.raycast(camera.position,camera.direction,5.5f);
         if(target==null) return 2;
@@ -1079,25 +1110,48 @@ public final class VoxelGame extends ApplicationAdapter {
                 }
             }
         } else if (screen==Screen.CRAFTING) {
-            List<CraftingSystem.Recipe> recipes=crafting.getRecipes();
             int perPage=7;
-            int pages=Math.max(1,(recipes.size()+perPage-1)/perPage);
-            craftingPage=MathUtils.clamp(craftingPage,0,pages-1);
-            int gridSize=craftingGridSize();
-            font.draw(batch,(gridSize==3?"WORKBENCH 3x3":"PERSONAL GRID 2x2")
-                    +"  PAGE "+(craftingPage+1)+"/"+pages,width/2f-180,height/2f+119);
-            font.getData().setScale(0.72f);
-            font.draw(batch,"Tap recipe to craft • Tap LEFT / RIGHT above to change page",
-                    width/2f-180,height/2f+101);
-            font.getData().setScale(0.9f);
-            for(int row=0;row<perPage;row++) {
-                int index=craftingPage*perPage+row;
-                if(index>=recipes.size()) break;
-                CraftingSystem.Recipe recipe=recipes.get(index);
-                String label=recipe.getOutputId().substring(recipe.getOutputId().indexOf(':')+1);
-                boolean ready=crafting.canCraft(inventory,recipe.getOutputId(),gridSize);
-                font.draw(batch,(ready?"[READY] ":"[NEED] ")+label+" x"+recipe.getOutputCount(),
-                        width/2f-180,height/2f+76-row*34);
+            if(activeStation!=null && activeStationSession!=null) {
+                List<StationRecipeSystem.Recipe> recipes=stationRecipes.getRecipes(activeStation);
+                int pages=Math.max(1,(recipes.size()+perPage-1)/perPage);
+                craftingPage=MathUtils.clamp(craftingPage,0,pages-1);
+                font.draw(batch,activeStation.name().replace('_',' ')+" • PAGE "
+                        +(craftingPage+1)+"/"+pages,width/2f-180,height/2f+119);
+                font.getData().setScale(0.72f);
+                font.draw(batch,"Tap a process recipe • Fuel ticks: "
+                        +activeStationSession.getRemainingFuelTicks()
+                        +" • Brew charges: "+activeStationSession.getBrewingCharges(),
+                        width/2f-195,height/2f+101);
+                font.getData().setScale(0.9f);
+                for(int row=0;row<perPage;row++) {
+                    int index=craftingPage*perPage+row;
+                    if(index>=recipes.size()) break;
+                    StationRecipeSystem.Recipe recipe=recipes.get(index);
+                    String label=recipe.getOutputId().substring(recipe.getOutputId().indexOf(':')+1);
+                    boolean ready=stationRecipes.canProcess(activeStationSession,inventory,recipe.getOutputId());
+                    font.draw(batch,(ready?"[READY] ":"[NEED] ")+label+" x"+recipe.getOutputCount(),
+                            width/2f-180,height/2f+76-row*34);
+                }
+            } else {
+                List<CraftingSystem.Recipe> recipes=crafting.getRecipes();
+                int pages=Math.max(1,(recipes.size()+perPage-1)/perPage);
+                craftingPage=MathUtils.clamp(craftingPage,0,pages-1);
+                int gridSize=craftingGridSize();
+                font.draw(batch,(gridSize==3?"WORKBENCH 3x3":"PERSONAL GRID 2x2")
+                        +"  PAGE "+(craftingPage+1)+"/"+pages,width/2f-180,height/2f+119);
+                font.getData().setScale(0.72f);
+                font.draw(batch,"Tap recipe to craft • Tap LEFT / RIGHT above to change page",
+                        width/2f-180,height/2f+101);
+                font.getData().setScale(0.9f);
+                for(int row=0;row<perPage;row++) {
+                    int index=craftingPage*perPage+row;
+                    if(index>=recipes.size()) break;
+                    CraftingSystem.Recipe recipe=recipes.get(index);
+                    String label=recipe.getOutputId().substring(recipe.getOutputId().indexOf(':')+1);
+                    boolean ready=crafting.canCraft(inventory,recipe.getOutputId(),gridSize);
+                    font.draw(batch,(ready?"[READY] ":"[NEED] ")+label+" x"+recipe.getOutputCount(),
+                            width/2f-180,height/2f+76-row*34);
+                }
             }
         } else if (screen==Screen.PAUSE) {
             font.draw(batch,"RESUME",width/2f-45,height/2f+80);
@@ -1252,7 +1306,7 @@ public final class VoxelGame extends ApplicationAdapter {
                 if (y<75 && x>width-275 && x<width-210) { placeBlock(); return true; }
                 if (y<75 && x>width-210 && x<width-145) { attackMob(); return true; }
                 if (y<75 && x>width-145 && x<width-80) { screen=Screen.INVENTORY; return true; }
-                if (y<75 && x>width-80) { screen=Screen.CRAFTING; return true; }
+                if (y<75 && x>width-80) { openCraftingScreen(); return true; }
                 if (y>110 && y<170 && x>width-110) { saveWorld(true); return true; }
                 if (x<width*0.36f && y<190) {
                     movementPointer=pointer; moveStartX=x; moveStartY=screenY;
@@ -1288,20 +1342,42 @@ public final class VoxelGame extends ApplicationAdapter {
             }
             if (screen==Screen.CRAFTING) {
                 float center=height/2f;
-                List<CraftingSystem.Recipe> recipes=crafting.getRecipes();
-                int pages=Math.max(1,(recipes.size()+6)/7);
-                if(y>center+94&&y<center+143) {
-                    craftingPage=MathUtils.clamp(craftingPage+(x<width/2f?-1:1),0,pages-1);
-                    return true;
+                int pages;
+                int row;
+                int index;
+                if(activeStation!=null && activeStationSession!=null) {
+                    List<StationRecipeSystem.Recipe> recipes=stationRecipes.getRecipes(activeStation);
+                    pages=Math.max(1,(recipes.size()+6)/7);
+                    if(y>center+94&&y<center+143) {
+                        craftingPage=MathUtils.clamp(craftingPage+(x<width/2f?-1:1),0,pages-1);
+                        return true;
+                    }
+                    row=Math.round((center+76-y)/34f);
+                    index=craftingPage*7+row;
+                    if(row>=0&&row<7&&index<recipes.size()) {
+                        StationRecipeSystem.Recipe recipe=recipes.get(index);
+                        StationRecipeSystem.ProcessResult result=stationRecipes.processOne(
+                                activeStationSession,inventory,recipe.getOutputId());
+                        if(result!=null) {
+                            status="Processed "+result.getOutputId()+" x"+result.getOutputCount();
+                        } else status="Need input ingredients, fuel or output space";
+                    } else if(y<center-150) screen=Screen.WORLD;
+                } else {
+                    List<CraftingSystem.Recipe> recipes=crafting.getRecipes();
+                    pages=Math.max(1,(recipes.size()+6)/7);
+                    if(y>center+94&&y<center+143) {
+                        craftingPage=MathUtils.clamp(craftingPage+(x<width/2f?-1:1),0,pages-1);
+                        return true;
+                    }
+                    row=Math.round((center+76-y)/34f);
+                    index=craftingPage*7+row;
+                    if(row>=0&&row<7&&index<recipes.size()) {
+                        CraftingSystem.Recipe recipe=recipes.get(index);
+                        if(crafting.craft(inventory,recipe.getOutputId(),craftingGridSize())) {
+                            status="Crafted "+recipe.getOutputId();
+                        } else status="Missing ingredients or inventory full / wrong grid";
+                    } else if(y<center-150) screen=Screen.WORLD;
                 }
-                int row=Math.round((center+76-y)/34f);
-                int index=craftingPage*7+row;
-                if(row>=0&&row<7&&index<recipes.size()) {
-                    CraftingSystem.Recipe recipe=recipes.get(index);
-                    if(crafting.craft(inventory,recipe.getOutputId(),craftingGridSize())) {
-                        status="Crafted "+recipe.getOutputId();
-                    } else status="Missing ingredients or inventory full / wrong grid";
-                } else if(y<center-150) screen=Screen.WORLD;
                 return true;
             }
             if (screen==Screen.PAUSE) {

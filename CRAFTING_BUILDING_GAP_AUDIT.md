@@ -32,10 +32,17 @@ Audit basis: repository Java sources and README/ROADMAP for version 0.6.1. This 
 - Ore drops converted to raw/material item IDs.
 - Building placement validation and multi-block plans for doors, beds and tall plants.
 
+## Implemented in 0.6.3
+
+- Added Java station recipe registry and runtime sessions for furnace, blast furnace, smoker, campfire, stonecutter, brewing stand and smithing table.
+- Fuel ticks, brewing charges, station-specific recipe lists and transactional inventory processing are covered by automated tests.
+- The live UI opens a station recipe screen when the player aims at a supported station block.
+
 ## Still open
 
 - Manual drag-and-drop grid inventory, recipe discovery/unlock progression and full recipe catalogue.
-- Furnace/smoker/blast furnace, campfire, brewing, smithing and stonecutter recipe engines with usable station screens.
+- Persist station-session fuel/charges and processing progress as world block-entity data.
+- Full live station input/output slots, progress animation, byproducts, recipe unlocks, potion variants/effects and armor trims.
 - Full saved/rendered block state for facing, doors, beds, slabs, stairs, fences, fluids, waterlogging and block entities.
 - Chunk streaming remains separate from the live renderer and is not part of this crafting/building patch.
 

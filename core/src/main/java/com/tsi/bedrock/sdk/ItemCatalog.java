@@ -325,6 +325,14 @@ public final class ItemCatalog {
         registerIfMissing(c, "tsi:flint", "Flint", Category.MATERIAL, 64);
         registerIfMissing(c, "tsi:chain", "Chain", Category.MATERIAL, 64);
         registerIfMissing(c, "tsi:minecart", "Minecart", Category.UTILITY, 1);
+        registerIfMissing(c, "tsi:copper_ingot", "Copper Ingot", Category.MATERIAL, 64);
+        registerIfMissing(c, "tsi:clay_ball", "Clay Ball", Category.MATERIAL, 64);
+        registerIfMissing(c, "tsi:brick", "Brick", Category.MATERIAL, 64);
+        registerIfMissing(c, "tsi:water_bottle", "Water Bottle", Category.POTION, 1);
+        registerIfMissing(c, "tsi:netherite_upgrade_template", "Netherite Upgrade Template", Category.UTILITY, 64);
+        registerIfMissing(c, "tsi:cooked_porkchop", "Cooked Porkchop", Category.FOOD, 64);
+        registerIfMissing(c, "tsi:cooked_mutton", "Cooked Mutton", Category.FOOD, 64);
+        registerIfMissing(c, "tsi:cooked_chicken", "Cooked Chicken", Category.FOOD, 64);
     }
 
     private static void addGeneratedBlockItems(ItemCatalog c) {
