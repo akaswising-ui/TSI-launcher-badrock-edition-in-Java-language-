@@ -1100,10 +1100,10 @@ public final class VoxelGame extends ApplicationAdapter {
                 float center=height/2f;
                 if(x>width/2f-130&&x<width/2f+130) {
                     if(y>center+55&&y<center+125) screen=Screen.MODE_SELECT;
-                    else if(y>center-20&&y<=center+45) openLanScreen();
-                    else if(y>center-90&&y<=center-25) screen=Screen.SERVERS;
-                    else if(y>center-158&&y<=center-93) { settingsFromTitle=true; screen=Screen.SETTINGS; }
-                    else if(y<=center-165) Gdx.app.exit();
+                    else if(y>center+2&&y<=center+65) openLanScreen();
+                    else if(y>center-65&&y<=center-2) screen=Screen.SERVERS;
+                    else if(y>center-132&&y<=center-68) { settingsFromTitle=true; screen=Screen.SETTINGS; }
+                    else if(y>center-198&&y<=center-133) Gdx.app.exit();
                 }
                 return true;
             }
@@ -1194,7 +1194,7 @@ public final class VoxelGame extends ApplicationAdapter {
             if(screen==Screen.LAN) {
                 float center=height/2f;
                 if(y>center+70&&y<center+130) discoverLan();
-                else if(y<=center+55&&y>center-95) {
+                else if(y<=center+55&&y>center-130) {
                     int index=Math.max(0,(int)((center+35-y)/34f));
                     joinLanPeer(index);
                 } else if(y<center-145) {
@@ -1242,7 +1242,11 @@ public final class VoxelGame extends ApplicationAdapter {
             if (keycode==Input.Keys.ESCAPE||keycode==Input.Keys.BACK) {
                 if (screen==Screen.WORLD) { saveWorld(false); screen=Screen.PAUSE; }
                 else if (screen==Screen.INVENTORY||screen==Screen.CRAFTING) screen=Screen.WORLD;
-                else screen=Screen.TITLE;
+                else if(screen==Screen.LAN) {
+                    if(lanEndpoint!=null) lanEndpoint.close();
+                    lanEndpoint=null;
+                    screen=Screen.TITLE;
+                } else screen=Screen.TITLE;
                 return true;
             }
             if (screen==Screen.WORLD) {
