@@ -273,6 +273,14 @@ public final class StationRecipeSystem {
         return result;
     }
 
+    private static Map<String, Integer> inputs(String itemA, int countA,
+                                                String itemB, int countB,
+                                                String itemC, int countC) {
+        Map<String, Integer> result = inputs(itemA, countA, itemB, countB);
+        result.put(itemC, countC);
+        return result;
+    }
+
     private void registerStandardRecipes() {
         register(Station.FURNACE, "tsi:smelt_raw_iron",
                 inputs("tsi:raw_iron", 1), "tsi:iron_ingot", 1, 200, 0.7f);
