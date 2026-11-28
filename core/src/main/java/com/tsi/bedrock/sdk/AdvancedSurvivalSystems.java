@@ -192,10 +192,11 @@ public final class AdvancedSurvivalSystems {
         }
 
         public boolean spendLevels(int levels) {
-            if (levels < 0 || getLevel() < levels) return false;
-            int targetLevel = getLevel() - levels;
-            int pointsAtTarget = totalPointsForLevel(targetLevel);
-            totalPoints = pointsAtTarget + getProgressPointsAtLevel(targetLevel);
+            int currentLevel = getLevel();
+            if (levels < 0 || currentLevel < levels) return false;
+            int progress = getProgressPoints();
+            int targetLevel = currentLevel - levels;
+            totalPoints = totalPointsForLevel(targetLevel) + progress;
             return true;
         }
 
@@ -220,9 +221,6 @@ public final class AdvancedSurvivalSystems {
             return total;
         }
 
-        private static int getProgressPointsAtLevel(int level) {
-            return 0;
-        }
     }
 
     public static final class Furnace {
@@ -372,6 +370,19 @@ public final class AdvancedSurvivalSystems {
         }
         public int getProgress() { return progress; }
         public String getBasePotion() { return basePotion; }
+    }
+
+    public static final class EnchantingTable {
+        public boolean enchant(DurableItem item, Enchantment enchantment,
+                               int level, Experience experience) {
+            if (item == null || enchantment == null || experience == null
+                    || level < 1 || level > enchantment.maximumLevel) return false;
+            ItemCatalog.ItemDefinition definition = item.catalog.get(item.itemId);
+            if (!enchantment.supports(definition) || experience.getLevel() < level * 3) return false;
+            if (!experience.spendLevels(level * 3)) return false;
+            item.addEnchantment(enchantment, level);
+            return true;
+        }
     }
 
     private static void requireId(String id) {
