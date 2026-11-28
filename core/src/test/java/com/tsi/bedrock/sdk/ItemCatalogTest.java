@@ -18,6 +18,14 @@ public class ItemCatalogTest {
         assertNotNull(items.get("tsi:diamond_hoe"));
         assertEquals(16, items.getMaxStack("tsi:bucket"));
         assertEquals(64, items.getMaxStack("tsi:stone"));
+        assertNotNull(items.get("tsi:oak_planks"));
+        assertNotNull(items.get("tsi:pale_oak_stairs"));
+        assertNotNull(items.get("tsi:blue_wool"));
+        assertNotNull(items.get("tsi:paper"));
+        assertNotNull(items.get("tsi:redstone_dust"));
+        for (BlockCatalog.BlockDefinition block : BlockCatalog.all()) {
+            assertNotNull("Missing block item: " + block.getId(), items.get(block.getId()));
+        }
     }
 
     @Test public void categoryQueriesReturnImmutableResults() {
