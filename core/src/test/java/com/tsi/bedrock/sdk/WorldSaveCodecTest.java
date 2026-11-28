@@ -31,6 +31,47 @@ public class WorldSaveCodecTest {
         assertEquals(1, decoded.mobs.size());
     }
 
+    @Test
+    public void versionTwoPersistsTimeDimensionAndWeather() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.worldWidth = 2; data.worldHeight = 2; data.worldDepth = 2;
+        data.blocks = new int[8];
+        data.inventoryIds = new String[36];
+        data.inventoryCounts = new int[36];
+        data.totalWorldTicks = 26000L;
+        data.dimension = "NETHER";
+        data.weather = "THUNDER";
+        data.weatherTicksUntilChange = 900L;
+        data.weatherTransition = 4L;
+        WorldSaveCodec.SaveData decoded = WorldSaveCodec.decode(WorldSaveCodec.encode(data));
+        assertEquals(WorldSaveCodec.SAVE_VERSION, decoded.version);
+        assertEquals(26000L, decoded.totalWorldTicks);
+        assertEquals("NETHER", decoded.dimension);
+        assertEquals("THUNDER", decoded.weather);
+        assertEquals(900L, decoded.weatherTicksUntilChange);
+    }
+
+    @Test
+    public void versionOneSaveCanStillBeRead() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.version = 1;
+        data.worldWidth = 2; data.worldHeight = 2; data.worldDepth = 2;
+        data.blocks = new int[8];
+        data.inventoryIds = new String[36];
+        data.inventoryCounts = new int[36];
+        String json = WorldSaveCodec.encode(data);
+        com.google.gson.JsonObject oldSave =
+                com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+        oldSave.remove("totalWorldTicks");
+        oldSave.remove("dimension");
+        oldSave.remove("weather");
+        oldSave.remove("weatherTicksUntilChange");
+        oldSave.remove("weatherTransition");
+        WorldSaveCodec.SaveData decoded = WorldSaveCodec.decode(oldSave.toString());
+        assertEquals(1, decoded.version);
+        assertEquals(0L, decoded.totalWorldTicks);
+    }
+
     @Test(expected = java.io.IOException.class)
     public void invalidDimensionsAreRejected() throws Exception {
         WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
