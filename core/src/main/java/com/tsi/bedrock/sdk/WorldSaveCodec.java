@@ -129,6 +129,9 @@ public final class WorldSaveCodec {
             }
         }
         if (data.version >= 3) {
+            if (data.gameMode == null) {
+                throw new IOException("World save game mode is missing.");
+            }
             try {
                 GameplayModes.Mode mode = GameplayModes.Mode.valueOf(data.gameMode);
                 if (data.hardcoreWorldLocked && mode != GameplayModes.Mode.HARDCORE) {
