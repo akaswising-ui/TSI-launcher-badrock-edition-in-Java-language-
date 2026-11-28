@@ -306,7 +306,7 @@ public final class CraftingSystems {
                            String[] pattern, Map<Character, String> key) {
         if (id == null || output == null || count < 1 || station == null
                 || pattern == null || pattern.length < 1 || pattern.length > 3
-                || key == null || key.isEmpty()) {
+                || pattern[0] == null || key == null || key.isEmpty()) {
             throw new IllegalArgumentException("Invalid shaped recipe definition.");
         }
         int width = pattern[0].length();
