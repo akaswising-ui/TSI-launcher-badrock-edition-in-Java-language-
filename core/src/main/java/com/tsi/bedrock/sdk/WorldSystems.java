@@ -280,6 +280,8 @@ public final class WorldSystems {
                     type = StructureType.RUINED_PORTAL;
                 } else if (choice >= 80L && column.getSurfaceY() < seaLevel - 1) {
                     type = StructureType.MINESHAFT;
+                } else if (choice >= 84L && column.getSurfaceY() >= seaLevel + 5) {
+                    type = StructureType.TRIAL_CHAMBERS;
                 } else if (choice >= 76L && column.getSurfaceY() >= seaLevel + 5) {
                     type = StructureType.STRONGHOLD;
                 } else if ((biome == Biome.WARM_OCEAN || biome == Biome.LUKEWARM_OCEAN)
