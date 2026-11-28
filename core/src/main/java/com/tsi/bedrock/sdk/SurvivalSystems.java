@@ -47,8 +47,13 @@ public final class SurvivalSystems {
         }
 
         public void tick(float deltaSeconds) {
+            tick(deltaSeconds, true);
+        }
+
+        /** Applies the Bedrock naturalregeneration gamerule without disabling starvation. */
+        public void tick(float deltaSeconds, boolean naturalRegeneration) {
             if (deltaSeconds <= 0f || !isFinite(deltaSeconds) || !isAlive()) return;
-            if (hunger >= 18f && health < 20f) {
+            if (naturalRegeneration && hunger >= 18f && health < 20f) {
                 regenTimer += deltaSeconds;
                 if (regenTimer >= 4f) {
                     regenTimer -= 4f;
