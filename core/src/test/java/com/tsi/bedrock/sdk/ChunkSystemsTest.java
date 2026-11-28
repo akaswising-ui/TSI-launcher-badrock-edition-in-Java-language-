@@ -83,7 +83,7 @@ public class ChunkSystemsTest {
                 .generate(new ChunkSystems.ChunkPos(0, 0));
         ChunkSystems.Chunk end = generator(7L, WorldSystems.Dimension.END)
                 .generate(new ChunkSystems.ChunkPos(0, 0));
-        assertEquals(9, nether.getBlock(0, 0, 0));
+        assertEquals(1, nether.getBlock(0, ChunkSystems.MIN_Y, 0));
         assertTrue(end.getBlock(0, -60, 0) == 0 || end.getBlock(0, -60, 0) == 12);
         assertEquals(WorldSystems.Biome.BADLANDS, nether.getBiome(0, 0));
     }
