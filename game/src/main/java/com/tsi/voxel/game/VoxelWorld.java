@@ -90,6 +90,7 @@ public final class VoxelWorld implements Disposable {
                 blocks[x][y][z]=id;
             }
         }
+        generateNetherStructures();
     }
 
     private void generateEndTerrain() {
@@ -112,6 +113,7 @@ public final class VoxelWorld implements Disposable {
             int ground=blocks[x][13][z]==0?12:13;
             for (int y=ground+1;y<Math.min(HEIGHT-4,ground+8);y++) blocks[x][y][z]=obsidian;
         }
+        generateEndStructures();
     }
 
     private void generateTerrain() {
@@ -187,27 +189,217 @@ public final class VoxelWorld implements Disposable {
     }
 
     private void generateStructures() {
-        for (WorldSystems.Structure structure:WorldSystems.generateStructures(
-                DEFAULT_SEED,WIDTH,DEPTH,HEIGHT,SEA_LEVEL)) {
-            switch (structure.getType()) {
-                case VILLAGE:
-                    placeVillage(structure.getX(),structure.getZ(),structure.getY());
-                    break;
-                case DESERT_TEMPLE:
-                    placeDesertRuin(structure.getX(),structure.getZ(),structure.getY());
-                    break;
-                case OCEAN_RUIN:
-                    placeOceanRuin(structure.getX(),structure.getZ(),structure.getY());
-                    break;
-                case RUINED_PORTAL:
-                    placePortalRuin(structure.getX(),structure.getZ(),structure.getY());
-                    break;
-                case MINESHAFT:
-                    placeMineSupport(structure.getX(),structure.getZ(),structure.getY());
-                    break;
-                default:
-                    break;
+        for(WorldSystems.Structure structure:WorldSystems.generateDimensionStructures(
+                DEFAULT_SEED,WIDTH,DEPTH,HEIGHT,WorldSystems.Dimension.OVERWORLD)) {
+            int x=structure.getX(),z=structure.getZ(),y=structure.getY();
+            switch(structure.getType()) {
+                case VILLAGE: placeVillage(x,z,y); break;
+                case DESERT_TEMPLE: placeDesertRuin(x,z,y); break;
+                case OCEAN_RUIN: placeOceanRuin(x,z,y); break;
+                case RUINED_PORTAL: placePortalRuin(x,z,y); break;
+                case MINESHAFT: placeMineSupport(x,z,y); break;
+                case STRONGHOLD: placeStronghold(x,z,y); break;
+                case IGLOO: placeIgloo(x,z,y); break;
+                case WITCH_HUT: placeWitchHut(x,z,y); break;
+                case SHIPWRECK: placeShipwreck(x,z,y); break;
+                case OCEAN_MONUMENT: placeOceanMonument(x,z,y); break;
+                case MANSION: placeMansion(x,z,y); break;
+                case CORAL_REEF: placeCoralReef(x,z,y); break;
+                case TRIAL_CHAMBERS: placeTrialChamber(x,z,y); break;
+                default: break;
             }
+        }
+    }
+
+    private void placeStronghold(int x,int z,int surfaceY) {
+        int brick=registry.getNumericId("tsi:stone_bricks");
+        int cracked=registry.getNumericId("tsi:cracked_stone_bricks");
+        int floor=Math.max(2,surfaceY-7);
+        for(int dx=-3;dx<=3;dx++) for(int dz=-3;dz<=3;dz++) {
+            setGeneratedBlock(x+dx,floor,z+dz,brick);
+            if(Math.abs(dx)==3||Math.abs(dz)==3) {
+                for(int dy=1;dy<=3;dy++) setGeneratedBlock(x+dx,floor+dy,z+dz,
+                        ((dx+dz+dy)&3)==0?cracked:brick);
+            }
+        }
+        for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) {
+            setGeneratedBlock(x+dx,floor+1,z+dz,0);
+        }
+        int portal=registry.getNumericId("tsi:end_portal_frame");
+        setGeneratedBlock(x-1,floor+1,z,portal);
+        setGeneratedBlock(x+1,floor+1,z,portal);
+        setGeneratedBlock(x,floor+1,z-1,portal);
+        setGeneratedBlock(x,floor+1,z+1,portal);
+    }
+
+    private void placeIgloo(int x,int z,int y) {
+        int snow=registry.getNumericId("tsi:snow_block");
+        int ice=registry.getNumericId("tsi:packed_ice");
+        for(int dx=-2;dx<=2;dx++) for(int dz=-2;dz<=2;dz++) {
+            int radius=Math.abs(dx)+Math.abs(dz);
+            setGeneratedBlock(x+dx,y+1,z+dz,radius<=3?snow:ice);
+            if(radius<=3) setGeneratedBlock(x+dx,y+2,z+dz,snow);
+        }
+        setGeneratedBlock(x,y+2,z,0);
+        setGeneratedBlock(x,y+1,z+2,0);
+    }
+
+    private void placeWitchHut(int x,int z,int y) {
+        int wood=registry.getNumericId("tsi:wood");
+        int planks=registry.getNumericId("tsi:dark_oak_planks");
+        int roof=registry.getNumericId("tsi:dark_oak_stairs");
+        for(int dx=-2;dx<=2;dx++) for(int dz=-2;dz<=2;dz++) {
+            setGeneratedBlock(x+dx,y-2,z+dz,wood);
+            setGeneratedBlock(x+dx,y+1,z+dz,planks);
+            if(Math.abs(dx)==2||Math.abs(dz)==2) {
+                for(int dy=2;dy<=3;dy++) setGeneratedBlock(x+dx,y+dy,z+dz,planks);
+            }
+        }
+        for(int dx=-3;dx<=3;dx++) for(int dz=-3;dz<=3;dz++) {
+            setGeneratedBlock(x+dx,y+4,z+dz,roof);
+        }
+        setGeneratedBlock(x,y+2,z+2,0);
+    }
+
+    private void placeShipwreck(int x,int z,int y) {
+        int plank=registry.getNumericId("tsi:oak_planks");
+        int log=registry.getNumericId("tsi:oak_log");
+        for(int dx=-3;dx<=3;dx++) for(int dz=-1;dz<=1;dz++) {
+            setGeneratedBlock(x+dx,y+1,z+dz,plank);
+            if(Math.abs(dx)==3||Math.abs(dz)==1) setGeneratedBlock(x+dx,y+2,z+dz,plank);
+        }
+        for(int dy=2;dy<=5;dy++) setGeneratedBlock(x,y+dy,z,log);
+        setGeneratedBlock(x-3,y+2,z,0);
+        setGeneratedBlock(x+3,y+2,z,0);
+    }
+
+    private void placeOceanMonument(int x,int z,int y) {
+        int prismarine=registry.getNumericId("tsi:prismarine");
+        int dark=registry.getNumericId("tsi:dark_prismarine");
+        int seaLantern=registry.getNumericId("tsi:sea_lantern");
+        for(int dx=-3;dx<=3;dx++) for(int dz=-3;dz<=3;dz++) {
+            setGeneratedBlock(x+dx,y+1,z+dz,prismarine);
+            if(Math.abs(dx)==3||Math.abs(dz)==3) {
+                for(int dy=2;dy<=5;dy++) setGeneratedBlock(x+dx,y+dy,z+dz,dark);
+            }
+        }
+        setGeneratedBlock(x,y+3,z,seaLantern);
+        setGeneratedBlock(x,y+5,z,seaLantern);
+    }
+
+    private void placeMansion(int x,int z,int y) {
+        int wall=registry.getNumericId("tsi:dark_oak_planks");
+        int glass=registry.getNumericId("tsi:glass");
+        int log=registry.getNumericId("tsi:dark_oak_log");
+        for(int dx=-4;dx<=4;dx++) for(int dz=-3;dz<=3;dz++) {
+            setGeneratedBlock(x+dx,y+1,z+dz,wall);
+            if(Math.abs(dx)==4||Math.abs(dz)==3) {
+                for(int dy=2;dy<=5;dy++) {
+                    int id=(dy==3&&Math.abs(dx)==4)?glass:wall;
+                    setGeneratedBlock(x+dx,y+dy,z+dz,id);
+                }
+            }
+        }
+        for(int dy=2;dy<=6;dy++) {
+            setGeneratedBlock(x-4,y+dy,z-3,log);
+            setGeneratedBlock(x+4,y+dy,z+3,log);
+        }
+        setGeneratedBlock(x,y+2,z-3,0);
+    }
+
+    private void placeCoralReef(int x,int z,int y) {
+        int[] coral={registry.getNumericId("tsi:tube_coral_block"),
+                registry.getNumericId("tsi:brain_coral_block"),
+                registry.getNumericId("tsi:bubble_coral_block"),
+                registry.getNumericId("tsi:fire_coral_block"),
+                registry.getNumericId("tsi:horn_coral_block")};
+        for(int i=0;i<13;i++) {
+            int dx=((i*7)%7)-3,dz=((i*5)%7)-3;
+            int px=x+dx,pz=z+dz;
+            if(inside(px,y+1,pz)) setGeneratedBlock(px,y+1,pz,coral[i%coral.length]);
+            if(i%3==0) setGeneratedBlock(px,y+2,pz,registry.getNumericId("tsi:sea_pickle"));
+        }
+    }
+
+    private void placeTrialChamber(int x,int z,int y) {
+        int tuff=registry.getNumericId("tsi:tuff_bricks");
+        int copper=registry.getNumericId("tsi:copper_block");
+        int spawner=registry.getNumericId("tsi:trial_spawner");
+        int floor=Math.max(2,y-8);
+        for(int dx=-3;dx<=3;dx++) for(int dz=-3;dz<=3;dz++) {
+            setGeneratedBlock(x+dx,floor,z+dz,tuff);
+            if(Math.abs(dx)==3||Math.abs(dz)==3) {
+                for(int dy=1;dy<=4;dy++) setGeneratedBlock(x+dx,floor+dy,z+dz,tuff);
+            }
+        }
+        setGeneratedBlock(x,floor+1,z,spawner);
+        setGeneratedBlock(x-2,floor+2,z,copper);
+        setGeneratedBlock(x+2,floor+2,z,copper);
+    }
+
+    private void generateNetherStructures() {
+        for(WorldSystems.Structure structure:WorldSystems.generateDimensionStructures(
+                DEFAULT_SEED,WIDTH,DEPTH,HEIGHT,WorldSystems.Dimension.NETHER)) {
+            if(structure.getType()==WorldSystems.StructureType.NETHER_FORTRESS) {
+                placeNetherFortress(structure.getX(),structure.getZ(),structure.getY());
+            } else if(structure.getType()==WorldSystems.StructureType.BASTION) {
+                placeBastion(structure.getX(),structure.getZ(),structure.getY());
+            }
+        }
+    }
+
+    private void placeNetherFortress(int x,int z,int y) {
+        int brick=registry.getNumericId("tsi:nether_bricks");
+        int fence=registry.getNumericId("tsi:nether_brick_fence");
+        for(int dx=-4;dx<=4;dx++) for(int dz=-2;dz<=2;dz++) {
+            setGeneratedBlock(x+dx,y,z+dz,brick);
+            if(Math.abs(dx)==4||Math.abs(dz)==2) {
+                for(int dy=1;dy<=4;dy++) setGeneratedBlock(x+dx,y+dy,z+dz,brick);
+            }
+        }
+        for(int dx=-3;dx<=3;dx+=6) for(int dy=2;dy<=4;dy++) {
+            setGeneratedBlock(x+dx,y+dy,z-2,fence);
+            setGeneratedBlock(x+dx,y+dy,z+2,fence);
+        }
+        setGeneratedBlock(x,y+1,z,0);
+        setGeneratedBlock(x,y+2,z,0);
+    }
+
+    private void placeBastion(int x,int z,int y) {
+        int blackstone=registry.getNumericId("tsi:polished_blackstone_bricks");
+        int gold=registry.getNumericId("tsi:gold_block");
+        for(int dx=-3;dx<=3;dx++) for(int dz=-3;dz<=3;dz++) {
+            setGeneratedBlock(x+dx,y,z+dz,blackstone);
+            if(Math.abs(dx)==3||Math.abs(dz)==3) {
+                for(int dy=1;dy<=4;dy++) setGeneratedBlock(x+dx,y+dy,z+dz,blackstone);
+            }
+        }
+        setGeneratedBlock(x,y+1,z,gold);
+        setGeneratedBlock(x,y+2,z,gold);
+    }
+
+    private void generateEndStructures() {
+        for(WorldSystems.Structure structure:WorldSystems.generateDimensionStructures(
+                DEFAULT_SEED,WIDTH,DEPTH,HEIGHT,WorldSystems.Dimension.END)) {
+            if(structure.getType()==WorldSystems.StructureType.END_CITY) {
+                placeEndCity(structure.getX(),structure.getZ(),structure.getY());
+            }
+        }
+    }
+
+    private void placeEndCity(int x,int z,int y) {
+        int purpur=registry.getNumericId("tsi:purpur_block");
+        int pillar=registry.getNumericId("tsi:purpur_pillar");
+        int brick=registry.getNumericId("tsi:end_stone_bricks");
+        for(int dx=-2;dx<=2;dx++) for(int dz=-2;dz<=2;dz++) {
+            setGeneratedBlock(x+dx,y,z+dz,brick);
+            if(Math.abs(dx)==2||Math.abs(dz)==2) {
+                for(int dy=1;dy<=7;dy++) setGeneratedBlock(x+dx,y+dy,z+dz,purpur);
+            }
+        }
+        for(int dy=1;dy<=9;dy++) setGeneratedBlock(x,y+dy,z,pillar);
+        for(int dx=-3;dx<=3;dx++) {
+            setGeneratedBlock(x+dx,y+7,z,purpur);
         }
     }
 
