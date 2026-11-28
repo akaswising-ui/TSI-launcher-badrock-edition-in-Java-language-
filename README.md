@@ -4,7 +4,7 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 ## Development build
 
-- App version: **0.6.1**
+- App version: **0.6.2**
 - Java 17 + LibGDX renderer
 - Android debug APK and desktop developer JAR
 - Android ABIs: arm64-v8a and armeabi-v7a
@@ -33,8 +33,17 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 - A generated registry with **800+ independently addressable block IDs**: natural blocks, ores, wood species/forms, 16 colour families, stone/building variants, functional blocks, crops, redstone components, Nether and End materials.
 - Namespaced item catalogue with stack limits, wood/stone/iron/diamond/netherite tools, swords, armor, food, fuel, materials and brewing ingredients.
-- Survival recipes for planks, sticks, crafting table, wood/stone/iron/diamond tools, furnace, chest, doors, torches, levers and bow.
-- 36-slot inventory, 9-slot hotbar, item-aware stack limits and block drops/placement.
+- Data-driven 2×2 player and 3×3 workbench crafting with shaped and shapeless pattern matching, namespaced item tags, station tags, priority, recipe groups and atomic output-capacity checks.
+- Expanded shaped recipes for planks, sticks, tools, armor, furnace, chest, doors, trapdoors, slabs, stairs, fences, rails, minecart, redstone, storage, paper, books, beds and material blocks.
+- Ore block drops now convert to raw materials, coal, redstone dust, lapis, diamond, emerald and quartz instead of always returning the ore block.
+- 36-slot inventory, 9-slot hotbar, item-aware stack limits and building placement validation.
+
+## Crafting and building limits
+
+- The live recipe screen is a recipe-book style auto-crafter. It fills a matching 2×2 or 3×3 grid from the inventory; it does not yet expose manual drag-and-drop grid slots.
+- Smelting, smoking, blast-furnace processing, brewing, smithing, stonecutting, recipe unlock progression, multi-result recipes and full vanilla recipe coverage are not finished.
+- Building validates free space, player collision and support for common attached blocks. Doors, beds and selected tall plants are planned as multi-block placements with facing/half metadata.
+- The active world still stores integer block IDs only. Facing, open/closed state, slab/stair geometry, waterlogging, door animation and other block-state properties are not yet persisted or rendered. Placed blocks still appear as cubes.
 
 ## Creatures
 
