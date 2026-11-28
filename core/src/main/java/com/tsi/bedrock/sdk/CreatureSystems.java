@@ -257,9 +257,10 @@ public final class CreatureSystems {
             if (definition.getNaturalDimension() != dimension || definition.isBoss()
                     || definition.isUtility()) continue;
             boolean hostile = definition.isHostile();
-            int minLight = hostile ? 0 : 9;
-            int maxLight = hostile ? 7 : 15;
-            boolean nightOnly = hostile && dimension == WorldSystems.Dimension.OVERWORLD;
+            boolean overworld = dimension == WorldSystems.Dimension.OVERWORLD;
+            int minLight = overworld && hostile ? 0 : (overworld ? 9 : 0);
+            int maxLight = overworld && hostile ? 7 : 15;
+            boolean nightOnly = hostile && overworld;
             int weight = hostile ? (definition.getKind() == MobKind.CREEPER ? 45 : 65) : 10;
             rules.add(new SpawnRule(definition.getKind(), minLight, maxLight, nightOnly,
                     weight, biomesFor(definition.getKind())));
@@ -462,6 +463,7 @@ public final class CreatureSystems {
         switch (kind) {
             case SHEEP: case COW: case PIG: case CHICKEN: case HORSE:
             case DONKEY: case MULE: case RABBIT: case TURTLE: case FOX:
+            case OCELOT:
             case PANDA: case BEE: case GOAT: case LLAMA: case TRADER_LLAMA:
             case WOLF: case CAT: case AXOLOTL: case FROG: case CAMEL:
             case SNIFFER: case ARMADILLO: case MOOSHROOM: case STRIDER:
