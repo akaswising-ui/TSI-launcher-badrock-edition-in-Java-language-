@@ -327,7 +327,8 @@ public final class VoxelGame extends ApplicationAdapter {
             if (camera.direction.dot(to)>0.72f) { best=distance; target=mob; }
         }
         if (target==null) { status="No mob in reach"; return; }
-        target.damage(5f);
+        float weaponDamage="tsi:wooden_sword".equals(inventory.getSelectedItemId())?8f:5f;
+        target.damage(weaponDamage);
         stats.addExhaustion(0.3f);
         if (!target.isAlive()) {
             String drop="sheep".equals(target.getType())?"tsi:wool"
@@ -335,6 +336,18 @@ public final class VoxelGame extends ApplicationAdapter {
             inventory.add(drop,"sheep".equals(target.getType())?1:2);
             status="Mob defeated • loot collected";
         } else status="Mob hit";
+    }
+
+    private void eatSelected() {
+        String item=inventory.getSelectedItemId();
+        float food="tsi:beef".equals(item)?6f:("tsi:rotten_flesh".equals(item)?3f:0f);
+        if (food<=0f) { status="Select beef or rotten flesh to eat"; return; }
+        if (stats.consumeFood(food)) {
+            inventory.removeSelected(1);
+            status="Food eaten • hunger restored";
+        } else {
+            status="Hunger bar is already full";
+        }
     }
 
     private void respawn() {
@@ -508,6 +521,7 @@ public final class VoxelGame extends ApplicationAdapter {
             font.draw(batch,"BAG",width-115,91);
             font.draw(batch,"CRAFT",width-65,91);
             font.draw(batch,"SAVE",width-65,145);
+            font.draw(batch,"EAT",width-65,height-105);
             font.draw(batch,"JUMP",width-65,height-45);
             font.getData().setScale(1f);
             batch.end();
@@ -618,7 +632,8 @@ public final class VoxelGame extends ApplicationAdapter {
                 return true;
             }
             if (screen==Screen.WORLD) {
-                if (x>width-100 && y>height-85) { verticalVelocity=8.2f; onGround=false; fallStartHeight=camera.position.y; return true; }
+                if (x>width-100 && y>height-85 && y<height-20) { verticalVelocity=8.2f; onGround=false; fallStartHeight=camera.position.y; return true; }
+                if (x>width-100 && y>height-150 && y<height-85) { eatSelected(); return true; }
                 if (y<75 && x>width-345 && x<width-275) { breakBlock(); return true; }
                 if (y<75 && x>width-275 && x<width-210) { placeBlock(); return true; }
                 if (y<75 && x>width-210 && x<width-145) { attackMob(); return true; }
@@ -720,6 +735,7 @@ public final class VoxelGame extends ApplicationAdapter {
                 if (keycode==Input.Keys.F) breakBlock();
                 if (keycode==Input.Keys.G) placeBlock();
                 if (keycode==Input.Keys.H) attackMob();
+                if (keycode==Input.Keys.R) eatSelected();
                 if (keycode>=Input.Keys.NUM_1&&keycode<=Input.Keys.NUM_9) inventory.selectSlot(keycode-Input.Keys.NUM_1);
             }
             return false;
