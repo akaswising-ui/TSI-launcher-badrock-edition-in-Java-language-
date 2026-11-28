@@ -104,6 +104,23 @@ public final class SurvivalSystems {
         public String getSelectedItemId() { return itemIds[selectedSlot]; }
         public int getSelectedCount() { return counts[selectedSlot]; }
 
+        /** Replaces one inventory slot after validating the namespaced item ID and stack size. */
+        public void setSlot(int slot,String itemId,int amount) {
+            checkSlot(slot);
+            if (amount<0 || amount>MAX_STACK || (amount>0 && itemId==null)) {
+                throw new IllegalArgumentException("Invalid inventory slot content.");
+            }
+            if (amount==0) { itemIds[slot]=null; counts[slot]=0; return; }
+            requireItemId(itemId);
+            itemIds[slot]=itemId;
+            counts[slot]=amount;
+        }
+
+        public void clear() {
+            for(int i=0;i<SIZE;i++) { itemIds[i]=null; counts[i]=0; }
+            selectedSlot=0;
+        }
+
         public int count(String itemId) {
             int total = 0;
             for (int i = 0; i < SIZE; i++) {
