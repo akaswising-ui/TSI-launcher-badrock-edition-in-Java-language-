@@ -14,16 +14,15 @@ public class CraftingGridTest {
 
     @Test public void shapedRecipeMatchesAtOffsetAndCrafts() {
         CraftingGrid grid=CraftingGrid.standardTable();
-        grid.setItem(0,0,"tsi:planks");
-        grid.setItem(1,0,"tsi:planks");
-        grid.setItem(2,0,"tsi:planks");
-        grid.setItem(1,1,"tsi:stick");
-        grid.setItem(1,2,"tsi:stick");
+        grid.setItem(1,1,"tsi:planks");
+        grid.setItem(2,1,"tsi:planks");
+        grid.setItem(1,2,"tsi:planks");
+        grid.setItem(2,2,"tsi:planks");
         CraftingGrid.Output out=grid.craft();
         assertNotNull(out);
-        assertEquals("tsi:wooden_pickaxe",out.getItemId());
+        assertEquals("tsi:crafting_table",out.getItemId());
         assertEquals(1,out.getCount());
-        assertNull(grid.getItem(1,0));
+        assertNull(grid.getItem(1,1));
     }
 
     @Test public void craftingRejectsWrongShapeEvenWithSameIngredients() {
