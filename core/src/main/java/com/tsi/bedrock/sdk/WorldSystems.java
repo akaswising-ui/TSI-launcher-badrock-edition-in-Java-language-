@@ -253,6 +253,7 @@ public final class WorldSystems {
         public WeatherCycle(long seed) { this.seed = seed; }
         public Weather getWeather() { return weather; }
         public long getTicksUntilChange() { return ticksUntilChange; }
+        public long getTransitionCount() { return transition; }
         public boolean hasPrecipitation() { return weather != Weather.CLEAR; }
 
         public void tick(long ticks) {
