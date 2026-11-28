@@ -100,7 +100,7 @@ public final class BlockBuildingSystem {
             parts.add(new BlockPart(hx,y,hz,blockId,facing,Half.HEAD));
         } else if(isTallPlant(blockId)) {
             if(y+1>world.getMaxY()||!world.isReplaceable(x,y+1,z)||!world.canOccupy(x,y+1,z)
-                    ||!world.isSolid(x,y-1,z)) return null;
+                    ||!hasFloorSupport(world,x,y,z)) return null;
             parts.add(new BlockPart(x,y,z,blockId,facing,Half.LOWER));
             parts.add(new BlockPart(x,y+1,z,blockId,facing,Half.UPPER));
         } else {
