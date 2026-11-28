@@ -293,37 +293,50 @@ public final class CraftingSystem {
     }
 
     public boolean canCraft(SurvivalSystems.Inventory inventory, String outputId, int gridSize) {
-        Recipe recipe = recipeByOutput(outputId);
-        return recipe != null && prepareGrid(inventory, recipe, gridSize) != null;
+        if (inventory == null || outputId == null || (gridSize != 2 && gridSize != 3)) return false;
+        String station = gridSize == 2 ? INVENTORY_STATION : TABLE_STATION;
+        for (Recipe recipe : recipes.values()) {
+            if (!recipe.outputId.equals(outputId) || !recipe.stationTags.contains(station)) continue;
+            if (prepareGrid(inventory, recipe, gridSize) != null) return true;
+        }
+        return false;
     }
 
     public boolean craft(SurvivalSystems.Inventory inventory, String outputId, int gridSize) {
-        Recipe recipe = recipeByOutput(outputId);
-        if (recipe == null) return false;
-        Grid prepared = prepareGrid(inventory, recipe, gridSize);
-        if (prepared == null) return false;
-        Match match = findMatch(prepared, gridSize == 2 ? INVENTORY_STATION : TABLE_STATION);
-        if (match == null || !match.recipe.id.equals(recipe.id)) return false;
+        if (inventory == null || outputId == null || (gridSize != 2 && gridSize != 3)) return false;
+        String station = gridSize == 2 ? INVENTORY_STATION : TABLE_STATION;
+        for (Recipe recipe : recipes.values()) {
+            if (!recipe.outputId.equals(outputId) || !recipe.stationTags.contains(station)) continue;
+            Grid prepared = prepareGrid(inventory, recipe, gridSize);
+            if (prepared == null) continue;
+            Match match = recipe.type == Recipe.Type.SHAPED
+                    ? matchShaped(prepared, recipe) : matchShapeless(prepared, recipe);
+            if (match == null) continue;
 
-        SurvivalSystems.Inventory simulation = copyInventory(inventory);
-        for (int slot = 0; slot < prepared.slots.length; slot++) {
-            int amount = match.consumed[slot];
-            Stack stack = prepared.slots[slot];
-            if (amount > 0 && (stack == null || !simulation.remove(stack.itemId, amount))) return false;
-        }
-        if (simulation.add(recipe.outputId, recipe.outputCount) != recipe.outputCount) return false;
-        for (int slot = 0; slot < prepared.slots.length; slot++) {
-            int amount = match.consumed[slot];
-            Stack stack = prepared.slots[slot];
-            if (amount > 0 && !inventory.remove(stack.itemId, amount)) return false;
-        }
-        return inventory.add(recipe.outputId, recipe.outputCount) == recipe.outputCount;
-    }
+            SurvivalSystems.Inventory simulation = copyInventory(inventory);
+            boolean valid = true;
+            for (int slot = 0; slot < prepared.slots.length; slot++) {
+                int amount = match.consumed[slot];
+                Stack stack = prepared.slots[slot];
+                if (amount > 0 && (stack == null || !simulation.remove(stack.itemId, amount))) {
+                    valid = false;
+                    break;
+                }
+            }
+            if (!valid || simulation.add(recipe.outputId, recipe.outputCount) != recipe.outputCount) {
+                continue;
+            }
 
-    private Recipe recipeByOutput(String outputId) {
-        if (outputId == null) return null;
-        for (Recipe recipe : recipes.values()) if (recipe.outputId.equals(outputId)) return recipe;
-        return null;
+            for (int slot = 0; slot < prepared.slots.length; slot++) {
+                int amount = match.consumed[slot];
+                Stack stack = prepared.slots[slot];
+                if (amount > 0 && !inventory.remove(stack.itemId, amount)) {
+                    throw new IllegalStateException("Crafting inventory changed during a validated transaction.");
+                }
+            }
+            return inventory.add(recipe.outputId, recipe.outputCount) == recipe.outputCount;
+        }
+        return false;
     }
 
     private Grid prepareGrid(SurvivalSystems.Inventory inventory, Recipe recipe, int size) {
@@ -356,7 +369,9 @@ public final class CraftingSystem {
                 grid.set(slot++, ids[source], ingredient.count);
             }
         }
-        return findMatch(grid, size == 2 ? INVENTORY_STATION : TABLE_STATION) == null ? null : grid;
+        Match match = recipe.type == Recipe.Type.SHAPED
+                ? matchShaped(grid, recipe) : matchShapeless(grid, recipe);
+        return match == null ? null : grid;
     }
 
     private int findInventoryItem(String[] ids, int[] counts, Ingredient ingredient) {
