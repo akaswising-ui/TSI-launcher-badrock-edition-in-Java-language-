@@ -244,6 +244,22 @@ public final class ItemCatalog {
         register(c, "tsi:glistering_melon", "Glistering Melon", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:sugar", "Sugar", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:spider_eye", "Spider Eye", Category.FOOD, 64, 0, 0, 0f, 2, 0, 0f, null);
+        register(c, "tsi:raw_mutton", "Raw Mutton", Category.FOOD, 64, 0, 0, 0f, 2, 0, 0f, null);
+        register(c, "tsi:carrot", "Carrot", Category.FOOD, 64, 0, 0, 0f, 3, 0, 0f, null);
+        register(c, "tsi:seeds", "Seeds", Category.CROP, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:raw_chicken", "Raw Chicken", Category.FOOD, 64, 0, 0, 0f, 2, 0, 0f, null);
+        register(c, "tsi:bone", "Bone", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:meat", "Meat", Category.FOOD, 64, 0, 0, 0f, 3, 0, 0f, null);
+        register(c, "tsi:string", "String", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:seagrass", "Seagrass", Category.CROP, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:scute", "Scute", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:ghast_tear", "Ghast Tear", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:sculk_catalyst", "Sculk Catalyst", Category.BLOCK, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:nether_star", "Nether Star", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:dragon_egg", "Dragon Egg", Category.BLOCK, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:porkchop", "Raw Porkchop", Category.FOOD, 64, 0, 0, 0f, 3, 0, 0f, null);
+        register(c, "tsi:feather", "Feather", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:gunpowder", "Gunpowder", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
     }
 
     private static void block(ItemCatalog c, String id, String name) {
