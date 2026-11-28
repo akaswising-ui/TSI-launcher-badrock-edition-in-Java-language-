@@ -178,6 +178,12 @@ public final class ItemCatalog {
         register(c, "tsi:diamond_sword", "Diamond Sword", Category.WEAPON, 1, 1561, 0, 7f, 0, 0, 1f, null);
         register(c, "tsi:fishing_rod", "Fishing Rod", Category.TOOL, 1, 64, 0, 0f, 0, 0, 1f, null);
         register(c, "tsi:shears", "Shears", Category.TOOL, 1, 238, 0, 1f, 0, 0, 4f, null);
+        register(c, "tsi:bow", "Bow", Category.WEAPON, 1, 384, 0, 6f, 0, 0, 1f, null);
+        register(c, "tsi:crossbow", "Crossbow", Category.WEAPON, 1, 465, 0, 6f, 0, 0, 1f, null);
+        register(c, "tsi:shield", "Shield", Category.ARMOR, 1, 336, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:trident", "Trident", Category.WEAPON, 1, 250, 0, 9f, 0, 0, 1f, null);
+        register(c, "tsi:flint_and_steel", "Flint and Steel", Category.TOOL, 1, 64, 0, 0f, 0, 0, 1f, null);
+        register(c, "tsi:elytra", "Elytra", Category.ARMOR, 1, 432, 0, 0f, 0, 0, 0f, ArmorSlot.CHEST);
     }
 
     private static void addArmor(ItemCatalog c) {
@@ -201,6 +207,14 @@ public final class ItemCatalog {
         register(c, "tsi:rotten_flesh", "Rotten Flesh", Category.FOOD, 64, 0, 0, 0f, 4, 0, 0f, null);
         register(c, "tsi:bread", "Bread", Category.FOOD, 64, 0, 0, 0f, 5, 0, 0f, null);
         register(c, "tsi:apple", "Apple", Category.FOOD, 64, 0, 0, 0f, 4, 0, 0f, null);
+        register(c, "tsi:golden_apple", "Golden Apple", Category.FOOD, 64, 0, 0, 0f, 4, 0, 0f, null);
+        register(c, "tsi:enchanted_golden_apple", "Enchanted Golden Apple", Category.FOOD, 64, 0, 0, 0f, 4, 0, 0f, null);
+        register(c, "tsi:raw_fish", "Raw Cod", Category.FOOD, 64, 0, 0, 0f, 2, 0, 0f, null);
+        register(c, "tsi:salmon", "Raw Salmon", Category.FOOD, 64, 0, 0, 0f, 2, 0, 0f, null);
+        register(c, "tsi:tropical_fish", "Tropical Fish", Category.FOOD, 64, 0, 0, 0f, 1, 0, 0f, null);
+        register(c, "tsi:pufferfish", "Pufferfish", Category.FOOD, 64, 0, 0, 0f, 1, 0, 0f, null);
+        register(c, "tsi:cooked_fish", "Cooked Cod", Category.FOOD, 64, 0, 0, 0f, 5, 0, 0f, null);
+        register(c, "tsi:cooked_salmon", "Cooked Salmon", Category.FOOD, 64, 0, 0, 0f, 6, 0, 0f, null);
         register(c, "tsi:coal", "Coal", Category.MATERIAL, 64, 0, 0, 0f, 0, 1600, 0f, null);
         register(c, "tsi:charcoal", "Charcoal", Category.MATERIAL, 64, 0, 0, 0f, 0, 1600, 0f, null);
         register(c, "tsi:iron_ingot", "Iron Ingot", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
@@ -213,6 +227,22 @@ public final class ItemCatalog {
         register(c, "tsi:glass_bottle", "Glass Bottle", Category.UTILITY, 16, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:water_bucket", "Water Bucket", Category.FLUID, 1, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:lava_bucket", "Lava Bucket", Category.FLUID, 1, 0, 0, 0f, 0, 20000, 0f, null);
+        register(c, "tsi:milk_bucket", "Milk Bucket", Category.FLUID, 1, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:ender_pearl", "Ender Pearl", Category.UTILITY, 16, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:ender_eye", "Eye of Ender", Category.UTILITY, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:arrow", "Arrow", Category.UTILITY, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:snowball", "Snowball", Category.UTILITY, 16, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:egg", "Egg", Category.UTILITY, 16, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:saddle", "Saddle", Category.UTILITY, 1, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:name_tag", "Name Tag", Category.UTILITY, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:book", "Book", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:enchanted_book", "Enchanted Book", Category.POTION, 1, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:blaze_rod", "Blaze Rod", Category.MATERIAL, 64, 0, 0, 0f, 0, 2400, 0f, null);
+        register(c, "tsi:blaze_powder", "Blaze Powder", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:nether_wart", "Nether Wart", Category.CROP, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:glistering_melon", "Glistering Melon", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:sugar", "Sugar", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:spider_eye", "Spider Eye", Category.FOOD, 64, 0, 0, 0f, 2, 0, 0f, null);
     }
 
     private static void block(ItemCatalog c, String id, String name) {
