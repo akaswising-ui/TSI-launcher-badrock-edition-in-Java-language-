@@ -42,6 +42,21 @@ public class WorldSystemsTest {
         assertEquals(first.getTicksUntilChange(), restored.getTicksUntilChange());
     }
 
+    @Test public void extendedBiomeAndCaveCataloguesAreAvailable() {
+        assertTrue(WorldSystems.Biome.values().length >= 30);
+        assertEquals(WorldSystems.CaveBiome.values().length, 4);
+        WorldSystems.CaveBiome first=WorldSystems.sampleCaveBiome(99L,12,6,-4);
+        WorldSystems.CaveBiome second=WorldSystems.sampleCaveBiome(99L,12,6,-4);
+        assertEquals(first,second);
+    }
+
+    @Test public void netherAndEndHaveTheirOwnStructureTemplates() {
+        assertFalse(WorldSystems.generateDimensionStructures(123L,64,64,64,
+                WorldSystems.Dimension.NETHER).isEmpty());
+        assertFalse(WorldSystems.generateDimensionStructures(123L,64,64,64,
+                WorldSystems.Dimension.END).isEmpty());
+    }
+
     @Test public void structureGenerationIsRepeatable() {
         assertEquals(
             WorldSystems.generateStructures(55L, 64, 64, 128, 32).size(),
