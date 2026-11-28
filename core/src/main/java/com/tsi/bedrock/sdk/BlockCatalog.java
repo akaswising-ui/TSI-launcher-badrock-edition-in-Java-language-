@@ -240,7 +240,7 @@ public final class BlockCatalog {
         String full=id.startsWith("tsi:")?id:"tsi:"+id;
         if(out.containsKey(full)) return;
         out.put(full,new BlockDefinition(full,name,category,rgba,hardness,
-                Math.floorMod(tile,24),fluid,transparent));
+                (tile % 24),fluid,transparent));
     }
 
     private static Map<String,BlockDefinition> index(List<BlockDefinition> definitions) {
