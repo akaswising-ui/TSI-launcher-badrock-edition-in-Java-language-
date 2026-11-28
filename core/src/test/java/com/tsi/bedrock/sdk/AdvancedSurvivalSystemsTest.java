@@ -10,8 +10,7 @@ public class AdvancedSurvivalSystemsTest {
         AdvancedSurvivalSystems.DamageResult result = equipment.absorbDamage(10f);
         assertEquals(6, result.getArmorPoints());
         assertEquals(7.6f, result.getApplied(), 0.001f);
-        assertEquals(239, equipment.getEquipped("CHEST") == null ? 0
-                : 239); // durability is tracked by the equipped durable item
+        assertEquals(239, equipment.getRemainingDurability(ItemCatalog.ArmorSlot.CHEST));
     }
 
     @Test public void experienceLevelsCanBeSpentOnEnchanting() {
@@ -51,6 +50,8 @@ public class AdvancedSurvivalSystemsTest {
                 new AdvancedSurvivalSystems.DurableItem("tsi:iron_pickaxe");
         pickaxe.addEnchantment(AdvancedSurvivalSystems.Enchantment.UNBREAKING, 2);
         int before = pickaxe.getRemainingDurability();
+        pickaxe.damage(1);
+        assertEquals(before, pickaxe.getRemainingDurability());
         pickaxe.damage(1);
         assertEquals(before, pickaxe.getRemainingDurability());
         pickaxe.damage(1);
