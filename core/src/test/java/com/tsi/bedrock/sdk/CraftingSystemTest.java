@@ -67,12 +67,11 @@ public class CraftingSystemTest {
     @Test public void outputCapacityFailureDoesNotConsumeIngredients() {
         CraftingSystem system=CraftingSystem.standard();
         SurvivalSystems.Inventory inventory=new SurvivalSystems.Inventory();
-        inventory.add("tsi:wood",1);
         for(int i=0;i<SurvivalSystems.Inventory.SIZE;i++) inventory.setSlot(i,"tsi:stone",64);
-        inventory.setSlot(0,"tsi:wood",1);
-        int before=inventory.count("tsi:wood");
-        assertFalse(system.craft(inventory,"tsi:planks",2));
-        assertEquals(before,inventory.count("tsi:wood"));
+        inventory.setSlot(0,"tsi:planks",64);
+        int before=inventory.count("tsi:planks");
+        assertFalse(system.craft(inventory,"tsi:stick",2));
+        assertEquals(before,inventory.count("tsi:planks"));
     }
 
     @Test public void generatedLogTagMatchesPlankRecipe() {
