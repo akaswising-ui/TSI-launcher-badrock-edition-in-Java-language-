@@ -27,6 +27,21 @@ public class CreatureSystemsTest {
         assertFalse(b.isInLove());
     }
 
+    @Test public void wolfCanBeTamedWithItsConfiguredItem() {
+        boolean tamed = false;
+        for (long seed = 0; seed < 1000L && !tamed; seed++) {
+            CreatureSystems.Creature wolf = new CreatureSystems.Creature(
+                    CreatureSystems.MobKind.WOLF, 0f, 0f, 0f);
+            tamed = wolf.tryTame("tsi:bone", "player-one", seed);
+            if (tamed) {
+                assertTrue(wolf.isTamed());
+                wolf.setSitting(true);
+                assertTrue(wolf.isSitting());
+            }
+        }
+        assertTrue("A valid deterministic taming seed should exist", tamed);
+    }
+
     @Test public void deadHostilesReturnTheirDropTable() {
         CreatureSystems.Creature zombie = new CreatureSystems.Creature(
                 CreatureSystems.MobKind.ZOMBIE, 0f, 0f, 0f);
