@@ -6,8 +6,12 @@ This project is not affiliated with, endorsed by, or associated with Minecraft, 
 
 ## Current build features
 
-- Java 17 + LibGDX voxel world for Android and desktop development (app version 0.4.0).
+- Java 17 + LibGDX voxel world for Android and desktop development (app version 0.5.0).
 - First-person camera, touch look, virtual movement pad and keyboard controls.
+- Original runtime-generated 16x16 pixel-art texture atlas for grass, soil, stone, sand, bark, leaves, planks, cobble, water, wool, ores, brick and obsidian.
+- Textured voxel faces with per-face grass textures and pixel-art hotbar icons.
+- Expanded terrain with original deterministic cave pockets and coal, iron and gold ore deposits.
+- Expanded block registry with additional building and mining materials.
 - Basic gravity, jump, block collision, fall damage and world boundaries.
 - Survival health and hunger, stamina/exhaustion, starvation and regeneration.
 - 36-slot inventory with a 9-slot hotbar, block drops and placement.

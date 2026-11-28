@@ -32,11 +32,13 @@ import java.util.concurrent.Executors;
  */
 public final class VoxelGame extends ApplicationAdapter {
     private static final String VERTEX_SHADER =
-            "attribute vec3 a_position;\nattribute vec4 a_color;\nuniform mat4 u_projTrans;\n"
-            + "varying vec4 v_color;\nvoid main(){v_color=a_color;gl_Position=u_projTrans*vec4(a_position,1.0);}";
+            "attribute vec3 a_position;\nattribute vec4 a_color;\nattribute vec2 a_texCoord0;\n"
+            + "uniform mat4 u_projTrans;\nvarying vec4 v_color;\nvarying vec2 v_texCoord;\n"
+            + "void main(){v_color=a_color;v_texCoord=a_texCoord0;gl_Position=u_projTrans*vec4(a_position,1.0);}";
     private static final String FRAGMENT_SHADER =
-            "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec4 v_color;\n"
-            + "void main(){gl_FragColor=v_color;}";
+            "#ifdef GL_ES\nprecision mediump float;\n#endif\nuniform sampler2D u_texture;\n"
+            + "varying vec4 v_color;\nvarying vec2 v_texCoord;\n"
+            + "void main(){gl_FragColor=texture2D(u_texture,v_texCoord)*v_color;}";
 
     private enum Screen { TITLE, WORLD, INVENTORY, CRAFTING, PAUSE, SETTINGS, SERVERS }
     private Screen screen=Screen.TITLE;
@@ -50,6 +52,7 @@ public final class VoxelGame extends ApplicationAdapter {
     private BitmapFont font;
     private BlockRegistry blocks;
     private VoxelWorld world;
+    private VoxelTextureAtlas textureAtlas;
     private final SurvivalSystems.PlayerStats stats=new SurvivalSystems.PlayerStats();
     private final SurvivalSystems.Inventory inventory=new SurvivalSystems.Inventory();
     private final SurvivalSystems.CraftingManager crafting=new SurvivalSystems.CraftingManager();
@@ -88,6 +91,7 @@ public final class VoxelGame extends ApplicationAdapter {
         batch=new SpriteBatch();
         font=new BitmapFont();
         font.setColor(Color.WHITE);
+        textureAtlas=new VoxelTextureAtlas();
 
         camera=new PerspectiveCamera(fov,Gdx.graphics.getWidth(),Gdx.graphics.getHeight());
         camera.near=0.1f; camera.far=180f;
@@ -170,6 +174,8 @@ public final class VoxelGame extends ApplicationAdapter {
         camera.update();
         worldShader.bind();
         worldShader.setUniformMatrix("u_projTrans",camera.combined);
+        textureAtlas.bind();
+        worldShader.setUniformi("u_texture",0);
         world.render(worldShader);
         renderMobs();
         renderHud();
@@ -509,7 +515,9 @@ public final class VoxelGame extends ApplicationAdapter {
                 if (id!=null) {
                     String shortName=id.substring(id.indexOf(':')+1);
                     if (shortName.length()>4) shortName=shortName.substring(0,4);
-                    font.draw(batch,shortName+" "+inventory.getCount(i),width-327+i*35,42);
+                    int tile=textureForItem(id);
+                    batch.draw(textureAtlas.region(tile),width-326+i*35,24,18,18);
+                    font.draw(batch,shortName+" "+inventory.getCount(i),width-327+i*35,18);
                 } else font.draw(batch,Integer.toString(i+1),width-320+i*35,42);
             }
             font.getData().setScale(0.86f);
@@ -582,6 +590,21 @@ public final class VoxelGame extends ApplicationAdapter {
         font.getData().setScale(1f); batch.end();
     }
 
+    private int textureForItem(String id) {
+        if (id==null) return 3;
+        if (id.contains("grass")) return 1;
+        if (id.contains("dirt")) return 2;
+        if (id.contains("wood")||id.contains("plank")) return 7;
+        if (id.contains("stone")||id.contains("cobble")) return 8;
+        if (id.contains("sand")) return 4;
+        if (id.contains("wool")) return 10;
+        if (id.contains("coal")) return 11;
+        if (id.contains("iron")) return 12;
+        if (id.contains("gold")) return 13;
+        if (id.contains("obsidian")) return 15;
+        return 3;
+    }
+
     private void panel(float x,float y,float w,float h,int rgba) {
         shapes.setColor(new Color(rgba));
         shapes.rect(x,y,w,h);
@@ -615,6 +638,7 @@ public final class VoxelGame extends ApplicationAdapter {
     @Override public void dispose() {
         if (world!=null) world.dispose();
         if (worldShader!=null) worldShader.dispose();
+        if (textureAtlas!=null) textureAtlas.dispose();
         if (shapes!=null) shapes.dispose();
         if (mobShapes!=null) mobShapes.dispose();
         if (batch!=null) batch.dispose();

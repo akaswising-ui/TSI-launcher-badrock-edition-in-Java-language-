@@ -1,6 +1,11 @@
 # TSI Voxel Modding Edition roadmap
 
 ## Added in this build
+- [x] Original generated pixel-art texture atlas and UV-mapped block meshes.
+- [x] Per-face grass top/side/bottom textures and hotbar item icons.
+- [x] Additional blocks: planks, cobblestone, water, wool, coal/iron/gold ore, bricks, obsidian and bedrock.
+- [x] Deterministic underground cave pockets and ore deposits.
+
 - [x] Gravity, jumping, basic player AABB collision and fall damage.
 - [x] Health, hunger, exhaustion, starvation, healing and respawn.
 - [x] 36-slot inventory and 9-slot hotbar.
@@ -18,7 +23,7 @@
 - [ ] Full item stack UI, armor, tools durability, furnace, enchanting and recipe data packs.
 - [ ] Realistic mob models, animation, pathfinding, drops/loot tables, breeding, hostile variants and AI nav.
 - [ ] Infinite procedural chunks, greedy meshing, lighting, biomes, caves, structures, weather, time and save migration.
-- [ ] Visual texture atlas, sound, particles, animation, crafting tables/furnaces and UI accessibility.
+- [ ] Expanded high-resolution original texture packs, sound, particles, animation, crafting tables/furnaces and UI accessibility.
 - [ ] Bedrock authenticated login, Xbox identity token, NetherNet/WebRTC offer-answer, identity assertions, encrypted channels, versioned packet codecs and multiplayer state replication.
 - [ ] Bedrock .mcpack/.mcaddon behavior/resource pack compatibility and full Script API emulation.
 - [ ] Java Edition Forge/Fabric compatibility; it is not provided by the current .tmod API.

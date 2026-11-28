@@ -56,7 +56,16 @@ public final class VoxelWorld implements Disposable {
                         + Math.sin((x+z)*0.18)*0.7;
                 int surface = MathUtils.clamp(7 + Math.round((float)wave), 4, 11);
                 for (int y=0;y<=surface;y++) {
-                    blocks[x][y][z] = y==surface ? 1 : (y>=surface-2 ? 2 : 3);
+                    int id=y==surface?1:(y>=surface-2?2:3);
+                    if (y>=2 && y<surface-3) {
+                        int cave=terrainHash(x*734287+y*912931+z*438289);
+                        if ((cave&63)<5) continue;
+                        int ore=terrainHash(x*19349663+y*83492791+z*297121507);
+                        if (y<surface-4 && (ore&255)<5) id=11;
+                        else if (y<surface-5 && (ore&511)<4) id=12;
+                        else if (y<surface-7 && (ore&1023)<3) id=13;
+                    }
+                    blocks[x][y][z]=id;
                 }
             }
         }
@@ -83,6 +92,13 @@ public final class VoxelWorld implements Disposable {
         }
     }
 
+    private static int terrainHash(int value) {
+        value^=value>>>16; value*=0x7feb352d;
+        value^=value>>>15; value*=0x846ca68b;
+        value^=value>>>16;
+        return value;
+    }
+
     private boolean inside(int x,int y,int z) {
         return x>=0 && x<WIDTH && y>=0 && y<HEIGHT && z>=0 && z<DEPTH;
     }
@@ -97,7 +113,9 @@ public final class VoxelWorld implements Disposable {
 
     public boolean isSolid(int x,int y,int z) {
         if (x<0 || x>=WIDTH || z<0 || z>=DEPTH || y<0) return true;
-        return getBlock(x,y,z)!=0;
+        int id=getBlock(x,y,z);
+        BlockRegistry.BlockType type=registry.get(id);
+        return id!=0 && (type==null || !"tsi:water".equals(type.getId()));
     }
 
     public int getTopSolidY(int x,int z) {
@@ -174,22 +192,27 @@ public final class VoxelWorld implements Disposable {
             }
         }
         if (vertices.size==0) return new ChunkMesh(null);
-        Mesh mesh=new Mesh(true,vertices.size/7,indices.size,
+        Mesh mesh=new Mesh(true,vertices.size/9,indices.size,
                 new VertexAttribute(VertexAttributes.Usage.Position,3,ShaderProgram.POSITION_ATTRIBUTE),
-                new VertexAttribute(VertexAttributes.Usage.ColorUnpacked,4,ShaderProgram.COLOR_ATTRIBUTE));
+                new VertexAttribute(VertexAttributes.Usage.ColorUnpacked,4,ShaderProgram.COLOR_ATTRIBUTE),
+                new VertexAttribute(VertexAttributes.Usage.TextureCoordinates,2,"a_texCoord0"));
         mesh.setVertices(vertices.toArray());
         mesh.setIndices(indices.toArray());
         return new ChunkMesh(mesh);
     }
 
     private void addFace(FloatArray vertices,ShortArray indices,int x,int y,int z,
-                         int face,com.badlogic.gdx.graphics.Color color,float shade) {
-        short base=(short)(vertices.size/7);
+                         int face,com.badlogic.gdx.graphics.Color color,float shade,int tile) {
+        short base=(short)(vertices.size/9);
+        float u0=tile/(float)VoxelTextureAtlas.TILE_COUNT;
+        float u1=(tile+1)/(float)VoxelTextureAtlas.TILE_COUNT;
+        float[][] uv={{u0,0f},{u0,1f},{u1,1f},{u1,0f}};
         for (int corner=0;corner<4;corner++) {
             float[] point=FACE[face][corner];
             vertices.add(x+point[0]); vertices.add(y+point[1]); vertices.add(z+point[2]);
             vertices.add(color.r*shade); vertices.add(color.g*shade);
             vertices.add(color.b*shade); vertices.add(color.a);
+            vertices.add(uv[corner][0]); vertices.add(uv[corner][1]);
         }
         indices.add(base); indices.add((short)(base+1)); indices.add((short)(base+2));
         indices.add(base); indices.add((short)(base+2)); indices.add((short)(base+3));
