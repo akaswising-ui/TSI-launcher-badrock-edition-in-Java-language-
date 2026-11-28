@@ -35,13 +35,21 @@ public final class WorldMechanics {
 
         public void setMoisture(int value) {
             moisture = clamp(value, 0, 7);
+            moistureDecayTicks = 0;
         }
 
         /** Water refreshes soil moisture; crops grow only with light and farmland. */
         public int tick(int ticks, int lightLevel, boolean adjacentToWater, long randomSeed) {
             if (ticks <= 0) return 0;
-            if (adjacentToWater) moisture = 7;
-            else if (ticks >= 200 && moisture > 0) moisture = Math.max(0, moisture - ticks / 200);
+            if (adjacentToWater) { moisture = 7; moistureDecayTicks = 0; }
+            else if (moisture > 0) {
+                moistureDecayTicks += ticks;
+                if (moistureDecayTicks >= 200) {
+                    int decay = moistureDecayTicks / 200;
+                    moisture = Math.max(0, moisture - decay);
+                    moistureDecayTicks %= 200;
+                }
+            }
             if (!farmland || lightLevel < 9 || isMature()) return 0;
             int oldStage = stage;\n            long progress = (long) growthProgress + (long) ticks * (moisture > 0 ? 2L : 1L);
             while (progress >= 24000L && stage < MAX_STAGE) {
