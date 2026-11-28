@@ -225,6 +225,7 @@ public final class ItemCatalog {
         register(c, "tsi:leather", "Leather", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:wheat", "Wheat", Category.CROP, 64, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:glass_bottle", "Glass Bottle", Category.UTILITY, 16, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:bucket", "Bucket", Category.UTILITY, 16, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:water_bucket", "Water Bucket", Category.FLUID, 1, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:lava_bucket", "Lava Bucket", Category.FLUID, 1, 0, 0, 0f, 0, 20000, 0f, null);
         register(c, "tsi:milk_bucket", "Milk Bucket", Category.FLUID, 1, 0, 0, 0f, 0, 0, 0f, null);
