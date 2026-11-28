@@ -30,8 +30,9 @@ public class SurvivalSystemsTest {
         SurvivalSystems.PlayerStats stats = new SurvivalSystems.PlayerStats();
         stats.damage(5f);
         assertEquals(15f, stats.getHealth(), 0.001f);
+        stats.restore(15f, 15f);
         assertTrue(stats.consumeFood(3f));
-        assertEquals(20f, stats.getHunger(), 0.001f);
+        assertEquals(18f, stats.getHunger(), 0.001f);
         stats.restore(20f, 0f);
         stats.tick(4.1f);
         assertEquals(19f, stats.getHealth(), 0.001f);
