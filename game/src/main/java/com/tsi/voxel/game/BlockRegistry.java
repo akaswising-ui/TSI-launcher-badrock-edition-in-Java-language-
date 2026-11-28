@@ -78,8 +78,8 @@ public final class BlockRegistry {
         registerFluid("tsi:lava", "Lava", 0xFF6A20FF, 100f, 16);
         registerBuiltin("tsi:gravel", "Gravel", 0xFF969696, 0.6f, 17);
         registerBuiltin("tsi:sandstone", "Sandstone", 0xFFE0C17B, 0.8f, 4);
-        registerBuiltin("tsi:snow", "Snow", 0xFFEAF4FFFF, 0.2f, 18);
-        registerBuiltin("tsi:ice", "Ice", 0xFF9EDBFFFF, 0.5f, 19);
+        registerBuiltin("tsi:snow", "Snow", 0xFFEAF4FF, 0.2f, 18);
+        registerBuiltin("tsi:ice", "Ice", 0xFF9EDBFF, 0.5f, 19);
         registerBuiltin("tsi:cactus", "Cactus", 0xFF3D8A43, 0.4f, 20);
         registerBuiltin("tsi:mud", "Mud", 0xFF67513C, 0.5f, 2);
         registerBuiltin("tsi:clay", "Clay", 0xFF9B9E9E, 0.6f, 17);
