@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Consumer;
 
 /**
  * TSI Voxel local-network discovery and gameplay packet foundation.
@@ -252,6 +251,10 @@ public final class LanMultiplayerSystems {
         public synchronized int size() { return peers.size(); }
     }
 
+    public interface MessageListener {
+        void onMessage(Message message);
+    }
+
     /** UDP endpoint for local subnet discovery and direct peer messages. */
     public static final class UdpEndpoint implements AutoCloseable {
         private final int listenPort;
@@ -264,7 +267,7 @@ public final class LanMultiplayerSystems {
             this.listenPort=listenPort;
         }
 
-        public synchronized void start(Consumer<Message> listener) throws SocketException {
+        public synchronized void start(MessageListener listener) throws SocketException {
             if(listener==null) throw new IllegalArgumentException("Packet listener is required.");
             if(running.get()) return;
             DatagramSocket created=new DatagramSocket(listenPort);
@@ -276,14 +279,14 @@ public final class LanMultiplayerSystems {
             worker.start();
         }
 
-        private void receiveLoop(Consumer<Message> listener) {
+        private void receiveLoop(MessageListener listener) {
             byte[] buffer=new byte[MAX_PACKET_BYTES];
             while(running.get()) {
                 try {
                     DatagramPacket packet=new DatagramPacket(buffer,buffer.length);
                     socket.receive(packet);
                     Message decoded=decode(packet.getData(),packet.getLength());
-                    listener.accept(decoded);
+                    listener.onMessage(decoded);
                 } catch(SocketException closed) {
                     if(running.get()) running.set(false);
                 } catch(IOException|RuntimeException malformed) {
