@@ -17,14 +17,23 @@ public final class WorldSystems {
     public enum Dimension { OVERWORLD, NETHER, END }
 
     public enum Biome {
-        PLAINS, FOREST, DESERT, SAVANNA, SNOWY_PLAINS, JUNGLE,
-        SWAMP, MOUNTAINS, OCEAN, DEEP_OCEAN
+        PLAINS, FOREST, DESERT, SAVANNA, SNOWY_PLAINS, SNOWY_TAIGA, TAIGA,
+        OLD_GROWTH_PINE_TAIGA, JUNGLE, BAMBOO_JUNGLE, SWAMP, MANGROVE_SWAMP,
+        MOUNTAINS, MEADOW, GROVE, CHERRY_GROVE, WINDSWEPT_HILLS,
+        WINDSWEPT_FOREST, BADLANDS, ERODED_BADLANDS, WOODED_BADLANDS,
+        OCEAN, DEEP_OCEAN, WARM_OCEAN, LUKEWARM_OCEAN, COLD_OCEAN,
+        FROZEN_OCEAN, RIVER, FROZEN_RIVER, BEACH, SNOWY_BEACH,
+        MUSHROOM_FIELDS
     }
+
+    public enum CaveBiome { NORMAL, DRIPSTONE_CAVES, LUSH_CAVES, DEEP_DARK }
 
     public enum Weather { CLEAR, RAIN, THUNDER }
 
     public enum StructureType {
-        VILLAGE, DESERT_TEMPLE, OCEAN_RUIN, RUINED_PORTAL, MINESHAFT, STRONGHOLD
+        VILLAGE, DESERT_TEMPLE, OCEAN_RUIN, RUINED_PORTAL, MINESHAFT, STRONGHOLD,
+        IGLOO, WITCH_HUT, SHIPWRECK, OCEAN_MONUMENT, MANSION, CORAL_REEF,
+        TRIAL_CHAMBERS, NETHER_FORTRESS, BASTION, END_CITY
     }
 
     public static final class DimensionProfile {
@@ -93,7 +102,11 @@ public final class WorldSystems {
         public boolean isUnderwater() { return surfaceY < waterLevel; }
         public boolean hasTrees() {
             return biome == Biome.FOREST || biome == Biome.JUNGLE
-                    || biome == Biome.SWAMP || biome == Biome.SAVANNA;
+                    || biome == Biome.BAMBOO_JUNGLE || biome == Biome.SWAMP
+                    || biome == Biome.MANGROVE_SWAMP || biome == Biome.SAVANNA
+                    || biome == Biome.TAIGA || biome == Biome.SNOWY_TAIGA
+                    || biome == Biome.OLD_GROWTH_PINE_TAIGA || biome == Biome.CHERRY_GROVE
+                    || biome == Biome.WINDSWEPT_FOREST || biome == Biome.WOODED_BADLANDS;
         }
     }
 
@@ -118,21 +131,37 @@ public final class WorldSystems {
         double moisture = fractal2(seed + 0xBADC0DEL, x, z, 42.0);
         Biome biome;
         if (surface < seaLevel - 4) {
-            biome = Biome.DEEP_OCEAN;
+            if (temperature > 0.42) biome = Biome.WARM_OCEAN;
+            else if (temperature > 0.10) biome = Biome.LUKEWARM_OCEAN;
+            else if (temperature < -0.40) biome = Biome.FROZEN_OCEAN;
+            else biome = Biome.DEEP_OCEAN;
         } else if (surface < seaLevel - 1) {
-            biome = Biome.OCEAN;
-        } else if (surface >= seaLevel + 7) {
-            biome = temperature < -0.15 ? Biome.SNOWY_PLAINS : Biome.MOUNTAINS;
-        } else if (temperature < -0.38) {
-            biome = Biome.SNOWY_PLAINS;
-        } else if (temperature > 0.35 && moisture > 0.30) {
-            biome = Biome.JUNGLE;
-        } else if (temperature > 0.25 && moisture < -0.18) {
+            if (temperature > 0.40) biome = Biome.WARM_OCEAN;
+            else if (temperature > 0.12) biome = Biome.LUKEWARM_OCEAN;
+            else if (temperature < -0.42) biome = Biome.FROZEN_OCEAN;
+            else if (temperature < -0.18) biome = Biome.COLD_OCEAN;
+            else biome = Biome.OCEAN;
+        } else if (surface >= seaLevel + 10) {
+            if (temperature < -0.28) biome = Biome.GROVE;
+            else if (moisture > 0.25) biome = Biome.MEADOW;
+            else if (ridgeNoise > 0.72) biome = Biome.WINDSWEPT_HILLS;
+            else biome = Biome.MOUNTAINS;
+        } else if (temperature < -0.48) {
+            biome = moisture > 0.10 ? Biome.SNOWY_TAIGA : Biome.SNOWY_PLAINS;
+        } else if (temperature < -0.20) {
+            biome = moisture > 0.08 ? Biome.TAIGA : Biome.SNOWY_PLAINS;
+        } else if (temperature > 0.58 && moisture < -0.05) {
+            biome = ridgeNoise > 0.60 ? Biome.ERODED_BADLANDS : Biome.BADLANDS;
+        } else if (temperature > 0.38 && moisture < -0.18) {
             biome = Biome.DESERT;
-        } else if (moisture > 0.48 && surface <= seaLevel + 2) {
-            biome = Biome.SWAMP;
+        } else if (temperature > 0.36 && moisture > 0.32) {
+            biome = moisture > 0.58 ? Biome.BAMBOO_JUNGLE : Biome.JUNGLE;
+        } else if (moisture > 0.48 && surface <= seaLevel + 3) {
+            biome = temperature > 0.25 ? Biome.MANGROVE_SWAMP : Biome.SWAMP;
         } else if (temperature > 0.12 && moisture < 0.05) {
             biome = Biome.SAVANNA;
+        } else if (temperature > 0.10 && moisture > 0.45 && ridgeNoise > 0.4) {
+            biome = Biome.CHERRY_GROVE;
         } else if (moisture > 0.04) {
             biome = Biome.FOREST;
         } else {
@@ -143,29 +172,64 @@ public final class WorldSystems {
         String filler;
         switch (biome) {
             case DESERT:
+                top = "tsi:sand"; filler = "tsi:sand"; break;
+            case BADLANDS:
+            case ERODED_BADLANDS:
+            case WOODED_BADLANDS:
+                top = "tsi:red_sand"; filler = "tsi:terracotta"; break;
             case OCEAN:
             case DEEP_OCEAN:
-                top = "tsi:sand";
-                filler = "tsi:sand";
-                break;
+            case WARM_OCEAN:
+            case LUKEWARM_OCEAN:
+            case COLD_OCEAN:
+            case FROZEN_OCEAN:
+            case BEACH:
+            case SNOWY_BEACH:
+                top = "tsi:sand"; filler = "tsi:sand"; break;
             case SNOWY_PLAINS:
-                top = "tsi:snow";
-                filler = "tsi:dirt";
-                break;
+            case SNOWY_TAIGA:
+            case GROVE:
+                top = "tsi:snow"; filler = "tsi:dirt"; break;
             case MOUNTAINS:
+            case WINDSWEPT_HILLS:
                 top = temperature < -0.15 ? "tsi:snow" : "tsi:stone";
-                filler = "tsi:stone";
-                break;
+                filler = "tsi:stone"; break;
             case SWAMP:
-                top = "tsi:mud";
-                filler = "tsi:dirt";
-                break;
+            case MANGROVE_SWAMP:
+                top = "tsi:mud"; filler = "tsi:dirt"; break;
+            case TAIGA:
+            case OLD_GROWTH_PINE_TAIGA:
+                top = "tsi:podzol"; filler = "tsi:dirt"; break;
+            case MUSHROOM_FIELDS:
+                top = "tsi:mycelium"; filler = "tsi:dirt"; break;
+            case MEADOW:
+            case CHERRY_GROVE:
+            case WINDSWEPT_FOREST:
+            case BAMBOO_JUNGLE:
+            case JUNGLE:
+            case FOREST:
+            case PLAINS:
+            case SAVANNA:
+            default:
+                top = "tsi:grass"; filler = "tsi:dirt"; break;
             default:
                 top = "tsi:grass";
                 filler = "tsi:dirt";
                 break;
         }
         return new TerrainColumn(biome, surface, seaLevel, top, filler);
+    }
+
+    /** Stable cave biome selection for underground decoration and mob spawn rules. */
+    public static CaveBiome sampleCaveBiome(long seed, int x, int y, int z) {
+        if (y < 8 && valueNoise3(seed ^ 0x444545504441524BL, x, y, z, 14.0) > 0.48) {
+            return CaveBiome.DEEP_DARK;
+        }
+        double humidity = valueNoise3(seed ^ 0x4C55534843415645L, x, y, z, 23.0);
+        double formations = valueNoise3(seed ^ 0x4452495053544F4EL, x, y, z, 17.0);
+        if (humidity > 0.22) return CaveBiome.LUSH_CAVES;
+        if (formations > -0.10) return CaveBiome.DRIPSTONE_CAVES;
+        return CaveBiome.NORMAL;
     }
 
     /** Deterministic 3-D cave field; leaves a roof and floor below the surface. */
@@ -188,18 +252,39 @@ public final class WorldSystems {
                 TerrainColumn column = sampleColumn(seed, x, z, worldHeight, seaLevel);
                 long choice = positiveHash(seed ^ 0xD1B54A32D192ED03L, x, z) % 100L;
                 StructureType type = null;
-                if ((column.getBiome() == Biome.OCEAN || column.getBiome() == Biome.DEEP_OCEAN)
-                        && choice < 24L) {
-                    type = StructureType.OCEAN_RUIN;
-                } else if (column.getBiome() == Biome.DESERT && choice < 16L) {
+                Biome biome = column.getBiome();
+                if ((biome == Biome.OCEAN || biome == Biome.DEEP_OCEAN
+                        || biome == Biome.COLD_OCEAN || biome == Biome.LUKEWARM_OCEAN)
+                        && choice < 10L) {
+                    type = StructureType.OCEAN_MONUMENT;
+                } else if ((biome == Biome.OCEAN || biome == Biome.DEEP_OCEAN
+                        || biome == Biome.WARM_OCEAN || biome == Biome.LUKEWARM_OCEAN)
+                        && choice < 32L) {
+                    type = StructureType.SHIPWRECK;
+                } else if (biome == Biome.DESERT && choice < 17L) {
                     type = StructureType.DESERT_TEMPLE;
-                } else if ((column.getBiome() == Biome.PLAINS || column.getBiome() == Biome.SAVANNA
-                        || column.getBiome() == Biome.FOREST) && choice < 13L) {
+                } else if ((biome == Biome.SNOWY_PLAINS || biome == Biome.SNOWY_TAIGA)
+                        && choice < 18L) {
+                    type = StructureType.IGLOO;
+                } else if ((biome == Biome.SWAMP || biome == Biome.MANGROVE_SWAMP)
+                        && choice < 16L) {
+                    type = StructureType.WITCH_HUT;
+                } else if ((biome == Biome.PLAINS || biome == Biome.SAVANNA
+                        || biome == Biome.FOREST || biome == Biome.TAIGA)
+                        && choice < 13L) {
                     type = StructureType.VILLAGE;
+                } else if ((biome == Biome.FOREST || biome == Biome.WOODED_BADLANDS)
+                        && choice >= 94L) {
+                    type = StructureType.MANSION;
                 } else if (choice >= 88L) {
                     type = StructureType.RUINED_PORTAL;
                 } else if (choice >= 80L && column.getSurfaceY() < seaLevel - 1) {
                     type = StructureType.MINESHAFT;
+                } else if (choice >= 76L && column.getSurfaceY() >= seaLevel + 5) {
+                    type = StructureType.STRONGHOLD;
+                } else if ((biome == Biome.WARM_OCEAN || biome == Biome.LUKEWARM_OCEAN)
+                        && choice >= 68L) {
+                    type = StructureType.CORAL_REEF;
                 }
                 if (type != null) result.add(new Structure(type, x, column.getSurfaceY(), z,
                         column.getBiome()));
