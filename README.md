@@ -6,7 +6,7 @@ This project is not affiliated with, endorsed by, or associated with Minecraft, 
 
 ## Current build features
 
-- Java 17 + LibGDX voxel world for Android and desktop development.
+- Java 17 + LibGDX voxel world for Android and desktop development (app version 0.4.0).
 - First-person camera, touch look, virtual movement pad and keyboard controls.
 - Basic gravity, jump, block collision, fall damage and world boundaries.
 - Survival health and hunger, stamina/exhaustion, starvation and regeneration.

@@ -14,6 +14,18 @@ public class SurvivalSystemsTest {
     }
 
     @Test
+    public void inventoryItemsCanBeMovedIntoHotbar() {
+        SurvivalSystems.Inventory inventory = new SurvivalSystems.Inventory();
+        inventory.add("tsi:wood", 12);
+        inventory.add("tsi:stone", 5);
+        inventory.swapSlots(0, 9);
+        assertEquals("tsi:stone", inventory.getItemId(0));
+        assertEquals(5, inventory.getCount(0));
+        assertEquals("tsi:wood", inventory.getItemId(9));
+        assertEquals(12, inventory.getCount(9));
+    }
+
+    @Test
     public void craftingConsumesInputsAndProducesOutput() {
         SurvivalSystems.Inventory inventory = new SurvivalSystems.Inventory();
         SurvivalSystems.CraftingManager crafting = new SurvivalSystems.CraftingManager();

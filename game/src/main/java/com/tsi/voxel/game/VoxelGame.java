@@ -603,6 +603,10 @@ public final class VoxelGame extends ApplicationAdapter {
         camera.up.set(Vector3.Y);
     }
 
+    @Override public void pause() {
+        if (world!=null && camera!=null) saveWorld(false);
+    }
+
     @Override public void resize(int width,int height) {
         if (camera!=null) { camera.viewportWidth=width; camera.viewportHeight=height; camera.update(); }
         if (hudCamera!=null) hudCamera.setToOrtho(false,width,height);
