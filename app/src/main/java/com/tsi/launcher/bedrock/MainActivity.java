@@ -339,39 +339,42 @@ public final class MainActivity extends Activity {
 
     private void connectToServer(BedrockServer server) {
         handOffToMinecraft(BedrockServerLinks.connect(server),
-                "Minecraft did not open the connection screen. Open its Servers tab and enter "
-                        + server.getEndpoint() + " manually.");
+                "Minecraft did not open the connection screen. Enter this server in Minecraft manually.",
+                server.getEndpoint());
     }
 
     private void addServerToMinecraft(BedrockServer server) {
         handOffToMinecraft(BedrockServerLinks.addExternalServer(server),
-                "Minecraft did not accept the add-server link. Add this address manually: "
-                        + server.getEndpoint());
+                "Minecraft did not accept the add-server link. Add this address manually.",
+                server.getEndpoint());
     }
 
     private void openMinecraftServers() {
         handOffToMinecraft(BedrockServerLinks.openServersTab(),
-                "Open Minecraft manually, then select Play > Servers.");
+                "Open Minecraft manually, then select Play > Servers.", null);
     }
 
-    private void handOffToMinecraft(String link, String fallback) {
+    private void handOffToMinecraft(String link, String fallback, String copyValue) {
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
             startActivity(intent);
             setStatus("Sent request to Minecraft. The game may show its own confirmation.");
         } catch (ActivityNotFoundException | SecurityException error) {
-            new AlertDialog.Builder(this)
+            AlertDialog.Builder dialog = new AlertDialog.Builder(this)
                     .setTitle("Minecraft hand-off unavailable")
-                    .setMessage(fallback)
-                    .setPositiveButton("COPY ADDRESS", (dialog, which) -> {
-                        String endpoint = fallback.substring(fallback.lastIndexOf(' ') + 1);
-                        ClipboardManager clipboard =
-                                (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Server address", endpoint));
-                        Toast.makeText(this, "Address copied", Toast.LENGTH_SHORT).show();
-                    })
-                    .setNegativeButton("CLOSE", null)
-                    .show();
+                    .setMessage(fallback);
+            if (copyValue != null) {
+                dialog.setPositiveButton("COPY ADDRESS", (ignored, which) -> {
+                    ClipboardManager clipboard =
+                            (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Server address", copyValue));
+                    Toast.makeText(this, "Address copied", Toast.LENGTH_SHORT).show();
+                });
+                dialog.setNegativeButton("CLOSE", null);
+            } else {
+                dialog.setPositiveButton("CLOSE", null);
+            }
+            dialog.show();
         } catch (Exception error) {
             setStatus("Could not open Minecraft: " + error.getMessage());
         }
