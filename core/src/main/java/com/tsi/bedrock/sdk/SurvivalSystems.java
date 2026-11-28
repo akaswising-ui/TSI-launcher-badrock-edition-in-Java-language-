@@ -247,6 +247,27 @@ public final class SurvivalSystems {
                     "tsi:planks", 3, "tsi:stick", 2));
             register("tsi:wooden_sword", 1, ingredients(
                     "tsi:planks", 2, "tsi:stick", 1));
+            register("tsi:wooden_axe",1,ingredients("tsi:planks",3,"tsi:stick",2));
+            register("tsi:wooden_shovel",1,ingredients("tsi:planks",1,"tsi:stick",2));
+            register("tsi:wooden_hoe",1,ingredients("tsi:planks",2,"tsi:stick",2));
+            register("tsi:stone_pickaxe",1,ingredients("tsi:cobblestone",3,"tsi:stick",2));
+            register("tsi:stone_sword",1,ingredients("tsi:cobblestone",2,"tsi:stick",1));
+            register("tsi:stone_axe",1,ingredients("tsi:cobblestone",3,"tsi:stick",2));
+            register("tsi:stone_shovel",1,ingredients("tsi:cobblestone",1,"tsi:stick",2));
+            register("tsi:stone_hoe",1,ingredients("tsi:cobblestone",2,"tsi:stick",2));
+            register("tsi:iron_pickaxe",1,ingredients("tsi:iron_ingot",3,"tsi:stick",2));
+            register("tsi:iron_sword",1,ingredients("tsi:iron_ingot",2,"tsi:stick",1));
+            register("tsi:iron_axe",1,ingredients("tsi:iron_ingot",3,"tsi:stick",2));
+            register("tsi:iron_shovel",1,ingredients("tsi:iron_ingot",1,"tsi:stick",2));
+            register("tsi:iron_hoe",1,ingredients("tsi:iron_ingot",2,"tsi:stick",2));
+            register("tsi:diamond_pickaxe",1,ingredients("tsi:diamond",3,"tsi:stick",2));
+            register("tsi:diamond_sword",1,ingredients("tsi:diamond",2,"tsi:stick",1));
+            register("tsi:furnace",1,ingredient("tsi:cobblestone",8));
+            register("tsi:chest",1,ingredient("tsi:planks",8));
+            register("tsi:oak_door",3,ingredient("tsi:planks",6));
+            register("tsi:torch",4,ingredients("tsi:coal",1,"tsi:stick",1));
+            register("tsi:lever",1,ingredients("tsi:cobblestone",1,"tsi:stick",1));
+            register("tsi:bow",1,ingredients("tsi:stick",3,"tsi:string",3));
         }
 
         public List<Recipe> getRecipes() {
