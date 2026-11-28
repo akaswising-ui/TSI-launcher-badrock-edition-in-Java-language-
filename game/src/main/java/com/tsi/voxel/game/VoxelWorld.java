@@ -102,7 +102,24 @@ public final class VoxelWorld implements Disposable {
         if (center.x == streamedChunkX && center.z == streamedChunkZ) return;
         streamedChunkX = center.x;
         streamedChunkZ = center.z;
+        Set<ChunkSystems.ChunkPos> previouslyLoaded = new HashSet<>();
+        for (ChunkSystems.Chunk chunk : chunkManager.getLoadedChunks()) {
+            previouslyLoaded.add(chunk.getPosition());
+        }
         chunkManager.streamAround(blockX, blockZ);
+        for (ChunkSystems.Chunk chunk : chunkManager.getLoadedChunks()) {
+            ChunkSystems.ChunkPos position = chunk.getPosition();
+            if (previouslyLoaded.contains(position)) continue;
+            ChunkSystems.ChunkPos[] neighbors = {
+                    new ChunkSystems.ChunkPos(position.x-1,position.z),
+                    new ChunkSystems.ChunkPos(position.x+1,position.z),
+                    new ChunkSystems.ChunkPos(position.x,position.z-1),
+                    new ChunkSystems.ChunkPos(position.x,position.z+1)
+            };
+            for (ChunkSystems.ChunkPos neighbor : neighbors) {
+                if (previouslyLoaded.contains(neighbor)) dirtyChunks.add(neighbor);
+            }
+        }
         refreshMeshes();
     }
 
