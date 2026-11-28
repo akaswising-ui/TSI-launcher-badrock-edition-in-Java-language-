@@ -111,6 +111,8 @@ public final class ItemCatalog {
         addToolsAndWeapons(catalog);
         addArmor(catalog);
         addFoodAndMaterials(catalog);
+        addBlockCatalogueItems(catalog);
+        addCraftingMaterials(catalog);
         return catalog;
     }
 
@@ -302,6 +304,45 @@ public final class ItemCatalog {
         register(c, "tsi:totem_of_undying", "Totem of Undying", Category.UTILITY, 1, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:wind_charge", "Wind Charge", Category.UTILITY, 64, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:breeze_rod", "Breeze Rod", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+    }
+
+
+    /**
+     * Makes every registered placeable block available to inventories and recipe systems.
+     * The renderer catalogue is the single source of truth for block IDs.
+     */
+    private static void addBlockCatalogueItems(ItemCatalog catalog) {
+        for (BlockCatalog.BlockDefinition block : BlockCatalog.all()) {
+            if (catalog.get(block.getId()) != null) continue;
+            Category category;
+            switch (block.getCategory()) {
+                case FLUID: category = Category.FLUID; break;
+                case ORE: category = Category.ORE; break;
+                case CROP: category = Category.CROP; break;
+                case REDSTONE: category = Category.REDSTONE; break;
+                case FUNCTIONAL: category = Category.CRAFTING_STATION; break;
+                default: category = Category.BLOCK; break;
+            }
+            int maxStack = block.isFluid() ? 1 : 64;
+            register(catalog, block.getId(), block.getDisplayName(), category,
+                    maxStack, 0, 0, 0f, 0, 0, 0f, null);
+        }
+    }
+
+    private static void addCraftingMaterials(ItemCatalog catalog) {
+        registerIfMissing(catalog, "tsi:paper", "Paper", Category.MATERIAL, 64);
+        registerIfMissing(catalog, "tsi:flint", "Flint", Category.MATERIAL, 64);
+        registerIfMissing(catalog, "tsi:sugar_cane", "Sugar Cane", Category.CROP, 64);
+        registerIfMissing(catalog, "tsi:brick", "Brick", Category.MATERIAL, 64);
+        registerIfMissing(catalog, "tsi:clay_ball", "Clay Ball", Category.MATERIAL, 64);
+        registerIfMissing(catalog, "tsi:flint", "Flint", Category.MATERIAL, 64);
+    }
+
+    private static void registerIfMissing(ItemCatalog catalog, String id, String name,
+                                          Category category, int maxStack) {
+        if (catalog.get(id) == null) {
+            register(catalog, id, name, category, maxStack, 0, 0, 0f, 0, 0, 0f, null);
+        }
     }
 
     private static void block(ItemCatalog c, String id, String name) {
