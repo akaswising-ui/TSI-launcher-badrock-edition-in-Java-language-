@@ -24,6 +24,19 @@ Audit basis: repository Java sources and README/ROADMAP for version 0.6.1. This 
 - TSI packets are not Bedrock protocol. Microsoft/Xbox authentication and Java/Bedrock cross-play are absent.
 - Full Forge/Fabric and .mcpack/.mcaddon runtime support are absent.
 
-## This patch
+## Implemented in the 0.6.2 integration branch
 
-Adds an original Java shaped-crafting core with 2x2 and 3x3 grids, pattern offsets, horizontal mirror matching, validation and tests. It is not full crafting parity and is not yet connected to the game's crafting UI or inventory output handling.
+- Java shaped and shapeless recipe engine with pattern offsets, horizontal mirror matching, item tags and station tags.
+- 2x2 player and 3x3 crafting-table recipe filtering, recipe-book pagination and inventory output-capacity checks.
+- Expanded original recipes for wood families, tools, armor, common building blocks, storage, utility and redstone.
+- Ore drops converted to raw/material item IDs.
+- Building placement validation and multi-block plans for doors, beds and tall plants.
+
+## Still open
+
+- Manual drag-and-drop grid inventory, recipe discovery/unlock progression and full recipe catalogue.
+- Furnace/smoker/blast furnace, campfire, brewing, smithing and stonecutter recipe engines with usable station screens.
+- Full saved/rendered block state for facing, doors, beds, slabs, stairs, fences, fluids, waterlogging and block entities.
+- Chunk streaming remains separate from the live renderer and is not part of this crafting/building patch.
+
+This is an original Java implementation based on public mechanics documentation. It is not full parity with a commercial game and does not copy its source code or proprietary assets.
