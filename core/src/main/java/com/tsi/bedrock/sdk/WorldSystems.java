@@ -212,10 +212,6 @@ public final class WorldSystems {
             case SAVANNA:
             default:
                 top = "tsi:grass"; filler = "tsi:dirt"; break;
-            default:
-                top = "tsi:grass";
-                filler = "tsi:dirt";
-                break;
         }
         return new TerrainColumn(biome, surface, seaLevel, top, filler);
     }
