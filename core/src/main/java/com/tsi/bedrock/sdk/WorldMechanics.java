@@ -15,6 +15,7 @@ public final class WorldMechanics {
         private int stage;
         private int growthProgress;
         private int moisture;
+        private int moistureDecayTicks;
         private boolean farmland;
 
         public CropPlot(boolean farmland, int initialMoisture) {
@@ -42,11 +43,7 @@ public final class WorldMechanics {
             if (adjacentToWater) moisture = 7;
             else if (ticks >= 200 && moisture > 0) moisture = Math.max(0, moisture - ticks / 200);
             if (!farmland || lightLevel < 9 || isMature()) return 0;
-            int growthRate = moisture > 0 ? 1 : 4;
-            int oldStage = stage;
-            long progress = (long) growthProgress + (long) ticks * 100L / growthRate;
-            long variance = positiveHash(randomSeed, stage, growthProgress) % 500L;
-            progress += variance;
+            int oldStage = stage;\n            long progress = (long) growthProgress + (long) ticks * (moisture > 0 ? 2L : 1L);
             while (progress >= 24000L && stage < MAX_STAGE) {
                 progress -= 24000L;
                 stage++;
@@ -57,8 +54,7 @@ public final class WorldMechanics {
 
         public HarvestResult harvest() {
             if (!isMature()) return new HarvestResult(0, 0);
-            stage = 0;
-            growthProgress = 0;
+            stage = 0;\n            growthProgress = 0;
             return new HarvestResult(1, 1 + (int) (positiveHash(moisture, 7, 3) % 3L));
         }
 
@@ -271,7 +267,7 @@ public final class WorldMechanics {
             long roll = positiveHash(seed, (int) (seed >>> 32), luck) % 1000L;
             long treasureChance = 50L + luck * 25L + (raining ? 20L : 0L);
             if (roll < treasureChance) {
-                String item = TREASURE[(int) (positiveHash(seed ^ 0xF15HL, luck, 1) % TREASURE.length)];
+                String item = TREASURE[(int) (positiveHash(seed ^ 0xF15AL, luck, 1) % TREASURE.length)];
                 return new Catch(CatchType.TREASURE, item, 1);
             }
             if (roll < 800L + luck * 20L) {
