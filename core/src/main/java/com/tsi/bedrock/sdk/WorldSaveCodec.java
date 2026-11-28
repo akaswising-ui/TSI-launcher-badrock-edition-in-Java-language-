@@ -5,11 +5,13 @@ import com.google.gson.GsonBuilder;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Versioned, validated JSON save format for local TSI Voxel worlds. */
 public final class WorldSaveCodec {
-    public static final int SAVE_VERSION = 3;
+    public static final int SAVE_VERSION = 4;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private WorldSaveCodec() { }
@@ -27,12 +29,28 @@ public final class WorldSaveCodec {
         }
     }
 
+    /** Sparse player edits; untouched terrain is regenerated from worldSeed. */
+    public static final class ChunkEditRecord {
+        public int x;
+        public int y;
+        public int z;
+        public int blockId;
+
+        public ChunkEditRecord() { }
+        public ChunkEditRecord(int x, int y, int z, int blockId) {
+            this.x = x; this.y = y; this.z = z; this.blockId = blockId;
+        }
+    }
+
     public static final class SaveData {
         public int version = SAVE_VERSION;
+        // Legacy fixed-size fields are retained only for migration from save versions 1-3.
         public int worldWidth;
         public int worldHeight;
         public int worldDepth;
         public int[] blocks;
+        public long worldSeed;
+        public List<ChunkEditRecord> chunkEdits = new ArrayList<>();
         public float playerX;
         public float playerY;
         public float playerZ;
@@ -49,6 +67,11 @@ public final class WorldSaveCodec {
         public String gameMode = "SURVIVAL";
         public boolean hardcoreWorldLocked;
         public List<MobRecord> mobs = new ArrayList<>();
+        public Map<String, Boolean> booleanGameRules =
+                new LinkedHashMap<>(BedrockGameRules.standard().copyBooleanValues());
+        public Map<String, Integer> integerGameRules =
+                new LinkedHashMap<>(BedrockGameRules.standard().copyIntegerValues());
+        public String playerWaypoints = "everyone";
 
         public SaveData() { }
     }
@@ -59,8 +82,8 @@ public final class WorldSaveCodec {
     }
 
     public static SaveData decode(String json) throws IOException {
-        if (json == null || json.trim().isEmpty() || json.length() > 8 * 1024 * 1024) {
-            throw new IOException("World save is empty or exceeds 8 MiB.");
+        if (json == null || json.trim().isEmpty() || json.length() > 64 * 1024 * 1024) {
+            throw new IOException("World save is empty or exceeds 64 MiB.");
         }
         try {
             SaveData data = GSON.fromJson(json, SaveData.class);
@@ -89,17 +112,33 @@ public final class WorldSaveCodec {
         if (data.version < 1 || data.version > SAVE_VERSION) {
             throw new IOException("Unsupported world save version: " + data.version);
         }
-        if (data.worldWidth <= 0 || data.worldHeight <= 0 || data.worldDepth <= 0
-                || data.worldWidth > 512 || data.worldHeight > 256 || data.worldDepth > 512) {
-            throw new IOException("World dimensions are outside safe limits.");
-        }
-        long expected = (long) data.worldWidth * data.worldHeight * data.worldDepth;
-        if (expected > 8_000_000L || data.blocks == null || data.blocks.length != (int) expected) {
-            throw new IOException("World block array does not match its dimensions.");
+        if (data.version < 4) {
+            if (data.worldWidth <= 0 || data.worldHeight <= 0 || data.worldDepth <= 0
+                    || data.worldWidth > 512 || data.worldHeight > 256 || data.worldDepth > 512) {
+                throw new IOException("World dimensions are outside safe limits.");
+            }
+            long expected = (long) data.worldWidth * data.worldHeight * data.worldDepth;
+            if (expected > 8_000_000L || data.blocks == null || data.blocks.length != (int) expected) {
+                throw new IOException("World block array does not match its dimensions.");
+            }
+        } else {
+            if (data.chunkEdits == null || data.chunkEdits.size() > 1_000_000) {
+                throw new IOException("Chunk edit data is missing or exceeds one million edits.");
+            }
+            for (ChunkEditRecord edit : data.chunkEdits) {
+                if (edit == null || edit.x < -30_000_000 || edit.x > 30_000_000
+                        || edit.z < -30_000_000 || edit.z > 30_000_000
+                        || edit.y < ChunkSystems.MIN_Y || edit.y > ChunkSystems.MAX_Y
+                        || edit.blockId < 0) {
+                    throw new IOException("World save contains an invalid chunk edit.");
+                }
+            }
         }
         if (!isFinite(data.playerX) || !isFinite(data.playerY) || !isFinite(data.playerZ)
                 || !isFinite(data.health) || !isFinite(data.hunger)
-                || data.health < 0f || data.health > 20f || data.hunger < 0f || data.hunger > 20f) {
+                || data.health < 0f || data.health > 20f || data.hunger < 0f || data.hunger > 20f
+                || Math.abs(data.playerX) > 30_000_000f || Math.abs(data.playerZ) > 30_000_000f
+                || data.playerY < ChunkSystems.MIN_Y - 128f || data.playerY > ChunkSystems.MAX_Y + 128f) {
             throw new IOException("Player state in world save is invalid.");
         }
         if (data.inventoryIds == null || data.inventoryCounts == null
@@ -108,12 +147,12 @@ public final class WorldSaveCodec {
                 || data.selectedSlot < 0 || data.selectedSlot >= SurvivalSystems.Inventory.HOTBAR_SIZE) {
             throw new IOException("Inventory data in world save is invalid.");
         }
-        for (int i=0;i<data.inventoryCounts.length;i++) {
-            int count=data.inventoryCounts[i];
+        for (int i = 0; i < data.inventoryCounts.length; i++) {
+            int count = data.inventoryCounts[i];
             if (count < 0 || count > SurvivalSystems.Inventory.MAX_STACK) {
                 throw new IOException("World save contains an invalid item stack count.");
             }
-            if (count>0 && (data.inventoryIds[i]==null
+            if (count > 0 && (data.inventoryIds[i] == null
                     || !data.inventoryIds[i].matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))) {
                 throw new IOException("World save contains an invalid item identifier.");
             }
@@ -141,12 +180,19 @@ public final class WorldSaveCodec {
                 throw new IOException("World save contains an unknown game mode.", error);
             }
         }
+        if (data.version >= 4) {
+            try {
+                BedrockGameRules.standard().restore(data.booleanGameRules,
+                        data.integerGameRules, data.playerWaypoints);
+            } catch (RuntimeException error) {
+                throw new IOException("World save contains invalid Bedrock gamerules.", error);
+            }
+        }
         if (data.mobs == null || data.mobs.size() > 2048) {
             throw new IOException("World save has too many mobs.");
         }
         for (MobRecord mob : data.mobs) {
-            if (mob == null || mob.type == null
-                    || !isKnownMob(mob.type)
+            if (mob == null || mob.type == null || !isKnownMob(mob.type)
                     || !isFinite(mob.x) || !isFinite(mob.y) || !isFinite(mob.z)
                     || !isFinite(mob.health) || mob.health < 0f || mob.health > 1000f) {
                 throw new IOException("World save contains an invalid mob record.");

@@ -16,6 +16,8 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
 import com.tsi.bedrock.sdk.SurvivalSystems;
+import com.tsi.bedrock.sdk.BedrockGameRules;
+import com.tsi.bedrock.sdk.ChunkSystems;
 import com.tsi.bedrock.sdk.CraftingSystem;
 import com.tsi.bedrock.sdk.StationRecipeSystem;
 import com.tsi.bedrock.sdk.BlockBuildingSystem;
@@ -54,7 +56,7 @@ public final class VoxelGame extends ApplicationAdapter {
     private static final float[] MOB_LEG_X = {-0.25f,0.25f,-0.25f,0.25f};
     private static final float[] MOB_LEG_Z = {-0.22f,-0.22f,0.22f,0.22f};
 
-    private enum Screen { TITLE, MODE_SELECT, LAN, WORLD, INVENTORY, CRAFTING, PAUSE, SETTINGS, SERVERS }
+    private enum Screen { TITLE, MODE_SELECT, LAN, WORLD, INVENTORY, CRAFTING, PAUSE, SETTINGS, GAMERULES, SERVERS }
     private Screen screen=Screen.TITLE;
 
     private PerspectiveCamera camera;
@@ -71,6 +73,8 @@ public final class VoxelGame extends ApplicationAdapter {
     private final SurvivalSystems.PlayerStats stats=new SurvivalSystems.PlayerStats();
     private final SurvivalSystems.Inventory inventory=new SurvivalSystems.Inventory();
     private GameplayModes.Session gameMode=new GameplayModes.Session();
+    private BedrockGameRules gameRules=BedrockGameRules.standard();
+    private long worldSeed=VoxelWorld.DEFAULT_SEED;
     private GameplayModes.Mode selectedMode=GameplayModes.Mode.SURVIVAL;
     private int creativeCatalogPage;
     private final CraftingSystem crafting=CraftingSystem.standard();
@@ -80,6 +84,7 @@ public final class VoxelGame extends ApplicationAdapter {
     private StationRecipeSystem.StationSession activeStationSession;
     private String activeStationKey;
     private int craftingPage;
+    private int gamerulePage;
     private final WorldSystems.WorldClock worldClock=new WorldSystems.WorldClock();
     private final WorldSystems.WeatherCycle weatherCycle=
             new WorldSystems.WeatherCycle(VoxelWorld.DEFAULT_SEED);
@@ -166,20 +171,20 @@ public final class VoxelGame extends ApplicationAdapter {
 
         if(textureAtlas!=null) textureAtlas.dispose();
         textureAtlas=new VoxelTextureAtlas(blocks);
-        world=new VoxelWorld(blocks,activeDimension);
+        world=new VoxelWorld(blocks,activeDimension,worldSeed);
         inventory.add("tsi:grass",16);
         inventory.add("tsi:wood",8);
         inventory.add("tsi:stone",8);
         mobs.clear();
-        populateWorldMobs();
 
-        int ground=world.getTopSolidY(VoxelWorld.WIDTH/2,VoxelWorld.DEPTH/2);
-        camera.position.set(VoxelWorld.WIDTH/2f,ground+2.62f,VoxelWorld.DEPTH/2f+3f);
-        camera.lookAt(VoxelWorld.WIDTH/2f,ground+1f,VoxelWorld.DEPTH/2f);
+        int ground=world.getTopSolidY(VoxelWorld.DEFAULT_SPAWN_X,VoxelWorld.DEFAULT_SPAWN_Z);
+        camera.position.set(VoxelWorld.DEFAULT_SPAWN_X,ground+2.62f,VoxelWorld.DEFAULT_SPAWN_Z+3f);
+        camera.lookAt(VoxelWorld.DEFAULT_SPAWN_X,ground+1f,VoxelWorld.DEFAULT_SPAWN_Z);
         camera.update();
         updateAnglesFromCamera();
         onGround=true;
         fallStartHeight=camera.position.y;
+        populateWorldMobs();
         loadWorld();
         status=loadedMods+" mod(s) loaded  •  survival ready";
     }
@@ -196,19 +201,21 @@ public final class VoxelGame extends ApplicationAdapter {
         if (definition.getNaturalDimension()!=activeDimension) return;
         if (definition.isHostile() && !gameMode.spawnsHostileMobs()) return;
         if (mobs.size()>=32) return;
-        int safeX=MathUtils.clamp(x,1,VoxelWorld.WIDTH-2);
-        int safeZ=MathUtils.clamp(z,1,VoxelWorld.DEPTH-2);
-        mobs.add(new CreatureSystems.Creature(kind,safeX,
-                world.getTopSolidY(safeX,safeZ)+1,safeZ));
+        if (!gameRules.getBoolean("domobspawning")) return;
+        mobs.add(new CreatureSystems.Creature(kind,x,
+                world.getTopSolidY(x,z)+1,z));
     }
 
     private void populateWorldMobs() {
         mobs.clear();
+        if (!gameRules.getBoolean("domobspawning")) return;
         java.util.List<CreatureSystems.SpawnRule> rules=CreatureSystems.spawnRules(activeDimension);
         boolean night=worldClock.isNight();
         int light=activeDimension==WorldSystems.Dimension.OVERWORLD?(night?4:12):4;
-        for(int x=3;x<VoxelWorld.WIDTH-2 && mobs.size()<24;x+=4) {
-            for(int z=3;z<VoxelWorld.DEPTH-2 && mobs.size()<24;z+=4) {
+        int centerX=MathUtils.floor(camera.position.x);
+        int centerZ=MathUtils.floor(camera.position.z);
+        for(int x=centerX-32;x<=centerX+32 && mobs.size()<24;x+=8) {
+            for(int z=centerZ-32;z<=centerZ+32 && mobs.size()<24;z+=8) {
                 WorldSystems.Biome biome=world.getBiome(x,z);
                 for(CreatureSystems.SpawnRule rule:rules) {
                     if(!rule.allows(biome,light,night)) continue;
@@ -233,9 +240,14 @@ public final class VoxelGame extends ApplicationAdapter {
         float delta=Math.min(Gdx.graphics.getDeltaTime(),0.05f);
         if (screen==Screen.WORLD) {
             updatePlayer(delta);
+            camera.position.x=MathUtils.clamp(camera.position.x,
+                    -VoxelWorld.WORLD_BORDER+1f,VoxelWorld.WORLD_BORDER-1f);
+            camera.position.z=MathUtils.clamp(camera.position.z,
+                    -VoxelWorld.WORLD_BORDER+1f,VoxelWorld.WORLD_BORDER-1f);
             updateMobs(delta);
-            if (gameMode.usesHunger()) stats.tick(delta);
+            if (gameMode.usesHunger()) stats.tick(delta,gameRules.getBoolean("naturalregeneration"));
             tickEnvironment(delta);
+            world.streamAround(MathUtils.floor(camera.position.x),MathUtils.floor(camera.position.z));
             autosaveTimer+=delta;
             if (autosaveTimer>=90f) { autosaveTimer=0f; saveWorld(false); }
         }
@@ -260,8 +272,8 @@ public final class VoxelGame extends ApplicationAdapter {
         long ticks=(long)worldTickAccumulator;
         if (ticks<=0L) return;
         worldTickAccumulator-=ticks;
-        worldClock.advance(ticks);
-        weatherCycle.tick(ticks);
+        if (gameRules.getBoolean("dodaylightcycle")) worldClock.advance(ticks);
+        if (gameRules.getBoolean("doweathercycle")) weatherCycle.tick(ticks);
     }
 
     private float daylightFactor() {
@@ -278,7 +290,8 @@ public final class VoxelGame extends ApplicationAdapter {
         int hour=(minutes/60)%24;
         int minute=minutes%60;
         String clock=(hour<10?"0":"")+hour+":"+(minute<10?"0":"")+minute;
-        return "DAY "+(worldClock.getDay()+1)+"  "+clock+"  "+weatherCycle.getWeather();
+        String days=gameRules.getBoolean("showdaysplayed")?"DAY "+(worldClock.getDay()+1)+"  ":"";
+        return days+clock+"  "+weatherCycle.getWeather();
     }
 
     private void updatePlayer(float delta) {
@@ -323,7 +336,7 @@ public final class VoxelGame extends ApplicationAdapter {
                 float fallDistance=Math.max(0f,fallStartHeight-camera.position.y);
                 if (fallDistance>3f) {
                     float damage=Math.max(0f,fallDistance-3f)*1.5f;
-                    if(!gameMode.isInvulnerable()) stats.damage(damage);
+                    if(!gameMode.isInvulnerable() && gameRules.getBoolean("falldamage")) stats.damage(damage);
                     status="Fall damage: "+Math.round(damage);
                 }
             }
@@ -332,14 +345,13 @@ public final class VoxelGame extends ApplicationAdapter {
         } else {
             verticalVelocity=0f;
         }
-        if (camera.position.y<-4f) {
-            if(!gameMode.isInvulnerable()) stats.damage(20f);
+        if (camera.position.y<VoxelWorld.MIN_Y-4f) {
+            if(!gameMode.isInvulnerable() && gameRules.getBoolean("falldamage")) stats.damage(20f);
             if(!stats.isAlive()) { handlePlayerDeath(); return; }
             respawn();
         }
         if (!stats.isAlive()) { handlePlayerDeath(); return; }
-        camera.position.x=MathUtils.clamp(camera.position.x,0.4f,VoxelWorld.WIDTH-0.4f);
-        camera.position.z=MathUtils.clamp(camera.position.z,0.4f,VoxelWorld.DEPTH-0.4f);
+
     }
 
     private void updateFlyingPlayer(float delta) {
@@ -355,9 +367,7 @@ public final class VoxelGame extends ApplicationAdapter {
         camera.position.mulAdd(right,strafeAmount*speed*delta);
         if(Gdx.input.isKeyPressed(Input.Keys.SPACE)) camera.position.y+=speed*delta;
         if(Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT)) camera.position.y-=speed*delta;
-        camera.position.x=MathUtils.clamp(camera.position.x,0.2f,VoxelWorld.WIDTH-0.2f);
-        camera.position.z=MathUtils.clamp(camera.position.z,0.2f,VoxelWorld.DEPTH-0.2f);
-        camera.position.y=MathUtils.clamp(camera.position.y,1f,VoxelWorld.HEIGHT+24f);
+        camera.position.y=MathUtils.clamp(camera.position.y,VoxelWorld.MIN_Y-32f,VoxelWorld.MAX_Y+24f);
         onGround=false;
         verticalVelocity=0f;
         if(moveForward!=0f||moveStrafe!=0f) {
@@ -415,11 +425,10 @@ public final class VoxelGame extends ApplicationAdapter {
     }
 
     private int findGroundY(float x,float z,float feet) {
-        int best=0;
+        int best=VoxelWorld.MIN_Y;
         int cx=MathUtils.floor(x), cz=MathUtils.floor(z);
         for (int dx=-1;dx<=1;dx++) for (int dz=-1;dz<=1;dz++) {
             int gx=cx+dx,gz=cz+dz;
-            if (gx<0||gx>=VoxelWorld.WIDTH||gz<0||gz>=VoxelWorld.DEPTH) continue;
             int top=world.getTopSolidY(gx,gz);
             if (top<=feet+0.8f) best=Math.max(best,top);
         }
@@ -432,8 +441,8 @@ public final class VoxelGame extends ApplicationAdapter {
             CreatureSystems.Creature mob=iterator.next();
             if(!mob.isAlive()) { iterator.remove(); continue; }
             mob.tick(delta,camera.position.x,camera.position.y,camera.position.z);
-            float x=MathUtils.clamp(mob.getX(),1,VoxelWorld.WIDTH-2);
-            float z=MathUtils.clamp(mob.getZ(),1,VoxelWorld.DEPTH-2);
+            float x=mob.getX();
+            float z=mob.getZ();
             mob.setPosition(x,world.getTopSolidY(MathUtils.floor(x),MathUtils.floor(z))+1f,z);
             if(!gameMode.isInvulnerable() && mob.canAttackTarget(camera.position.x,camera.position.z)) {
                 stats.damage(mob.getAttackDamage());
@@ -499,13 +508,13 @@ public final class VoxelGame extends ApplicationAdapter {
         }
         removePairedBlock(hit.x,hit.y,hit.z,type.getId());
         world.setBlock(hit.x,hit.y,hit.z,0);
-        if(!gameMode.isCreative()) {
+        if(!gameMode.isCreative() && gameRules.getBoolean("dotiledrops")) {
             String dropId=blockDropId(type.getId());
             int amount=blockDropCount(type.getId());
             int received=inventory.add(dropId,amount);
             if(gameMode.usesHunger()) stats.addExhaustion(0.15f);
             status=received==amount?"Collected "+dropId+" x"+amount:"Inventory is full";
-        } else status="Creative block removed";
+        } else status=gameMode.isCreative()?"Creative block removed":"Block broken • tile drops disabled";
     }
 
     private void removePairedBlock(int x,int y,int z,String blockId) {
@@ -560,13 +569,13 @@ public final class VoxelGame extends ApplicationAdapter {
         BlockBuildingSystem.Facing facing=BlockBuildingSystem.Facing.fromDirection(
                 camera.direction.x,camera.direction.z);
         BlockBuildingSystem.WorldAccess adapter=new BlockBuildingSystem.WorldAccess() {
-            @Override public int getMinY() { return 0; }
-            @Override public int getMaxY() { return VoxelWorld.HEIGHT-1; }
+            @Override public int getMinY() { return VoxelWorld.MIN_Y; }
+            @Override public int getMaxY() { return VoxelWorld.MAX_Y; }
             @Override public int getBlock(int x,int y,int z) { return world.getBlock(x,y,z); }
             @Override public boolean isReplaceable(int x,int y,int z) {
-                if(y<0||y>=VoxelWorld.HEIGHT) return false;
+                if(y<VoxelWorld.MIN_Y||y>VoxelWorld.MAX_Y) return false;
                 int current=world.getBlock(x,y,z);
-                if(current==0) return x>=0&&x<VoxelWorld.WIDTH&&z>=0&&z<VoxelWorld.DEPTH;
+                if(current==0) return Math.abs((long)x)<=30_000_000L&&Math.abs((long)z)<=30_000_000L;
                 BlockRegistry.BlockType type=blocks.get(current);
                 if(type==null) return false;
                 if(type.isFluid()) return true;
@@ -652,7 +661,9 @@ public final class VoxelGame extends ApplicationAdapter {
         target.damage(weaponDamage);
         if(gameMode.usesHunger()) stats.addExhaustion(0.3f);
         if(!target.isAlive()) {
-            for(String drop:target.getDrops()) inventory.add(drop,1);
+            if(gameRules.getBoolean("domobloot") && gameRules.getBoolean("doentitydrops")) {
+                for(String drop:target.getDrops()) inventory.add(drop,1);
+            }
             status=target.getKind().name()+" defeated • loot collected";
         } else status="Mob hit";
     }
@@ -671,8 +682,8 @@ public final class VoxelGame extends ApplicationAdapter {
     }
 
     private void respawn() {
-        int ground=world.getTopSolidY(VoxelWorld.WIDTH/2,VoxelWorld.DEPTH/2);
-        camera.position.set(VoxelWorld.WIDTH/2f,ground+2.62f,VoxelWorld.DEPTH/2f+2f);
+        int ground=world.getTopSolidY(VoxelWorld.DEFAULT_SPAWN_X,VoxelWorld.DEFAULT_SPAWN_Z);
+        camera.position.set(VoxelWorld.DEFAULT_SPAWN_X,ground+2.62f,VoxelWorld.DEFAULT_SPAWN_Z+2f);
         verticalVelocity=0f;
         onGround=true;
         stats.restore(20f,15f);
@@ -682,10 +693,13 @@ public final class VoxelGame extends ApplicationAdapter {
     private void saveWorld(boolean announce) {
         try {
             WorldSaveCodec.SaveData data=new WorldSaveCodec.SaveData();
-            data.worldWidth=VoxelWorld.WIDTH;
-            data.worldHeight=VoxelWorld.HEIGHT;
-            data.worldDepth=VoxelWorld.DEPTH;
-            data.blocks=world.exportBlockData();
+            data.worldSeed=worldSeed;
+            for(ChunkSystems.BlockEdit edit:world.exportChunkEdits()) {
+                data.chunkEdits.add(new WorldSaveCodec.ChunkEditRecord(edit.x,edit.y,edit.z,edit.blockId));
+            }
+            data.booleanGameRules=new HashMap<>(gameRules.copyBooleanValues());
+            data.integerGameRules=new HashMap<>(gameRules.copyIntegerValues());
+            data.playerWaypoints=gameRules.getPlayerWaypoints();
             data.playerX=camera.position.x;
             data.playerY=camera.position.y;
             data.playerZ=camera.position.z;
@@ -730,13 +744,28 @@ public final class VoxelGame extends ApplicationAdapter {
                 status="Save belongs to a different dimension";
                 return;
             }
-            if (data.worldWidth!=VoxelWorld.WIDTH||data.worldHeight!=VoxelWorld.HEIGHT
-                    ||data.worldDepth!=VoxelWorld.DEPTH) {
-                status="Save dimensions differ from this build; starting new world";
-                return;
+            if (data.version>=4) {
+                if(world!=null) world.dispose();
+                worldSeed=data.worldSeed;
+                world=new VoxelWorld(blocks,activeDimension,worldSeed);
+                List<ChunkSystems.BlockEdit> edits=new ArrayList<>();
+                for(WorldSaveCodec.ChunkEditRecord edit:data.chunkEdits) {
+                    edits.add(new ChunkSystems.BlockEdit(edit.x,edit.y,edit.z,edit.blockId));
+                }
+                world.restoreChunkEdits(edits);
+                gameRules.restore(data.booleanGameRules,data.integerGameRules,data.playerWaypoints);
+            } else {
+                if (data.worldWidth!=VoxelWorld.WIDTH||data.worldHeight!=VoxelWorld.HEIGHT
+                        ||data.worldDepth!=VoxelWorld.DEPTH) {
+                    status="Legacy save dimensions differ from the 32-cube migration format";
+                    return;
+                }
+                world.restoreBlockData(data.blocks);
+                worldSeed=VoxelWorld.DEFAULT_SEED;
+                gameRules=BedrockGameRules.standard();
             }
-            world.restoreBlockData(data.blocks);
             camera.position.set(data.playerX,data.playerY,data.playerZ);
+            world.streamAround(MathUtils.floor(camera.position.x),MathUtils.floor(camera.position.z));
             stats.restore(data.health,data.hunger);
             inventory.restore(data.inventoryIds,data.inventoryCounts,data.selectedSlot);
             if (data.version>=2) {
@@ -780,9 +809,10 @@ public final class VoxelGame extends ApplicationAdapter {
         saveWorld(false);
         if (world!=null) world.dispose();
         activeDimension=dimensions[next];
-        world=new VoxelWorld(blocks,activeDimension);
-        int ground=world.getTopSolidY(VoxelWorld.WIDTH/2,VoxelWorld.DEPTH/2);
-        camera.position.set(VoxelWorld.WIDTH/2f,ground+2.62f,VoxelWorld.DEPTH/2f+2f);
+        worldSeed=VoxelWorld.DEFAULT_SEED;
+        world=new VoxelWorld(blocks,activeDimension,worldSeed);
+        int ground=world.getTopSolidY(VoxelWorld.DEFAULT_SPAWN_X,VoxelWorld.DEFAULT_SPAWN_Z);
+        camera.position.set(VoxelWorld.DEFAULT_SPAWN_X,ground+2.62f,VoxelWorld.DEFAULT_SPAWN_Z+2f);
         verticalVelocity=0f;
         onGround=true;
         fallStartHeight=camera.position.y;
@@ -1037,6 +1067,10 @@ public final class VoxelGame extends ApplicationAdapter {
             font.draw(batch,"HEALTH  "+Math.round(stats.getHealth())+"/20",24,height-20);
             font.draw(batch,"HUNGER  "+Math.round(stats.getHunger())+"/20",24,height-43);
             font.draw(batch,status,24,48);
+            if(gameRules.getBoolean("showcoordinates")) {
+                font.draw(batch,"XYZ "+MathUtils.floor(camera.position.x)+" / "
+                        +MathUtils.floor(camera.position.y)+" / "+MathUtils.floor(camera.position.z),24,height-112);
+            }
             font.getData().setScale(0.72f);
             font.draw(batch,environmentLabel(),24,height-76);
             for (int i=0;i<9;i++) {
@@ -1073,7 +1107,8 @@ public final class VoxelGame extends ApplicationAdapter {
         batch.setProjectionMatrix(hudCamera.combined); batch.begin();
         font.setColor(Color.WHITE); font.getData().setScale(1.4f);
         String title=screen==Screen.INVENTORY?"INVENTORY":screen==Screen.CRAFTING?"CRAFTING"
-                :screen==Screen.PAUSE?"PAUSED":screen==Screen.SETTINGS?"SETTINGS":"BEDROCK SERVERS";
+                :screen==Screen.PAUSE?"PAUSED":screen==Screen.SETTINGS?"SETTINGS"
+                :screen==Screen.GAMERULES?"WORLD RULES":"BEDROCK SERVERS";
         font.draw(batch,title,width/2f-105,height/2f+155);
         font.getData().setScale(0.9f);
         if (screen==Screen.INVENTORY) {
@@ -1153,12 +1188,35 @@ public final class VoxelGame extends ApplicationAdapter {
                             width/2f-180,height/2f+76-row*34);
                 }
             }
+        } else if (screen==Screen.GAMERULES) {
+            List<String> names=gameruleNames();
+            int pages=Math.max(1,(names.size()+6)/7);
+            gamerulePage=MathUtils.clamp(gamerulePage,0,pages-1);
+            font.draw(batch,"PAGE "+(gamerulePage+1)+"/"+pages+"  •  TAP LEFT / RIGHT TO CHANGE",
+                    width/2f-190,height/2f+119);
+            font.getData().setScale(0.78f);
+            for(int row=0;row<7;row++) {
+                int index=gamerulePage*7+row;
+                if(index>=names.size()) break;
+                String name=names.get(index);
+                String value;
+                if(gameRules.hasBooleanRule(name)) value=gameRules.getBoolean(name)?"ON":"OFF";
+                else if(gameRules.hasIntegerRule(name)) value=Integer.toString(gameRules.getInteger(name));
+                else value=gameRules.getPlayerWaypoints();
+                font.draw(batch,name.toUpperCase(java.util.Locale.ROOT)+" : "+value,
+                        width/2f-170,height/2f+76-row*34);
+            }
+            font.getData().setScale(0.68f);
+            font.draw(batch,"Tap a row to toggle or adjust • BACK below",
+                    width/2f-160,height/2f-158);
+            font.getData().setScale(0.9f);
         } else if (screen==Screen.PAUSE) {
-            font.draw(batch,"RESUME",width/2f-45,height/2f+80);
-            font.draw(batch,"SAVE WORLD",width/2f-45,height/2f+25);
-            font.draw(batch,"LOAD WORLD",width/2f-45,height/2f-30);
-            font.draw(batch,"SETTINGS",width/2f-45,height/2f-85);
-            font.draw(batch,"TITLE MENU",width/2f-45,height/2f-140);
+            font.draw(batch,"RESUME",width/2f-45,height/2f+100);
+            font.draw(batch,"SAVE WORLD",width/2f-45,height/2f+55);
+            font.draw(batch,"LOAD WORLD",width/2f-45,height/2f+10);
+            font.draw(batch,"SETTINGS",width/2f-45,height/2f-35);
+            font.draw(batch,"WORLD RULES",width/2f-45,height/2f-80);
+            font.draw(batch,"TITLE MENU",width/2f-45,height/2f-125);
         } else if (screen==Screen.SETTINGS) {
             font.draw(batch,"Field of view: "+Math.round(fov),width/2f-170,height/2f+65);
             font.draw(batch,"Tap LEFT / RIGHT to adjust FOV",width/2f-170,height/2f+20);
@@ -1187,8 +1245,26 @@ public final class VoxelGame extends ApplicationAdapter {
         return ids;
     }
 
+
+    private List<String> gameruleNames() {
+        List<String> names=new ArrayList<>(gameRules.copyBooleanValues().keySet());
+        names.addAll(gameRules.copyIntegerValues().keySet());
+        names.add("playerwaypoints");
+        return names;
+    }
+
+    private int maxGameruleValue(String name) {
+        if("randomtickspeed".equals(name)) return 4096;
+        if("functioncommandlimit".equals(name)) return 10000;
+        if("spawnradius".equals(name)) return 128;
+        if("playerssleepingpercentage".equals(name)) return 100;
+        if("maxcommandchainlength".equals(name)) return 1000000;
+        return 0;
+    }
+
     private void beginSelectedMode() {
         gameMode=new GameplayModes.Session(selectedMode);
+        gameRules=BedrockGameRules.standard();
         stats.restore(20f,20f);
         inventory.clear();
         creativeCatalogPage=0;
@@ -1297,7 +1373,7 @@ public final class VoxelGame extends ApplicationAdapter {
             if (screen==Screen.WORLD) {
                 if (x>width-110 && y>height-215 && y<height-155) { switchDimension(); return true; }
                 if (x>width-100 && y>height-85 && y<height-20) {
-                    if(gameMode.canFly()) camera.position.y=Math.min(VoxelWorld.HEIGHT+24,camera.position.y+1f);
+                    if(gameMode.canFly()) camera.position.y=Math.min(VoxelWorld.MAX_Y+24,camera.position.y+1f);
                     else { verticalVelocity=8.2f; onGround=false; fallStartHeight=camera.position.y; }
                     return true;
                 }
@@ -1382,12 +1458,40 @@ public final class VoxelGame extends ApplicationAdapter {
             }
             if (screen==Screen.PAUSE) {
                 float cy=height/2f;
-                if (y>cy+55) screen=Screen.WORLD;
-                else if (y>cy) { saveWorld(true); }
-                else if (y>cy-55) { loadWorld(); }
-                else if (y>cy-110) { settingsFromTitle=false; screen=Screen.SETTINGS; }
-                else if (y>cy-165) screen=Screen.TITLE;
+                if (y>cy+77) screen=Screen.WORLD;
+                else if (y>cy+32) { saveWorld(true); }
+                else if (y>cy-13) { loadWorld(); }
+                else if (y>cy-58) { settingsFromTitle=false; screen=Screen.SETTINGS; }
+                else if (y>cy-103) { gamerulePage=0; screen=Screen.GAMERULES; }
+                else if (y>cy-148) screen=Screen.TITLE;
                 else screen=Screen.WORLD;
+                return true;
+            }
+            if (screen==Screen.GAMERULES) {
+                float center=height/2f;
+                List<String> names=gameruleNames();
+                int pages=Math.max(1,(names.size()+6)/7);
+                if(y>center+94&&y<center+143) {
+                    gamerulePage=MathUtils.clamp(gamerulePage+(x<width/2f?-1:1),0,pages-1);
+                    return true;
+                }
+                int row=Math.round((center+76-y)/34f);
+                int index=gamerulePage*7+row;
+                if(row>=0&&row<7&&index<names.size()) {
+                    String name=names.get(index);
+                    if(gameRules.hasBooleanRule(name)) {
+                        gameRules.setBoolean(name,!gameRules.getBoolean(name));
+                    } else if(gameRules.hasIntegerRule(name)) {
+                        int max=maxGameruleValue(name);
+                        gameRules.setInteger(name,MathUtils.clamp(
+                                gameRules.getInteger(name)+(x<width/2f?-1:1),0,max));
+                    } else {
+                        gameRules.setPlayerWaypoints(
+                                "everyone".equals(gameRules.getPlayerWaypoints())?"off":"everyone");
+                    }
+                    status="World rule updated: "+name;
+                    saveWorld(false);
+                } else if(y<center-145) screen=Screen.PAUSE;
                 return true;
             }
             if (screen==Screen.SETTINGS) {

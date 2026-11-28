@@ -104,4 +104,15 @@ public class ChunkSystemsTest {
         restored.streamAround(4096, 4096);
         assertTrue(restored.getLoadedChunkCount() <= 49);
     }
+    @Test public void editsSurviveChunkUnloadAndReload() {
+        ChunkSystems.ChunkManager manager = new ChunkSystems.ChunkManager(
+                generator(123L, WorldSystems.Dimension.OVERWORLD), 1);
+        manager.streamAround(0, 0);
+        manager.setBlock(2, 90, 3, 77);
+        manager.streamAround(4096, 4096);
+        assertTrue(manager.getLoadedChunkCount() <= 49);
+        manager.streamAround(0, 0);
+        assertEquals(77, manager.getBlock(2, 90, 3));
+    }
+
 }

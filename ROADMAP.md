@@ -1,6 +1,6 @@
 # TSI Voxel roadmap
 
-## Implemented in development version 0.6.2
+## Implemented in development version 0.6.4
 
 - [x] Five selectable modes: Survival, Creative, Hardcore, Adventure and Spectator.
 - [x] Mode-specific movement, flight, damage, hunger, block-break and block-placement rules.
@@ -23,6 +23,11 @@
 - [x] Expanded biome taxonomy and cave biome sampling.
 - [x] Deterministic core chunk generation API for 16×384 chunks at Y=-64..319, including negative coordinates, three dimension terrain generators and bounded chunk streaming.
 - [x] Sparse block-edit export/restore API for generated chunks.
+- [x] Active VoxelWorld now uses the chunk generator for rendering, collision, raycasting, mining and placement.
+- [x] Player-relative chunk streaming with chunk mesh creation/disposal as the player explores; negative block coordinates are supported.
+- [x] Version 4 world saves persist the world seed and sparse edits; legacy version 1-3 fixed-world saves migrate into the chunk world.
+- [x] In-game Bedrock-style world gamerule screen with boolean, integer and player-waypoint settings.
+- [x] Live gameplay hooks for daylight/weather cycle, mob spawning/drops, tile drops, natural regeneration, fall damage, coordinate and day display.
 - [x] Overworld structure templates including igloos, witch huts, shipwrecks, monuments, mansions, coral reefs, stronghold rooms and trial chambers.
 - [x] Nether Fortress/Bastion and End City template generation.
 - [x] Persistent world clock, weather, dimensions, game mode and mob save data.
@@ -33,8 +38,9 @@
 
 ## Still incomplete
 
-- [ ] Integrate ChunkSystems with the active VoxelGame renderer, collision, player/mob spawning and on-disk chunk saves; add seed-selection UI, world options and migration.
-- [ ] Complete biome-specific decoration, rivers, beaches, full cave carving, lush-cave vegetation, dripstone formations and deep-dark gameplay.
+- [ ] Add a region-file or per-chunk disk backend so world saves are not limited to one 64 MiB JSON file and one million sparse edits; add backup/rollback and corruption recovery.
+- [ ] Add seed input, world creation/options UI, configurable render distance and chunk generation on a worker thread to avoid generation pauses.
+- [ ] Complete biome-specific decoration, rivers, beaches, full cave carving, lush-cave vegetation, dripstone formations, deep-dark gameplay and Bedrock-equivalent terrain noise.
 - [ ] Full structure blueprints and loot: large villages, strongholds, mansions, monuments, trial chambers, bastions, fortresses and End Cities.
 - [ ] Persist and render block-state properties: block facing, door halves/open state, bed halves, slabs, stairs, fences, trapdoors, signs, crop states and waterlogging.
 - [ ] Full block-entity simulation: fluid flow, container screens and workstation screens.
@@ -43,6 +49,7 @@
 - [ ] Persist station fuel and brewing-charge state in world saves; finish full station input/output slots, progress animations and byproduct handling.
 - [ ] Full recipe coverage, recipe unlock/discovery progression, manual drag-and-drop grid editing, potion variants/effects, armor trims and broader station UIs.
 - [ ] Full food effects, potion effects, status effects, brewing UI and recipe data packs.
+- [ ] Wire the remaining gamerule settings to their matching systems: fire, drowning, freezing, TNT, mob griefing, PvP, command feedback/blocks, random ticks, sleep percentage, spawn radius and projectile/block interactions.
 - [ ] Redstone update order, repeaters/comparators as block entities, sticky-piston movement, observers wired to world changes, hoppers transferring actual item stacks, dispensers and real automated farm harvesting.
 - [ ] Unique species-specific creature models, rigged animations, pathfinding, group behavior, spawn caps by chunk, baby growth, tame command UI and boss encounters.
 - [ ] Proper Survival death item drops and world respawn anchors; Hardcore lock UI with explicit world-deletion/export controls.
@@ -65,4 +72,4 @@ TSI Voxel is an independent voxel sandbox. It does not use Minecraft source code
 
 The local UDP protocol is a TSI-specific discovery and message format, not Bedrock networking. It is not yet safe for public internet play and does not synchronize the live world. The server metadata probe is not authenticated Bedrock login.
 
-The active game world remains finite (32 x 32 x 32). A deterministic 16×384 chunk generator/manager now exists in the core SDK, but it is not yet connected to the live renderer, collision or disk save path. The next major engine work is that integration, then block/entity simulation and full network replication.
+The active game uses deterministic 16×384 streamed chunks (Y=-64..319) and version 4 saves store the world seed plus sparse player edits. The world uses a practical ±30,000,000 block coordinate safety bound; chunk generation/streaming is currently synchronous, and persistent edits are capped at one million in a single 64 MiB JSON save. This is not exact Bedrock world-generation parity. The Bedrock-style rules catalogue is editable and saved, but only a subset of rules has live gameplay hooks. Full block/entity simulation, Bedrock protocol compatibility and network replication remain separate unfinished projects.
