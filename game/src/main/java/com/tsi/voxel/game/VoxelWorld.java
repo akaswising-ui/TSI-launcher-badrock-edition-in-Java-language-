@@ -1,5 +1,6 @@
 package com.tsi.voxel.game;
 
+import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.Mesh;
 import com.badlogic.gdx.graphics.VertexAttribute;
@@ -327,7 +328,10 @@ public final class VoxelWorld implements Disposable {
                     int[] normal=NORMAL[face];
                     int neighborId=getBlock(x+normal[0],y+normal[1],z+normal[2]);
                     BlockRegistry.BlockType neighbor=registry.get(neighborId);
-                    if (neighborId!=0 && (neighbor==null || !neighbor.isFluid() && !neighbor.isTransparent())) continue;
+                    if (neighborId!=0) {
+                        if (block.isFluid()) continue;
+                        if (neighbor==null || (!neighbor.isFluid() && !neighbor.isTransparent())) continue;
+                    }
                     addFace(vertices,indices,x,y,z,face,block.getColor(),SHADE[face],block.getTextureTile(face));
                 }
             }
