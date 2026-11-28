@@ -10,13 +10,13 @@ public class RedstoneSystemsTest {
         network.place(1,0,0,RedstoneSystems.Component.WIRE);
         network.place(2,0,0,RedstoneSystems.Component.WIRE);
         network.place(3,0,0,RedstoneSystems.Component.LAMP);
-        network.place(3,1,0,RedstoneSystems.Component.DOOR);
+        network.place(2,1,0,RedstoneSystems.Component.DOOR);
         network.setSourcePower(0,0,0,15);
         network.tick(1);
         assertEquals(14,network.getPower(1,0,0));
         assertEquals(13,network.getPower(2,0,0));
         assertTrue(network.isLit(3,0,0));
-        assertTrue(network.isOpen(3,1,0));
+        assertTrue(network.isOpen(2,1,0));
     }
 
     @Test public void repeaterDelaysSignalAndComparatorCanSubtract() {
@@ -55,11 +55,11 @@ public class RedstoneSystemsTest {
         RedstoneSystems.Network network=new RedstoneSystems.Network();
         network.place(0,0,0,RedstoneSystems.Component.SOURCE);
         network.place(1,0,0,RedstoneSystems.Component.PISTON);
-        network.place(1,1,0,RedstoneSystems.Component.HOPPER);
+        network.place(-1,0,0,RedstoneSystems.Component.HOPPER);
         network.setSourcePower(0,0,0,15);
         network.tick(1);
         assertTrue(network.isExtended(1,0,0));
-        assertFalse(network.isHopperEnabled(1,1,0));
+        assertFalse(network.isHopperEnabled(-1,0,0));
     }
 
     @Test public void targetCanPulseCropHarvesterAndElevator() {
