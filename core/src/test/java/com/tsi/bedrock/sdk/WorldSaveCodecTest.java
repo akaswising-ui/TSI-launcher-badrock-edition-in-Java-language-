@@ -98,9 +98,52 @@ public class WorldSaveCodecTest {
         WorldSaveCodec.encode(data);
     }
 
+    @Test
+    public void versionFourPersistsWorldSeedSparseEditsAndBedrockRules() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.worldSeed = 987654321L;
+        data.playerX = -34.5f;
+        data.playerY = 80f;
+        data.playerZ = 512.25f;
+        data.inventoryIds = new String[36];
+        data.inventoryCounts = new int[36];
+        data.chunkEdits.add(new WorldSaveCodec.ChunkEditRecord(-17, 80, 33, 42));
+        data.booleanGameRules.put("showcoordinates", true);
+        data.integerGameRules.put("randomtickspeed", 12);
+        data.playerWaypoints = "off";
+        WorldSaveCodec.SaveData decoded = WorldSaveCodec.decode(WorldSaveCodec.encode(data));
+        assertEquals(4, decoded.version);
+        assertEquals(987654321L, decoded.worldSeed);
+        assertEquals(1, decoded.chunkEdits.size());
+        assertEquals(-17, decoded.chunkEdits.get(0).x);
+        assertEquals(42, decoded.chunkEdits.get(0).blockId);
+        assertTrue(decoded.booleanGameRules.get("showcoordinates"));
+        assertEquals(Integer.valueOf(12), decoded.integerGameRules.get("randomtickspeed"));
+        assertEquals("off", decoded.playerWaypoints);
+    }
+
+    @Test(expected = java.io.IOException.class)
+    public void versionFourRejectsChunkEditsOutsideWorldHeight() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.inventoryIds = new String[36];
+        data.inventoryCounts = new int[36];
+        data.chunkEdits.add(new WorldSaveCodec.ChunkEditRecord(0, 320, 0, 1));
+        WorldSaveCodec.encode(data);
+    }
+
+    @Test(expected = java.io.IOException.class)
+    public void versionFourRejectsUnknownGamerule() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.inventoryIds = new String[36];
+        data.inventoryCounts = new int[36];
+        data.booleanGameRules.put("notarealrule", true);
+        WorldSaveCodec.encode(data);
+    }
+
     @Test(expected = java.io.IOException.class)
     public void invalidDimensionsAreRejected() throws Exception {
         WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.version = 3;
         data.worldWidth = 2;
         data.worldHeight = 2;
         data.worldDepth = 2;
