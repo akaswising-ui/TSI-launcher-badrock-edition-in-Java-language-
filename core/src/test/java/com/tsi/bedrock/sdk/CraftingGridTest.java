@@ -14,6 +14,7 @@ public class CraftingGridTest {
 
     @Test public void shapedRecipeMatchesAtOffsetAndCrafts() {
         CraftingGrid grid=CraftingGrid.standardTable();
+        grid.setItem(0,0,"tsi:planks");
         grid.setItem(1,0,"tsi:planks");
         grid.setItem(2,0,"tsi:planks");
         grid.setItem(1,1,"tsi:stick");
