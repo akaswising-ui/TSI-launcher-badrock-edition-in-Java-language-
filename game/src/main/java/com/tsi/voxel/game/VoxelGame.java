@@ -350,7 +350,8 @@ public final class VoxelGame extends ApplicationAdapter {
             screen=Screen.TITLE;
             return;
         }
-        if(!gameMode.keepsInventoryOnDeath()) inventory.clear();
+        // The current prototype has no dropped-item entity container, so retain items
+        // rather than silently deleting an entire survival inventory on respawn.
         respawn();
     }
 
@@ -505,7 +506,6 @@ public final class VoxelGame extends ApplicationAdapter {
             status=target.getKind().name()+" defeated • loot collected";
         } else status="Mob hit";
     }
-    }
 
     private void eatSelected() {
         String item=inventory.getSelectedItemId();
@@ -593,6 +593,10 @@ public final class VoxelGame extends ApplicationAdapter {
                 weatherCycle.restore(WorldSystems.Weather.CLEAR,12000L,0L);
             }
             if(data.version>=3) {
+                if(!gameMode.getMode().name().equals(data.gameMode)) {
+                    status="Save belongs to a different game mode";
+                    return;
+                }
                 gameMode.restore(GameplayModes.Mode.valueOf(data.gameMode),data.hardcoreWorldLocked);
                 selectedMode=gameMode.getMode();
             }
@@ -696,6 +700,38 @@ public final class VoxelGame extends ApplicationAdapter {
             font.getData().setScale(0.78f);
             font.draw(batch,"Independent project • Not associated with Minecraft, Mojang or Microsoft",
                     width*0.5f-198,22);
+            font.getData().setScale(1f); batch.end();
+            return;
+        }
+
+        if(screen==Screen.MODE_SELECT) {
+            shapes.setColor(0f,0f,0f,0.78f); shapes.rect(0,0,width,height);
+            panel(width/2f-220,height/2f-190,440,380,0xFF26382D);
+            float selectedY=height/2f+105f-selectedMode.ordinal()*53f;
+            panel(width/2f-190,selectedY-22f,380,43,0xFF526E42);
+            shapes.end();
+            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
+            font.getData().setScale(1.45f); font.setColor(Color.WHITE);
+            font.draw(batch,"SELECT GAME MODE",width/2f-125,height/2f+155);
+            font.getData().setScale(0.88f);
+            String[] descriptions={
+                "Health, hunger, resources and hostile mobs",
+                "Unlimited catalogue, free blocks, flight and invulnerability",
+                "Survival rules: one death permanently locks this save",
+                "Mining requires the correct tool; placement needs permission",
+                "Noclip flight: no damage, mining or block placement"
+            };
+            GameplayModes.Mode[] modes=GameplayModes.Mode.values();
+            for(int i=0;i<modes.length;i++) {
+                float y=height/2f+105f-i*53f;
+                font.draw(batch,(i+1)+". "+modes[i].name(),width/2f-175,y+5);
+                font.getData().setScale(0.68f);
+                font.draw(batch,descriptions[i],width/2f-150,y-13);
+                font.getData().setScale(0.88f);
+            }
+            font.getData().setScale(0.9f);
+            font.draw(batch,"Tap a mode to start • tap below the list to go back",
+                    width/2f-170,height/2f-165);
             font.getData().setScale(1f); batch.end();
             return;
         }
@@ -839,13 +875,24 @@ public final class VoxelGame extends ApplicationAdapter {
 
     private void beginSelectedMode() {
         gameMode=new GameplayModes.Session(selectedMode);
+        stats.restore(20f,20f);
+        inventory.clear();
+        creativeCatalogPage=0;
+        if(gameMode.isCreative()) {
+            List<String> initial=creativeItemIds();
+            for(int i=0;i<Math.min(9,initial.size());i++) inventory.setSlot(i,initial.get(i),1);
+        } else {
+            inventory.add("tsi:grass",16);
+            inventory.add("tsi:wood",8);
+            inventory.add("tsi:stone",8);
+        }
         mobs.clear();
         screen=Screen.WORLD;
         populateWorldMobs();
         loadWorld();
         if(!gameMode.canEnterWorld()) {
             screen=Screen.TITLE;
-            status="HARDCORE WORLD LOCKED • choose a different save or mode";
+            status="HARDCORE WORLD LOCKED • choose a different mode or create a separate save";
             return;
         }
         status="Started "+gameMode.getMode().name()+" mode";
