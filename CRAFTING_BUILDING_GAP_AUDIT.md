@@ -1,6 +1,6 @@
 # TSI Voxel crafting and building gap audit
 
-Audit basis: repository Java sources and README/ROADMAP for version 0.6.1. This is a source-level audit, not a claim of full in-game parity.
+Audit basis: repository Java sources and README/ROADMAP for version 0.6.4. This is a source-level audit, not a claim of full in-game parity.
 
 ## Crafting gaps found
 
@@ -15,7 +15,7 @@ Audit basis: repository Java sources and README/ROADMAP for version 0.6.1. This 
 - Block placement and breaking exist, but complete block states and block entities are incomplete.
 - Rotation/face-dependent placement, stairs/slabs, fences/walls connections, door halves, signs, beds, containers and redstone state updates need live integration.
 - Fluids do not have full flow/source update simulation.
-- Chunk generation API is not connected to active renderer/collision/saves. The playable world remains finite.
+- Active gameplay now uses streamed generated chunks for rendering, collision, raycasting, mining and placement. Version 4 saves keep sparse edits and the seed. Persistent storage remains one JSON file (64 MiB / one-million-edit safety limit), not a region-file backend.
 - Block texture tiles are procedural per ID; they are not hand-authored face textures or animated textures.
 
 ## Multiplayer and compatibility gaps
@@ -38,12 +38,19 @@ Audit basis: repository Java sources and README/ROADMAP for version 0.6.1. This 
 - Fuel ticks, brewing charges, station-specific recipe lists and transactional inventory processing are covered by automated tests.
 - The live UI opens a station recipe screen when the player aims at a supported station block.
 
+## Implemented in 0.6.4
+
+- Chunk-backed `VoxelWorld` replaces the 32×32×32 live array; the game streams chunks around player movement and keeps generated terrain deterministic from a saved seed.
+- Chunk mesh sections are generated/disposed as the streamed area changes; collision, raycasts, mining and placement query the chunk world.
+- Version 4 saves persist sparse edits, seed and Bedrock-style rules. Legacy version 1-3 worlds migrate from the old fixed-size block array.
+- In-game gamerule screen exposes the Bedrock-style bool/integer/waypoint catalogue; daylight/weather, mob spawning/drops, tile drops, natural regeneration, fall damage, coordinates and day display have live hooks.
+
 ## Still open
 
 - Manual drag-and-drop grid inventory, recipe discovery/unlock progression and full recipe catalogue.
 - Persist station-session fuel/charges and processing progress as world block-entity data.
 - Full live station input/output slots, progress animation, byproducts, recipe unlocks, potion variants/effects and armor trims.
 - Full saved/rendered block state for facing, doors, beds, slabs, stairs, fences, fluids, waterlogging and block entities.
-- Chunk streaming remains separate from the live renderer and is not part of this crafting/building patch.
+- Chunk storage still needs a per-chunk/region-file backend, background generation, crash-safe writes, and a larger-world corruption recovery strategy. Not all saved Bedrock-style rules are connected to live simulation yet.
 
 This is an original Java implementation based on public mechanics documentation. It is not full parity with a commercial game and does not copy its source code or proprietary assets.
