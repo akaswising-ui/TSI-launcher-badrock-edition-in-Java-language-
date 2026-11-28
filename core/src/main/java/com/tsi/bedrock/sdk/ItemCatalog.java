@@ -111,6 +111,8 @@ public final class ItemCatalog {
         addToolsAndWeapons(catalog);
         addArmor(catalog);
         addFoodAndMaterials(catalog);
+        addMissingCraftingMaterials(catalog);
+        addGeneratedBlockItems(catalog);
         return catalog;
     }
 
@@ -215,6 +217,10 @@ public final class ItemCatalog {
         register(c, "tsi:diamond_chestplate", "Diamond Chestplate", Category.ARMOR, 1, 528, 8, 0f, 0, 0, 0f, ArmorSlot.CHEST);
         register(c, "tsi:diamond_leggings", "Diamond Leggings", Category.ARMOR, 1, 495, 6, 0f, 0, 0, 0f, ArmorSlot.LEGS);
         register(c, "tsi:diamond_boots", "Diamond Boots", Category.ARMOR, 1, 429, 3, 0f, 0, 0, 0f, ArmorSlot.FEET);
+        register(c, "tsi:gold_helmet", "Golden Helmet", Category.ARMOR, 1, 77, 2, 0f, 0, 0, 0f, ArmorSlot.HEAD);
+        register(c, "tsi:gold_chestplate", "Golden Chestplate", Category.ARMOR, 1, 112, 5, 0f, 0, 0, 0f, ArmorSlot.CHEST);
+        register(c, "tsi:gold_leggings", "Golden Leggings", Category.ARMOR, 1, 105, 3, 0f, 0, 0, 0f, ArmorSlot.LEGS);
+        register(c, "tsi:gold_boots", "Golden Boots", Category.ARMOR, 1, 91, 1, 0f, 0, 0, 0f, ArmorSlot.FEET);
         register(c, "tsi:netherite_helmet", "Netherite Helmet", Category.ARMOR, 1, 407, 3, 0f, 0, 0, 0f, ArmorSlot.HEAD);
         register(c, "tsi:netherite_chestplate", "Netherite Chestplate", Category.ARMOR, 1, 592, 8, 0f, 0, 0, 0f, ArmorSlot.CHEST);
         register(c, "tsi:netherite_leggings", "Netherite Leggings", Category.ARMOR, 1, 555, 6, 0f, 0, 0, 0f, ArmorSlot.LEGS);
@@ -302,6 +308,47 @@ public final class ItemCatalog {
         register(c, "tsi:totem_of_undying", "Totem of Undying", Category.UTILITY, 1, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:wind_charge", "Wind Charge", Category.UTILITY, 64, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:breeze_rod", "Breeze Rod", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+    }
+
+
+    private static void addMissingCraftingMaterials(ItemCatalog c) {
+        registerIfMissing(c, "tsi:raw_iron", "Raw Iron", Category.MATERIAL, 64);
+        registerIfMissing(c, "tsi:raw_gold", "Raw Gold", Category.MATERIAL, 64);
+        registerIfMissing(c, "tsi:raw_copper", "Raw Copper", Category.MATERIAL, 64);
+        registerIfMissing(c, "tsi:iron_nugget", "Iron Nugget", Category.MATERIAL, 64);
+        registerIfMissing(c, "tsi:gold_nugget", "Gold Nugget", Category.MATERIAL, 64);
+        registerIfMissing(c, "tsi:lapis_lazuli", "Lapis Lazuli", Category.MATERIAL, 64);
+        registerIfMissing(c, "tsi:redstone_dust", "Redstone Dust", Category.REDSTONE, 64);
+        registerIfMissing(c, "tsi:quartz", "Nether Quartz", Category.MATERIAL, 64);
+        registerIfMissing(c, "tsi:paper", "Paper", Category.MATERIAL, 64);
+        registerIfMissing(c, "tsi:sugar_cane", "Sugar Cane", Category.CROP, 64);
+        registerIfMissing(c, "tsi:flint", "Flint", Category.MATERIAL, 64);
+        registerIfMissing(c, "tsi:chain", "Chain", Category.MATERIAL, 64);
+        registerIfMissing(c, "tsi:minecart", "Minecart", Category.UTILITY, 1);
+    }
+
+    private static void addGeneratedBlockItems(ItemCatalog c) {
+        for (BlockCatalog.BlockDefinition block : BlockCatalog.all()) {
+            if (c.get(block.getId()) != null) continue;
+            Category category;
+            switch (block.getCategory()) {
+                case FLUID: category = Category.FLUID; break;
+                case ORE: category = Category.ORE; break;
+                case CROP: category = Category.CROP; break;
+                case REDSTONE: category = Category.REDSTONE; break;
+                case FUNCTIONAL: category = Category.CRAFTING_STATION; break;
+                default: category = Category.BLOCK; break;
+            }
+            register(c, block.getId(), block.getDisplayName(), category,
+                    block.isFluid() ? 1 : 64, 0, 0, 0f, 0, 0, 0f, null);
+        }
+    }
+
+    private static void registerIfMissing(ItemCatalog c, String id, String name,
+                                          Category category, int maxStack) {
+        if (c.get(id) == null) {
+            register(c, id, name, category, maxStack, 0, 0, 0f, 0, 0, 0f, null);
+        }
     }
 
     private static void block(ItemCatalog c, String id, String name) {

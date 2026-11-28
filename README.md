@@ -33,7 +33,10 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 - A generated registry with **800+ independently addressable block IDs**: natural blocks, ores, wood species/forms, 16 colour families, stone/building variants, functional blocks, crops, redstone components, Nether and End materials.
 - Namespaced item catalogue with stack limits, wood/stone/iron/diamond/netherite tools, swords, armor, food, fuel, materials and brewing ingredients.
-- Survival recipe prototypes for basic materials and tools. The Java core now also provides a separate shaped 2x2/3x3 recipe matcher with offsets and horizontal mirroring; it is not yet connected to the live crafting UI/inventory output.
+- Java crafting engine with 2×2 player and 3×3 crafting-table grids, shaped and shapeless matching, recipe offsets/mirroring, item tags, station tags, recipe priorities and atomic inventory transactions.
+- Recipe set covers basic materials, 12 wood families, slabs, stairs, doors, trapdoors, fences, gates, signs, tools, armor, furnaces, chests, rails, minecarts, redstone, paper, books, beds and building-material blocks.
+- Mining common ores converts them to raw iron/gold/copper, coal, redstone dust, lapis, diamond, emerald and quartz drops.
+- Block placement validates empty/replaceable cells, player collision and basic support; placement plans include two-part doors, beds and tall plants.
 - 36-slot inventory, 9-slot hotbar, item-aware stack limits and block drops/placement.
 
 ## Creatures
@@ -66,7 +69,8 @@ This is an expanded prototype, not a complete Minecraft replacement.
 - Large-world lighting, full Bedrock terrain parity, all structure placements across chunk borders and legacy save migration remain unfinished.
 - The renderer now generates one distinct 16×16 procedural tile for each registered block ID (atlas capacity 2048). These are unique generated pixel-art variations, not 800 hand-painted production textures or full block-state coverage.
 - The creature catalogue remains 80+ definitions. Rendering now uses basic articulated multi-part primitive models and a procedural leg gait; these are not unique species-specific models. Detailed geometry, textures, rigged animation, navigation, boss fights and full AI remain unfinished.
-- Crafting/building is not feature-complete. The legacy inventory crafting manager is ingredient-count based; the new shaped grid is a core API only, and does not yet provide full recipe-book/station UI, stack metadata, all recipe data or complete block-state interactions.
+- Crafting/building is still a partial implementation. The live recipe screen auto-arranges ingredients from inventory into a matching 2×2 or 3×3 pattern; it does not yet expose manual drag-and-drop grid editing or recipe discovery progression. Furnace/smoker/blast-furnace processing, brewing, smithing, stonecutting, all recipes and every station UI remain incomplete.
+- Placement plans carry facing/half metadata, but VoxelWorld still stores block IDs only. Door/bed states are not fully persisted or rendered. Slabs, stairs, fence connections, open/closed doors, water flow and block entity interactions remain incomplete.
 - Farming, storage, furnace, brewing, enchanting and redstone are reusable core systems; not every component has a polished in-world UI or complete block update behavior.
 - LAN discovery and packet handshake are implemented, but authoritative world replication, synchronized inventories/entities, encrypted channels, account authentication and internet multiplayer are not.
 - The server check only reads NetherNet signalling metadata. It does not complete Bedrock login or prove compatibility with a Bedrock server.

@@ -57,7 +57,7 @@ public final class BlockCatalog {
         addMany(blocks,Category.NATURAL,0xFF777777,1.0f,3,
                 "stone","dirt","coarse_dirt","rooted_dirt","grass_block","podzol","mycelium",
                 "sand","red_sand","gravel","clay","mud","packed_mud","terracotta","snow","snow_block",
-                "stone_bricks","red_sandstone","prismarine_bricks","nether_quartz_block","quartz_block",
+                "stone_bricks","mossy_stone_bricks","purpur","red_sandstone","prismarine_bricks","nether_quartz_block","quartz_block",
                 "ice","packed_ice","blue_ice","moss_block","moss_carpet","dripstone_block",
                 "pointed_dripstone","calcite","tuff","smooth_basalt","bedrock","cobblestone",
                 "mossy_cobblestone","andesite","diorite","granite","polished_andesite",
