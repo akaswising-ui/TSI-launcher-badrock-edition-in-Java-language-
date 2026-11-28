@@ -7,6 +7,9 @@
 - [x] Saved Hardcore death lock and separate save paths for each mode/dimension.
 - [x] Creative paged catalogue and unlimited block placement.
 - [x] Generated 800+ namespaced block ID registry with wood, colour, stone, ore and functional variants.
+- [x] Separate processing recipes for furnace, blast furnace, smoker, campfire, stonecutter, brewing stand and smithing table.
+- [x] Station sessions track furnace fuel ticks and brewing charges, and commit inventory inputs/outputs only after validation.
+- [x] In-game station recipe screens open when aiming at the matching processing block.
 - [x] Unique renderer texture slot for every block, with an original procedural 16×16 pixel-art texture (2048 atlas slots).
 - [x] Item-aware stack rules and wood/stone/iron/diamond/netherite equipment catalogue.
 - [x] Data-driven Java crafting engine with 2×2 player and 3×3 table grids, shaped/shapeless matching, pattern offsets/mirroring, item/station tags and inventory output-capacity transactions.
@@ -37,7 +40,8 @@
 - [ ] Full block-entity simulation: fluid flow, container screens and workstation screens.
 - [ ] Handcrafted block textures, face-specific texture variants, texture animation and full block-state coverage; the current per-ID 16×16 art is procedural.
 - [ ] Durability and enchantment state stored per inventory stack; armor slots and shield blocking in the live HUD.
-- [ ] Furnace/smoker/blast-furnace cooking, brewing, smithing transformations, stonecutting, recipe unlock/discovery progression, manual drag-and-drop grid editing and broader station UIs.
+- [ ] Persist station fuel and brewing-charge state in world saves; finish full station input/output slots, progress animations and byproduct handling.
+- [ ] Full recipe coverage, recipe unlock/discovery progression, manual drag-and-drop grid editing, potion variants/effects, armor trims and broader station UIs.
 - [ ] Full food effects, potion effects, status effects, brewing UI and recipe data packs.
 - [ ] Redstone update order, repeaters/comparators as block entities, sticky-piston movement, observers wired to world changes, hoppers transferring actual item stacks, dispensers and real automated farm harvesting.
 - [ ] Unique species-specific creature models, rigged animations, pathfinding, group behavior, spawn caps by chunk, baby growth, tame command UI and boss encounters.
