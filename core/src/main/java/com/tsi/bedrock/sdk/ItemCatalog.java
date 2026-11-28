@@ -324,6 +324,7 @@ public final class ItemCatalog {
         registerIfMissing(c, "tsi:sugar_cane", "Sugar Cane", Category.CROP, 64);
         registerIfMissing(c, "tsi:flint", "Flint", Category.MATERIAL, 64);
         registerIfMissing(c, "tsi:chain", "Chain", Category.MATERIAL, 64);
+        registerIfMissing(c, "tsi:minecart", "Minecart", Category.UTILITY, 1);
     }
 
     private static void addGeneratedBlockItems(ItemCatalog c) {
