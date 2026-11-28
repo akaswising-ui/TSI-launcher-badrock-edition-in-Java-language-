@@ -257,7 +257,7 @@ public final class ChunkSystems {
             for (int lx = 0; lx < CHUNK_SIZE; lx++) for (int lz = 0; lz < CHUNK_SIZE; lz++) {
                 int x = ox + lx, z = oz + lz;
                 chunk.setBiome(lx, lz, WorldSystems.Biome.MOUNTAINS);
-                double nearest = Double.MAX_VALUE;
+                double nearest = Math.sqrt((double) x * x + (double) z * z);
                 for (int rx = Math.floorDiv(x, 128) - 1; rx <= Math.floorDiv(x, 128) + 1; rx++) {
                     for (int rz = Math.floorDiv(z, 128) - 1; rz <= Math.floorDiv(z, 128) + 1; rz++) {
                         int cx = rx * 128 + 16 + (int) Long.remainderUnsigned(hash(seed, rx, rz), 96L);
