@@ -123,6 +123,10 @@ public final class CreatureSystems {
         public boolean isInLove() { return loveTicks > 0f; }
         public boolean isSitting() { return sitting; }
         public float getAttackDamage() { return definition.getAttackDamage(); }
+        public Definition getDefinition() { return definition; }
+        public void setPosition(float newX,float newY,float newZ) {
+            x=finiteOrZero(newX); y=finiteOrZero(newY); z=finiteOrZero(newZ);
+        }
 
         public void setSitting(boolean value) {
             if (tamed) sitting = value;
@@ -256,7 +260,8 @@ public final class CreatureSystems {
             int maxLight = hostile ? 7 : 15;
             boolean nightOnly = hostile && dimension == WorldSystems.Dimension.OVERWORLD;
             int weight = hostile ? (definition.getKind() == MobKind.CREEPER ? 45 : 65) : 10;
-            rules.add(new SpawnRule(definition.getKind(), minLight, maxLight, nightOnly, weight));
+            rules.add(new SpawnRule(definition.getKind(), minLight, maxLight, nightOnly,
+                    weight, biomesFor(definition.getKind())));
         }
         return Collections.unmodifiableList(rules);
     }
@@ -319,6 +324,52 @@ public final class CreatureSystems {
                     tamingItem, breedingItem, drop == null ? new String[0] : new String[]{drop});
         }
         return Collections.unmodifiableMap(map);
+    }
+
+    private static WorldSystems.Biome[] biomesFor(MobKind kind) {
+        switch (kind) {
+            case SHEEP: case COW: case PIG: case CHICKEN: case HORSE:
+            case DONKEY: case MULE: case VILLAGER: case WOLF: case FOX:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.PLAINS,
+                        WorldSystems.Biome.FOREST,WorldSystems.Biome.MEADOW,
+                        WorldSystems.Biome.SAVANNA};
+            case RABBIT:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.DESERT,
+                        WorldSystems.Biome.SNOWY_PLAINS,WorldSystems.Biome.PLAINS};
+            case POLAR_BEAR:
+            case SNOW_GOLEM:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.SNOWY_PLAINS,
+                        WorldSystems.Biome.SNOWY_TAIGA,WorldSystems.Biome.FROZEN_OCEAN};
+            case PANDA: case PARROT: case OCELOT:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.JUNGLE,
+                        WorldSystems.Biome.BAMBOO_JUNGLE};
+            case FROG: case TADPOLE:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.SWAMP,
+                        WorldSystems.Biome.MANGROVE_SWAMP};
+            case TURTLE: case DOLPHIN: case COD: case SALMON: case TROPICAL_FISH:
+            case PUFFERFISH: case SQUID: case GLOW_SQUID:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.OCEAN,
+                        WorldSystems.Biome.WARM_OCEAN,WorldSystems.Biome.LUKEWARM_OCEAN,
+                        WorldSystems.Biome.COLD_OCEAN,WorldSystems.Biome.FROZEN_OCEAN};
+            case CAMEL:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.DESERT};
+            case GOAT:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.MOUNTAINS,
+                        WorldSystems.Biome.WINDSWEPT_HILLS};
+            case MOOSHROOM:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.MUSHROOM_FIELDS};
+            case BLAZE: case GHAST: case WITHER_SKELETON: case MAGMA_CUBE:
+            case PIGLIN: case PIGLIN_BRUTE: case ZOMBIFIED_PIGLIN: case HOGLIN:
+            case ZOGLIN: case STRIDER:
+                return new WorldSystems.Biome[0];
+            case ENDERMAN: case SHULKER: case ENDERMITE: case ENDER_DRAGON:
+                return new WorldSystems.Biome[0];
+            case FISH:
+                return new WorldSystems.Biome[]{WorldSystems.Biome.OCEAN,
+                        WorldSystems.Biome.WARM_OCEAN,WorldSystems.Biome.COLD_OCEAN};
+            default:
+                return new WorldSystems.Biome[0];
+        }
     }
 
     private static Temperament temperamentFor(MobKind kind) {
