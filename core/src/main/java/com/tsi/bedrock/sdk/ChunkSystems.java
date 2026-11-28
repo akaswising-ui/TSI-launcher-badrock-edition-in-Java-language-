@@ -372,9 +372,7 @@ public final class ChunkSystems {
             int lx = Math.floorMod(x, CHUNK_SIZE), lz = Math.floorMod(z, CHUNK_SIZE);
             chunk.setBlock(lx, y, lz, blockId);
             BlockPos position = new BlockPos(x, y, z);
-            int generated = generator.generate(chunk.getPosition()).getBlock(lx, y, lz);
-            if (generated == blockId) edits.remove(position);
-            else edits.put(position, blockId);
+            edits.put(position, blockId);
         }
 
         public synchronized List<BlockEdit> exportEdits() {
