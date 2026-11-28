@@ -215,6 +215,10 @@ public final class ItemCatalog {
         register(c, "tsi:diamond_chestplate", "Diamond Chestplate", Category.ARMOR, 1, 528, 8, 0f, 0, 0, 0f, ArmorSlot.CHEST);
         register(c, "tsi:diamond_leggings", "Diamond Leggings", Category.ARMOR, 1, 495, 6, 0f, 0, 0, 0f, ArmorSlot.LEGS);
         register(c, "tsi:diamond_boots", "Diamond Boots", Category.ARMOR, 1, 429, 3, 0f, 0, 0, 0f, ArmorSlot.FEET);
+        register(c, "tsi:gold_helmet", "Golden Helmet", Category.ARMOR, 1, 77, 2, 0f, 0, 0, 0f, ArmorSlot.HEAD);
+        register(c, "tsi:gold_chestplate", "Golden Chestplate", Category.ARMOR, 1, 112, 5, 0f, 0, 0, 0f, ArmorSlot.CHEST);
+        register(c, "tsi:gold_leggings", "Golden Leggings", Category.ARMOR, 1, 105, 3, 0f, 0, 0, 0f, ArmorSlot.LEGS);
+        register(c, "tsi:gold_boots", "Golden Boots", Category.ARMOR, 1, 91, 1, 0f, 0, 0, 0f, ArmorSlot.FEET);
         register(c, "tsi:netherite_helmet", "Netherite Helmet", Category.ARMOR, 1, 407, 3, 0f, 0, 0, 0f, ArmorSlot.HEAD);
         register(c, "tsi:netherite_chestplate", "Netherite Chestplate", Category.ARMOR, 1, 592, 8, 0f, 0, 0, 0f, ArmorSlot.CHEST);
         register(c, "tsi:netherite_leggings", "Netherite Leggings", Category.ARMOR, 1, 555, 6, 0f, 0, 0, 0f, ArmorSlot.LEGS);
@@ -238,6 +242,17 @@ public final class ItemCatalog {
         register(c, "tsi:coal", "Coal", Category.MATERIAL, 64, 0, 0, 0f, 0, 1600, 0f, null);
         register(c, "tsi:charcoal", "Charcoal", Category.MATERIAL, 64, 0, 0, 0f, 0, 1600, 0f, null);
         register(c, "tsi:iron_ingot", "Iron Ingot", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:raw_iron", "Raw Iron", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:raw_gold", "Raw Gold", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:raw_copper", "Raw Copper", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:iron_nugget", "Iron Nugget", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:gold_nugget", "Gold Nugget", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:lapis_lazuli", "Lapis Lazuli", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:redstone_dust", "Redstone Dust", Category.REDSTONE, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:quartz", "Nether Quartz", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:paper", "Paper", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:sugar_cane", "Sugar Cane", Category.CROP, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:flint", "Flint", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:gold_ingot", "Gold Ingot", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:diamond", "Diamond", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:emerald", "Emerald", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
