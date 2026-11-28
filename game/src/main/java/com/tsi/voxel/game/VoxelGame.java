@@ -184,7 +184,7 @@ public final class VoxelGame extends ApplicationAdapter {
         mobs.clear();
         java.util.List<CreatureSystems.SpawnRule> rules=CreatureSystems.spawnRules(activeDimension);
         boolean night=worldClock.isNight();
-        int light=night?4:12;
+        int light=activeDimension==WorldSystems.Dimension.OVERWORLD?(night?4:12):4;
         for(int x=3;x<VoxelWorld.WIDTH-2 && mobs.size()<24;x+=4) {
             for(int z=3;z<VoxelWorld.DEPTH-2 && mobs.size()<24;z+=4) {
                 WorldSystems.Biome biome=world.getBiome(x,z);
@@ -311,10 +311,10 @@ public final class VoxelGame extends ApplicationAdapter {
         }
         if (camera.position.y<-4f) {
             if(!gameMode.isInvulnerable()) stats.damage(20f);
-            if(!stats.isAlive()) handlePlayerDeath();
-            else respawn();
+            if(!stats.isAlive()) { handlePlayerDeath(); return; }
+            respawn();
         }
-        if (!stats.isAlive()) handlePlayerDeath();
+        if (!stats.isAlive()) { handlePlayerDeath(); return; }
         camera.position.x=MathUtils.clamp(camera.position.x,0.4f,VoxelWorld.WIDTH-0.4f);
         camera.position.z=MathUtils.clamp(camera.position.z,0.4f,VoxelWorld.DEPTH-0.4f);
     }
@@ -508,6 +508,7 @@ public final class VoxelGame extends ApplicationAdapter {
     }
 
     private void eatSelected() {
+        if(!gameMode.usesHunger()) { status="Hunger is disabled in this game mode"; return; }
         String item=inventory.getSelectedItemId();
         float food="tsi:beef".equals(item)?6f:("tsi:rotten_flesh".equals(item)?3f:0f);
         if (food<=0f) { status="Select beef or rotten flesh to eat"; return; }
@@ -569,6 +570,10 @@ public final class VoxelGame extends ApplicationAdapter {
         try {
             FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)
                     +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+".json");
+            if(!file.exists() && gameMode.getMode()==GameplayModes.Mode.SURVIVAL) {
+                FileHandle legacy=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)+".json");
+                if(legacy.exists()) file=legacy;
+            }
             if (!file.exists()) return;
             WorldSaveCodec.SaveData data=WorldSaveCodec.decode(file.readString("UTF-8"));
             if (data.version>=2 && !activeDimension.name().equals(data.dimension)) {
@@ -692,7 +697,7 @@ public final class VoxelGame extends ApplicationAdapter {
             font.draw(batch,"TSI VOXEL",width*0.5f-110,height*0.5f+130);
             font.getData().setScale(1f); font.setColor(Color.WHITE);
             drawButtonText("PLAY / GAME MODES",width*0.5f-95,height*0.5f+80);
-            drawButtonText("BEDROCK / LAN",width*0.5f-95,height*0.5f+11);
+            drawButtonText("SERVER CHECK",width*0.5f-95,height*0.5f+11);
             drawButtonText("SETTINGS",width*0.5f-95,height*0.5f-58);
             drawButtonText("QUIT / BACK",width*0.5f-95,height*0.5f-126);
             font.setColor(0.78f,0.83f,0.78f,1f);
@@ -880,7 +885,7 @@ public final class VoxelGame extends ApplicationAdapter {
         creativeCatalogPage=0;
         if(gameMode.isCreative()) {
             List<String> initial=creativeItemIds();
-            for(int i=0;i<Math.min(9,initial.size());i++) inventory.setSlot(i,initial.get(i),1);
+            for(int i=0;i<Math.min(9,initial.size());i++) inventory.setSlot(i,initial.get(i),64);
         } else {
             inventory.add("tsi:grass",16);
             inventory.add("tsi:wood",8);
@@ -964,6 +969,7 @@ public final class VoxelGame extends ApplicationAdapter {
                     if(y>center+55&&y<center+125) screen=Screen.MODE_SELECT;
                     else if(y>center-20&&y<center+45) screen=Screen.SERVERS;
                     else if(y>center-95&&y<center-30) { settingsFromTitle=true; screen=Screen.SETTINGS; }
+                    else if(y<=center-105) Gdx.app.exit();
                 }
                 return true;
             }
