@@ -340,6 +340,7 @@ public final class AdvancedSurvivalSystems {
         private String ingredient;
         private String result;
         private int progress;
+        private boolean brewing;
 
         public BrewingStand() {
             register("tsi:awkward_potion", "tsi:glistering_melon", "tsi:healing_potion");
@@ -353,24 +354,25 @@ public final class AdvancedSurvivalSystems {
         }
 
         public boolean start(String base, String reagent) {
-            if (progress > 0 || !recipes.containsKey(base + "|" + reagent)) return false;
+            if (brewing || !recipes.containsKey(base + "|" + reagent)) return false;
             basePotion = base;
             ingredient = reagent;
             result = recipes.get(base + "|" + reagent);
-            progress = 1;
+            progress = 0;
+            brewing = true;
             return true;
         }
 
         public void tick(int ticks) {
-            if (ticks <= 0 || progress == 0) return;
+            if (ticks <= 0 || !brewing) return;
             progress = Math.min(400, progress + ticks);
         }
 
-        public boolean isReady() { return progress >= 400 && result != null; }
+        public boolean isReady() { return brewing && progress >= 400 && result != null; }
         public String takeResult() {
             if (!isReady()) return null;
             String value = result;
-            basePotion = null; ingredient = null; result = null; progress = 0;
+            basePotion = null; ingredient = null; result = null; progress = 0; brewing = false;
             return value;
         }
         public int getProgress() { return progress; }
