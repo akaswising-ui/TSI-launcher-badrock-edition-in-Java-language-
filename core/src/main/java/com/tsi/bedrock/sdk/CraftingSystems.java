@@ -65,8 +65,7 @@ public final class CraftingSystems {
         private final int[] counts;
 
         public CraftingGrid(int width, int height) {
-            if ((width != 2 && width != 3) || (height != 2 && height != 3)
-                    || width * height > 9) {
+            if (!((width == 2 && height == 2) || (width == 3 && height == 3))) {
                 throw new IllegalArgumentException("Crafting grid must be 2x2 or 3x3.");
             }
             this.width = width;
@@ -311,7 +310,12 @@ public final class CraftingSystems {
             throw new IllegalArgumentException("Invalid shaped recipe definition.");
         }
         int width = pattern[0].length();
-        if (width < 1 || width > 3) throw new IllegalArgumentException("Recipe width must be 1..3.");
+        if (pattern[0] == null || width < 1 || width > 3) {
+            throw new IllegalArgumentException("Recipe width must be 1..3.");
+        }
+        if (station == Station.PLAYER && (width > 2 || pattern.length > 2)) {
+            throw new IllegalArgumentException("Player inventory recipes must fit a 2x2 grid.");
+        }
         Map<String, Integer> ingredients = new LinkedHashMap<>();
         for (String row : pattern) {
             if (row == null || row.length() != width) throw new IllegalArgumentException("Shaped recipe rows must have equal width.");
@@ -436,7 +440,7 @@ public final class CraftingSystems {
                 new String[]{"PPP", "BBB", "PPP"}, key('P', "tsi:planks", 'B', "tsi:book"));
         book.addShaped("paper", "tsi:paper", 3, Station.CRAFTING_TABLE,
                 new String[]{"CCC"}, key('C', "tsi:sugar_cane"));
-        book.addShaped("book", "tsi:book", 1, Station.PLAYER,
+        book.addShaped("book", "tsi:book", 1, Station.CRAFTING_TABLE,
                 new String[]{"PL", "P ", "P "}, key('P', "tsi:paper", 'L', "tsi:leather"));
         book.addShaped("brick_block", "tsi:bricks", 1, Station.PLAYER,
                 new String[]{"BB", "BB"}, key('B', "tsi:brick"));
