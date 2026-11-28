@@ -332,6 +332,9 @@ public final class ItemCatalog {
     private static void addCraftingMaterials(ItemCatalog catalog) {
         registerIfMissing(catalog, "tsi:paper", "Paper", Category.MATERIAL, 64);
         registerIfMissing(catalog, "tsi:flint", "Flint", Category.MATERIAL, 64);
+        registerIfMissing(catalog, "tsi:iron_nugget", "Iron Nugget", Category.MATERIAL, 64);
+        registerIfMissing(catalog, "tsi:redstone_dust", "Redstone Dust", Category.MATERIAL, 64);
+        registerIfMissing(catalog, "tsi:quartz", "Nether Quartz", Category.MATERIAL, 64);
         registerIfMissing(catalog, "tsi:sugar_cane", "Sugar Cane", Category.CROP, 64);
         registerIfMissing(catalog, "tsi:brick", "Brick", Category.MATERIAL, 64);
         registerIfMissing(catalog, "tsi:clay_ball", "Clay Ball", Category.MATERIAL, 64);
