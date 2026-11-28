@@ -461,7 +461,7 @@ public final class CraftingSystem {
         Ingredient C = Ingredient.tag("stone"), I = Ingredient.item("tsi:iron_ingot");
         Ingredient D = Ingredient.item("tsi:diamond"), G = Ingredient.item("tsi:gold_ingot");
         Ingredient L = Ingredient.item("tsi:leather"), W = Ingredient.item("tsi:wool");
-        Ingredient R = Ingredient.item("tsi:redstone_ore"), COAL = Ingredient.tag("coals");
+        Ingredient R = Ingredient.item("tsi:string"), COAL = Ingredient.tag("coals");
         shaped("planks", "tsi:planks", 4, new String[]{"L"}, key('L', Ingredient.tag("logs")), table);
         shaped("sticks", "tsi:stick", 4, new String[]{"P","P"}, key('P', P), table);
         shaped("crafting_table", "tsi:crafting_table", 1, new String[]{"PP","PP"}, key('P', P), table);
