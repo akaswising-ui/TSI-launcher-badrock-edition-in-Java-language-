@@ -132,7 +132,9 @@ public final class CraftingSystem {
         public Map<String, Integer> getIngredients() {
             Map<String, Integer> result = new LinkedHashMap<>();
             if (type == Type.SHAPED) {
-                for (char symbol : patternSymbols(pattern)) {
+                for (String row : pattern) for (int i=0;i<row.length();i++) {
+                    char symbol = row.charAt(i);
+                    if (symbol == ' ') continue;
                     Ingredient ingredient = keys.get(symbol);
                     result.put(ingredient.displayKey(),
                             result.getOrDefault(ingredient.displayKey(), 0) + ingredient.count);
@@ -454,7 +456,7 @@ public final class CraftingSystem {
     }
 
     private void registerStandardRecipes() {
-        Set<String> table = Collections.singleton(TABLE_STATION);
+        Set<String> table = new LinkedHashSet<>(Arrays.asList(TABLE_STATION, INVENTORY_STATION));
         Ingredient P = Ingredient.tag("planks"), S = Ingredient.item("tsi:stick");
         Ingredient C = Ingredient.tag("stone"), I = Ingredient.item("tsi:iron_ingot");
         Ingredient D = Ingredient.item("tsi:diamond"), G = Ingredient.item("tsi:gold_ingot");
@@ -508,10 +510,7 @@ public final class CraftingSystem {
         armor("diamond",D,table);
         armor("gold",G,table);
 
-        shapeless("redstone_block","tsi:redstone_block",1,Arrays.asList(Ingredient.item("tsi:redstone_dust"),Ingredient.item("tsi:redstone_dust"),
-                Ingredient.item("tsi:redstone_dust"),Ingredient.item("tsi:redstone_dust"),Ingredient.item("tsi:redstone_dust"),
-                Ingredient.item("tsi:redstone_dust"),Ingredient.item("tsi:redstone_dust"),Ingredient.item("tsi:redstone_dust"),
-                Ingredient.item("tsi:redstone_dust")),table);
+        shapeless("redstone_block","tsi:redstone_block",1,Arrays.asList(Ingredient.item("tsi:redstone_dust",9)),table);
     }
 
     private void armor(String tier, Ingredient material, Set<String> table) {
