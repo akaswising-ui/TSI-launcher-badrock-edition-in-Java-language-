@@ -532,8 +532,14 @@ public final class CraftingSystem {
                 "mangrove","cherry","bamboo","crimson","warped","pale_oak"};
         for(String wood:woodFamilies) {
             Ingredient planks=Ingredient.item("tsi:"+wood+"_planks");
-            shaped("wood_planks_"+wood,"tsi:"+wood+"_planks",4,
-                    new String[]{"L"},key('L',Ingredient.tag("logs")),table);
+            shaped("wood_planks_from_log_"+wood,"tsi:"+wood+"_planks",4,
+                    new String[]{"L"},key('L',Ingredient.item("tsi:"+wood+"_log")),table);
+            shaped("wood_planks_from_wood_"+wood,"tsi:"+wood+"_planks",4,
+                    new String[]{"L"},key('L',Ingredient.item("tsi:"+wood+"_wood")),table);
+            shaped("wood_planks_from_stripped_log_"+wood,"tsi:"+wood+"_planks",4,
+                    new String[]{"L"},key('L',Ingredient.item("tsi:"+wood+"_stripped_log")),table);
+            shaped("wood_planks_from_stripped_wood_"+wood,"tsi:"+wood+"_planks",4,
+                    new String[]{"L"},key('L',Ingredient.item("tsi:"+wood+"_stripped_wood")),table);
             shaped("wood_stairs_"+wood,"tsi:"+wood+"_stairs",4,
                     new String[]{"P  ","PP ","PPP"},key('P',planks),table);
             shaped("wood_slab_"+wood,"tsi:"+wood+"_slab",6,
