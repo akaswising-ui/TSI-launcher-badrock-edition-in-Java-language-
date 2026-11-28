@@ -1,38 +1,41 @@
-# Implementation roadmap
+# Java implementation roadmap
 
-This repository is being developed as a separate Bedrock project, not as a Java launcher with a renamed folder.
+## Phase 1 — Java foundation
 
-## Phase 1 — Native foundation (started)
-- [x] Rust workspace and CI tests
-- [x] Bounded VarInt codec primitives
-- [x] Read-only .mcpack / .mcaddon manifest inspection
-- [ ] Android document picker and import UI
-- [ ] Persistent pack profiles and dependency/conflict checks
+- [x] Replace the Rust workspace with a Java Gradle project.
+- [x] Add a portable Java SDK module.
+- [x] Add bounded Bedrock unsigned VarInt primitives.
+- [x] Inspect .mcpack and .mcaddon archives without extracting files.
+- [x] Validate manifest header/module UUIDs and three-part versions.
+- [x] Generate starter Behavior Pack, Resource Pack, and bundled .mcaddon.
+- [x] Add Android document picker and installed-game launch action.
+- [x] Add unit tests and Android CI.
 
-## Phase 2 — Android launcher shell
-- [ ] Android shell for lifecycle, permissions, Storage Access Framework and intents
-- [ ] JNI bridge to the Rust core
-- [ ] ARM64 Android build and APK CI artifact
-- [ ] Import hand-off to Minecraft using Android-supported file intents where available
+## Phase 2 — Mod developer experience
 
-## Phase 3 — Bedrock networking
-- [ ] RakNet UDP transport and reliability layers
-- [ ] Bedrock handshake and version negotiation
-- [ ] Login, encryption and authentication
-- [ ] Version-specific packet registry and codecs
-- [ ] LAN discovery and session management
+- [ ] Project workspace and file browser for pack folders.
+- [ ] JSON editor with schema-aware validation and useful error locations.
+- [ ] Templates for blocks, items, entities, recipes, loot tables, functions, and resource assets.
+- [ ] Script API editor/templates for supported Bedrock JavaScript APIs.
+- [ ] UUID/dependency manager and cross-pack reference checks.
+- [ ] Pack version and min-engine-version compatibility checks.
+- [ ] Export, backup, compare, and rollback.
 
-## Phase 4 — Mod / add-on experience
-- [ ] .mcpack, .mcaddon, and .mcworld import flows
-- [ ] Pack metadata, dependencies, UUID collision detection
-- [ ] Per-world behavior/resource pack profiles
-- [ ] Safe archive extraction with path traversal and size limits
-- [ ] Enable/disable, export, backup and rollback
+## Phase 3 — Android integration
 
-## Phase 5 — Game integration
-- [ ] Decide whether this project launches the installed official Bedrock app or implements a separate client
-- [ ] No claim of full Bedrock client compatibility until rendering, gameplay, authentication and protocol tests pass
+- [ ] Import/export history and pack metadata screens.
+- [ ] Safer pack sharing/open-with flow across Android versions.
+- [ ] Pack profiles per world, using user-selected folders where Android permissions allow.
+- [ ] Device testing across Android API levels.
 
-## Important boundary
+## Phase 4 — Bedrock networking research
 
-A launcher cannot turn Java Edition mods into Bedrock add-ons. Bedrock uses its own add-on formats and APIs. Writing the launcher core in Rust is a language/architecture choice; mod compatibility comes from implementing the relevant Bedrock pack formats and APIs.
+- [ ] Document target Bedrock protocol versions.
+- [ ] Implement and test RakNet UDP transport independently.
+- [ ] Add protocol-version-specific packet registry and codecs.
+- [ ] Design login, authentication, encryption, LAN discovery, and session lifecycle.
+- [ ] Only claim server connectivity after end-to-end tests.
+
+## Compatibility boundary
+
+Java is the language used to build this app and its developer tools. Official Bedrock add-ons still need Bedrock pack formats and supported APIs. A launcher cannot make arbitrary Java Edition mods or Java .class files load inside the official Bedrock client. This repository is not a full reimplementation of Minecraft Bedrock.

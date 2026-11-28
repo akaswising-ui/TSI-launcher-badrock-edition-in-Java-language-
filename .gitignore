@@ -1,6 +1,7 @@
 /target
 **/target
 .gradle/
+**/build/
 .idea/
 local.properties
 *.apk

@@ -1,50 +1,49 @@
-# TSI Launcher — Bedrock Edition (Rust)
+# TSI Bedrock Launcher and Add-on Toolkit (Java)
 
-A separate Bedrock-focused launcher project. The Rust workspace is the native core; a thin Android layer will handle Android lifecycle, document picking, permissions, and hand-off to Minecraft.
+A Java-first Android project for building and managing Minecraft Bedrock add-ons. It is separate from the Java Edition launcher.
 
-## Current status
+## First milestone
 
-This repository was empty when this foundation was added. This first commit creates a testable Rust core, not a finished Minecraft client or APK.
+- Create starter Behavior Pack, Resource Pack, and bundled .mcaddon projects.
+- Inspect .mcpack and .mcaddon manifests without extracting untrusted archives.
+- Validate pack/module UUIDs and three-part versions.
+- Export packages through Android's Storage Access Framework.
+- Open the installed Minecraft Bedrock app when it is available.
+- Keep the portable add-on SDK in a plain Java module with unit tests.
 
-Implemented:
-- Bedrock-oriented protocol primitives: bounded unsigned VarInt codec.
-- Read-only add-on archive inspection for .mcpack and .mcaddon files.
-- Manifest validation for pack header/module UUIDs and three-part versions.
-- Automated Rust tests in GitHub Actions.
+## Compatibility boundary
 
-Not implemented yet:
-- RakNet UDP transport, Bedrock login/authentication, encryption, or a game packet state machine.
-- Minecraft rendering/gameplay engine or a Bedrock server connection.
-- Android UI, SAF file picker, install/import flow, or APK.
-- Importing a pack into the official Minecraft app. The manager currently inspects archives only; it does not modify another app's private data.
+The Android app and SDK are written in Java. That does **not** mean the official Bedrock game can load arbitrary Java classes as mods. Bedrock add-ons use Bedrock pack formats: JSON definitions, textures, sounds, other assets, and (where supported) the Bedrock JavaScript Script API. Generated starter packs therefore contain Bedrock-compatible files, not Java .class files.
 
-## Build the native core
+This project does not contain Mojang/Microsoft's game client and does not replace the installed Minecraft app. It does not access another app's private storage. Exported .mcpack/.mcaddon files are saved using Android's document picker and can then be opened with Minecraft.
 
-Requires Rust stable and Cargo.
+## Implemented in this foundation
 
-    cargo test --workspace
-    cargo check --workspace
+- Java 17 Gradle multi-module project.
+- Android app shell with create, inspect, and launch actions.
+- Java SDK for writing starter .mcpack and .mcaddon archives.
+- Bounded, read-only archive inspection with manifest validation.
+- Bedrock unsigned VarInt codec primitive and unit tests.
+- GitHub Actions test/build workflow with debug APK artifact.
 
-## Add-on file support plan
+## Not implemented yet
 
-- .mcpack: inspect its root manifest.json.
-- .mcaddon: inspect a root manifest or nested .mcpack archives.
-- .mcworld: planned separately because a world archive is not the same thing as a resource/behavior pack.
+- Standalone Bedrock client, renderer, or gameplay engine.
+- RakNet/UDP sessions, Bedrock login, Microsoft/Xbox authentication, encryption, or a complete packet state machine.
+- Java runtime inside the official Bedrock game.
+- Automatic installation into Minecraft's private data directory.
+- Full visual editors for entities, blocks, items, animations, textures, or Script API code.
 
-The Android import flow will use Android's Storage Access Framework. It will not silently write to another app's private storage.
+## Build
 
-## Architecture
+Requirements: JDK 17, Android SDK Platform 37, and Gradle 9.8.2 (or Android Studio with a compatible Gradle installation).
 
-    Android UI / document picker
-              |
-              v
-         JNI boundary
-              |
-              v
-           Rust core
-          /          \
-         v            v
-    Add-on manager   Bedrock protocol
-                     (RakNet + packets, next phase)
+Run SDK tests: `gradle :core:test`
 
-See ROADMAP.md for the staged implementation plan.
+Build debug APK: `gradle :app:assembleDebug`
+
+APK output: `app/build/outputs/apk/debug/app-debug.apk`
+
+## Safety
+
+Archives are inspected without extracting files. Manifest and total uncompressed archive sizes are bounded. Minecraft version/API compatibility still needs to be checked against the target game version.
