@@ -491,10 +491,31 @@ public final class VoxelGame extends ApplicationAdapter {
         }
         world.setBlock(hit.x,hit.y,hit.z,0);
         if(!gameMode.isCreative()) {
-            int received=inventory.add(type.getId(),1);
+            String dropId=blockDropId(type.getId());
+            int amount=blockDropCount(type.getId());
+            int received=inventory.add(dropId,amount);
             if(gameMode.usesHunger()) stats.addExhaustion(0.15f);
-            status=received==1?"Collected "+type.getName():"Inventory is full";
+            status=received==amount?"Collected "+dropId+" x"+amount:"Inventory is full";
         } else status="Creative block removed";
+    }
+
+    private String blockDropId(String blockId) {
+        if(blockId.contains("coal_ore")) return "tsi:coal";
+        if(blockId.contains("iron_ore")) return "tsi:raw_iron";
+        if(blockId.contains("gold_ore")||blockId.contains("nether_gold_ore")) return "tsi:raw_gold";
+        if(blockId.contains("copper_ore")) return "tsi:raw_copper";
+        if(blockId.contains("redstone_ore")) return "tsi:redstone_dust";
+        if(blockId.contains("lapis_ore")) return "tsi:lapis_lazuli";
+        if(blockId.contains("diamond_ore")) return "tsi:diamond";
+        if(blockId.contains("emerald_ore")) return "tsi:emerald";
+        if(blockId.contains("quartz_ore")) return "tsi:quartz";
+        return blockId;
+    }
+
+    private int blockDropCount(String blockId) {
+        if(blockId.contains("redstone_ore")) return 4;
+        if(blockId.contains("lapis_ore")) return 4;
+        return 1;
     }
 
     private void placeBlock() {
@@ -524,7 +545,8 @@ public final class VoxelGame extends ApplicationAdapter {
                 if(type.isFluid()) return true;
                 String id=type.getId();
                 return id.contains("short_grass")||id.contains("tall_grass")
-                        ||id.contains("flower")||id.contains("fern")||id.contains("sapling")
+                        ||id.equals("tsi:flower")||id.endsWith("_flower")||id.endsWith("_flowers")
+                        ||id.contains("fern")||id.contains("sapling")
                         ||id.contains("vine")||id.contains("crop")||id.contains("mushroom")
                         ||id.contains("dead_bush")||id.contains("snow_layer")
                         ||id.contains("pink_petals")||id.contains("seagrass");
@@ -1044,7 +1066,7 @@ public final class VoxelGame extends ApplicationAdapter {
             }
         } else if (screen==Screen.CRAFTING) {
             List<CraftingSystem.Recipe> recipes=crafting.getRecipes();
-            int perPage=8;
+            int perPage=7;
             int pages=Math.max(1,(recipes.size()+perPage-1)/perPage);
             craftingPage=MathUtils.clamp(craftingPage,0,pages-1);
             int gridSize=craftingGridSize();
@@ -1253,14 +1275,14 @@ public final class VoxelGame extends ApplicationAdapter {
             if (screen==Screen.CRAFTING) {
                 float center=height/2f;
                 List<CraftingSystem.Recipe> recipes=crafting.getRecipes();
-                int pages=Math.max(1,(recipes.size()+7)/8);
+                int pages=Math.max(1,(recipes.size()+6)/7);
                 if(y>center+94&&y<center+143) {
                     craftingPage=MathUtils.clamp(craftingPage+(x<width/2f?-1:1),0,pages-1);
                     return true;
                 }
                 int row=Math.round((center+76-y)/34f);
-                int index=craftingPage*8+row;
-                if(row>=0&&row<8&&index<recipes.size()) {
+                int index=craftingPage*7+row;
+                if(row>=0&&row<7&&index<recipes.size()) {
                     CraftingSystem.Recipe recipe=recipes.get(index);
                     if(crafting.craft(inventory,recipe.getOutputId(),craftingGridSize())) {
                         status="Crafted "+recipe.getOutputId();
