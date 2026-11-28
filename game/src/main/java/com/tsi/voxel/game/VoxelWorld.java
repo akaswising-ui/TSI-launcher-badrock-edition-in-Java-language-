@@ -35,6 +35,7 @@ public final class VoxelWorld implements Disposable {
     public static final int MIN_Y = ChunkSystems.MIN_Y;
     public static final int MAX_Y = ChunkSystems.MAX_Y;
     public static final int WORLD_HEIGHT = ChunkSystems.WORLD_HEIGHT;
+    public static final int WORLD_BORDER = 30_000_000;
     public static final int DEFAULT_SPAWN_X = 16;
     public static final int DEFAULT_SPAWN_Z = 16;
     public static final long DEFAULT_SEED = 0x545349564F58454CL;
