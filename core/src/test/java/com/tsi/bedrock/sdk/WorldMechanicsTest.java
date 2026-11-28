@@ -20,7 +20,7 @@ public class WorldMechanicsTest {
         WorldMechanics.Container target = new WorldMechanics.Container();
         assertEquals(70, source.add("tsi:stone", 70));
         assertTrue(source.moveTo(target, 0, 20));
-        assertEquals(50, source.getCount(0));
+        assertEquals(50, source.count("tsi:stone"));
         assertEquals(20, target.count("tsi:stone"));
     }
 
