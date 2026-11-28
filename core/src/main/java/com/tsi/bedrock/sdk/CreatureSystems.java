@@ -146,16 +146,28 @@ public final class CreatureSystems {
             float dx = targetX - x;
             float dz = targetZ - z;
             float distance = (float) Math.sqrt(dx * dx + dz * dz);
-            boolean shouldChase = definition.isHostile() && distance < 20f;
-            if (shouldChase && distance > 1.2f) {
+            boolean aggressive = definition.isHostile()
+                    || (definition.getTemperament() == Temperament.NEUTRAL && hurtTimer > 0f);
+            if (tamed && distance > 3f) {
+                float step = Math.min(distance - 2f, definition.getMovementSpeed() * deltaSeconds);
+                x += dx / Math.max(0.001f, distance) * step;
+                z += dz / Math.max(0.001f, distance) * step;
+            } else if (aggressive && distance < 20f && distance > 1.2f) {
                 float step = Math.min(distance, definition.getMovementSpeed() * deltaSeconds);
                 x += dx / Math.max(0.001f, distance) * step;
                 z += dz / Math.max(0.001f, distance) * step;
+            } else if (!aggressive && !tamed) {
+                float wanderX = (float) Math.sin(x * 0.71f + z * 0.19f);
+                float wanderZ = (float) Math.cos(z * 0.63f - x * 0.17f);
+                x += wanderX * definition.getMovementSpeed() * 0.15f * deltaSeconds;
+                z += wanderZ * definition.getMovementSpeed() * 0.15f * deltaSeconds;
             }
         }
 
         public boolean canAttackTarget(float targetX, float targetZ) {
-            if (!isAlive() || !definition.isHostile() || attackCooldown > 0f) return false;
+            boolean aggressive = definition.isHostile()
+                    || (definition.getTemperament() == Temperament.NEUTRAL && hurtTimer > 0f);
+            if (!isAlive() || !aggressive || attackCooldown > 0f) return false;
             float dx = targetX - x, dz = targetZ - z;
             if (dx * dx + dz * dz > 1.8f * 1.8f) return false;
             attackCooldown = getKind() == MobKind.WARDEN ? 2.5f : 1.5f;
