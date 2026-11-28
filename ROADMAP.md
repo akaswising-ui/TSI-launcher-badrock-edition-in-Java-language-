@@ -1,50 +1,29 @@
-# TSI Voxel roadmap
+# TSI Voxel Modding Edition roadmap
 
-## Phase 1 — Java voxel foundation
+## Added in this build
+- [x] Gravity, jumping, basic player AABB collision and fall damage.
+- [x] Health, hunger, exhaustion, starvation, healing and respawn.
+- [x] 36-slot inventory and 9-slot hotbar.
+- [x] Block pickup and inventory-backed block placement.
+- [x] Starter crafting recipes.
+- [x] Sheep/cow wander AI and zombie chase/attack AI.
+- [x] Melee attack and simple mob drops.
+- [x] Versioned local JSON save/load for world blocks, player, inventory and mobs.
+- [x] Main menu, pause, inventory, crafting, settings and server-check screens.
+- [x] NetherNet /v1/join metadata capability probe.
+- [x] Java tests for inventory, crafting, player stats, mob behavior, save codec and server URL validation.
 
-- [x] Java 17 multi-module structure.
-- [x] libGDX renderer on Android and desktop.
-- [x] Local 3D block world.
-- [x] Visible-face chunk mesh generation.
-- [x] Basic keyboard and mobile touch controls.
-- [x] Local block break/place prototype.
-- [x] Java mod archive format and validation.
-- [x] Android mod import flow.
-- [ ] Collision, gravity, jumping, underwater movement and reliable block raycasts.
-- [ ] Chunk streaming, greedy meshing, lighting, textures and save/load.
+## Still incomplete
+- [ ] Robust capsule/AABB physics, swimming, ladders, fluids, step-up and moving-block collision.
+- [ ] Full item stack UI, armor, tools durability, furnace, enchanting and recipe data packs.
+- [ ] Realistic mob models, animation, pathfinding, drops/loot tables, breeding, hostile variants and AI nav.
+- [ ] Infinite procedural chunks, greedy meshing, lighting, biomes, caves, structures, weather, time and save migration.
+- [ ] Visual texture atlas, sound, particles, animation, crafting tables/furnaces and UI accessibility.
+- [ ] Bedrock authenticated login, Xbox identity token, NetherNet/WebRTC offer-answer, identity assertions, encrypted channels, versioned packet codecs and multiplayer state replication.
+- [ ] Bedrock .mcpack/.mcaddon behavior/resource pack compatibility and full Script API emulation.
+- [ ] Java Edition Forge/Fabric compatibility; it is not provided by the current .tmod API.
 
-## Phase 2 — Third-party modding
+## Compatibility notes
+The game is written in Java, but that does not make Forge/Fabric mods compatible automatically. Bedrock add-ons also need their own pack parser, API implementation, asset pipeline and script runtime. The current `.tmod` loader is an independent starter format.
 
-- [x] JSON block definitions in .tmod archives.
-- [x] Mod IDs, names, versions, block IDs and color validation.
-- [ ] Resource assets and texture atlas registration.
-- [ ] Items, tools, recipes, entities, loot and world-generation definitions.
-- [ ] Versioned public Java mod API.
-- [ ] Event hooks and a permission-limited scripting layer.
-- [ ] Mod dependency resolution, load order, crash isolation and in-game mod manager.
-- [ ] Starter templates and mod developer documentation.
-
-## Phase 3 — Game systems
-
-- [ ] Player collision and physics.
-- [ ] Survival/creative modes, health, hunger and respawn.
-- [ ] Inventory, hotbar, crafting and block interaction.
-- [ ] Terrain generation, caves, ores, structures and biomes.
-- [ ] Entities, AI, animation and sound.
-- [ ] World save format, backup and migration.
-- [ ] Multiplayer for TSI Voxel's own server protocol.
-
-## Phase 4 — Bedrock server interoperability
-
-- [ ] Implement versioned Bedrock packet schemas.
-- [ ] Implement modern NetherNet/WebRTC transport and HTTP signalling.
-- [ ] Integrate legitimate player authentication and identity assertions.
-- [ ] Implement login and encryption state machine.
-- [ ] Implement resource-pack negotiation and compatibility checks.
-- [ ] Implement chunks, blocks, entities, inventory, movement and events.
-- [ ] Test against real Bedrock dedicated servers for each supported version.
-- [ ] Add legacy RakNet only for server/client versions that still support it.
-
-## Compatibility boundary
-
-A Java-written game can speak Bedrock's network protocol, but it is not automatically a full Bedrock client. Current server connectivity requires transport, identity, packet, gameplay and version compatibility—not merely matching a protocol number. The project must not claim a Bedrock server connection until an end-to-end test passes.
+The server check only reads NetherNet metadata. It must not be described as login or multiplayer until a real session passes account authentication, WebRTC negotiation, Bedrock login and end-to-end world synchronization tests.

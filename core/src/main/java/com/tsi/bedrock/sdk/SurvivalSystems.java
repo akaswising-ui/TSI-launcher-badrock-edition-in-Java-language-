@@ -304,6 +304,11 @@ public final class SurvivalSystems {
         public float getHealth() { return health; }
         public boolean isAlive() { return health > 0f; }
         public boolean isHostile() { return "zombie".equals(type); }
+        public void setPosition(float newX,float newY,float newZ) { x=newX; y=newY; z=newZ; }
+        public void restoreHealth(float value) {
+            float safe=Float.isNaN(value)||Float.isInfinite(value)?0f:Math.max(0f,Math.min("zombie".equals(type)?20f:8f,value));
+            health=safe;
+        }
 
         public void damage(float amount) {
             if (amount > 0f && Float.isFinite(amount)) health = Math.max(0f, health - amount);

@@ -1,39 +1,29 @@
-# Bedrock server interoperability
+# Bedrock multiplayer engineering notes
 
-## Target architecture
+## Current implementation
+TSI Voxel can query a supplied HTTP(S) signalling base URL and read the documented `GET /v1/join` server metadata. This detects whether a server advertises a NetherNet join endpoint. It does not log in and does not open a game session.
 
-The game renderer and local world remain independent of the Bedrock protocol implementation.
+## Why modern Bedrock is not a simple UDP socket
 
-    Voxel Game
-       |
-    Game Network API
-       |
-    Bedrock Session State Machine
-       |
-    Bedrock Packet Codec (versioned)
-       |
-    Transport Adapter
-       |-----------------------------|
-    NetherNet / WebRTC         Legacy RakNet / UDP
-    (modern versions)          (older versions only)
+The current Bedrock protocol documentation describes NetherNet as a WebRTC transport. A client must:
+1. Query `GET /v1/join` for server capability and metadata.
+2. Create a WebRTC peer connection and the required reliable/unreliable data channels.
+3. Complete ICE gathering and send the complete SDP offer to `POST /v1/join/{networkId}`.
+4. Validate the returned SDP answer and its operator identity assertion.
+5. Present a valid authenticated player identity assertion in the offer; this includes a GameServerToken and a detached signature bound to the WebRTC certificate fingerprint.
+6. Establish DTLS/SCTP data channels, then run the Bedrock login and packet state machine.
+7. Implement the matching version's packet codecs, compression/encryption, resource-pack negotiation, chunks, entities, player movement, inventory, events and disconnect handling.
 
-## Current compatibility facts
+The identity assertion must come from a legitimate supported account/authentication flow. Never hardcode, forge, share or bypass player tokens.
 
-The Bedrock protocol reference lists protocol version 2259 for game version 1.26.70-beta.26, published on 2026-11-17. The stable server/client rollout is moving to NetherNet. Mojang's server help says that from the 2026-10-29 networking change, self-hosted BDS servers should use 26.60 or newer, open TCP and UDP port 19132, and set `transport=nethernet`.
+## Java protocol libraries
+CloudburstMC/Protocol is a Java Bedrock packet protocol library. Its published connection module includes traditional RakNet transport, so it is useful for packet serialization and legacy compatibility but does not alone supply the modern NetherNet/WebRTC client plus Mojang account identity assertions.
 
-NetherNet is not a RakNet packet wrapper. Mojang's partner guide specifies:
-- HTTPS capability check using `GET /v1/join`.
-- SDP offer/answer exchange using `POST /v1/join/{networkId}`.
-- WebRTC over DTLS/SCTP with reliable and unreliable data channels.
-- A client identity assertion containing a GameServerToken and a detached signature bound to the WebRTC certificate fingerprint.
-- Validation of the server identity assertion and trust handling.
+## Current support status
+- Server metadata probe: implemented.
+- Authenticated Bedrock login: not implemented.
+- NetherNet WebRTC transport: not implemented.
+- Bedrock packet exchange: not implemented.
+- Multiplayer world sync: not implemented.
 
-The client identity assertion is a real authentication requirement. Do not hardcode, forge, reuse or bypass player tokens. Implement a supported account flow and key handling before attempting authenticated multiplayer.
-
-## Java libraries
-
-CloudburstMC/Protocol is an Apache-2.0 Java Bedrock packet protocol library and documents versioned Bedrock codecs. It is useful as a packet-codec dependency after checking its current version support. It does not, by itself, make this game's rendering, authentication, or modern NetherNet client implementation complete.
-
-## Explicit status
-
-The current TSI Voxel build only has a local single-player prototype. It does not connect to Java or Bedrock servers. Server compatibility must remain marked experimental until a real test client can authenticate and complete login, receive chunks, move, break/place blocks, synchronize entities and disconnect cleanly against a versioned server test matrix.
+Do not treat a successful metadata probe as a server login.

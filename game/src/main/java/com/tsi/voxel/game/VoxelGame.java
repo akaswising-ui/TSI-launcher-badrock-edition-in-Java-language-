@@ -4,42 +4,57 @@ import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.InputAdapter;
+import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.GL20;
+import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.PerspectiveCamera;
-import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.glutils.ShaderProgram;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
-import com.badlogic.gdx.utils.Disposable;
+import com.tsi.bedrock.sdk.SurvivalSystems;
 import com.tsi.bedrock.sdk.VoxelModLoader;
+import com.tsi.bedrock.sdk.WorldSaveCodec;
 
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-/** First playable local-world prototype for TSI Voxel. */
+/**
+ * TSI Voxel: Modding Edition.
+ * Original Java voxel sandbox with local survival, inventory, crafting, mobs and saves.
+ */
 public final class VoxelGame extends ApplicationAdapter {
     private static final String VERTEX_SHADER =
-            "attribute vec3 a_position;\n"
-            + "attribute vec4 a_color;\n"
-            + "uniform mat4 u_projTrans;\n"
-            + "varying vec4 v_color;\n"
-            + "void main(){ v_color=a_color; gl_Position=u_projTrans*vec4(a_position,1.0); }";
+            "attribute vec3 a_position;\nattribute vec4 a_color;\nuniform mat4 u_projTrans;\n"
+            + "varying vec4 v_color;\nvoid main(){v_color=a_color;gl_Position=u_projTrans*vec4(a_position,1.0);}";
     private static final String FRAGMENT_SHADER =
-            "#ifdef GL_ES\nprecision mediump float;\n#endif\n"
-            + "varying vec4 v_color;\n"
-            + "void main(){ gl_FragColor=v_color; }";
+            "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec4 v_color;\n"
+            + "void main(){gl_FragColor=v_color;}";
+
+    private enum Screen { TITLE, WORLD, INVENTORY, CRAFTING, PAUSE, SETTINGS, SERVERS }
+    private Screen screen=Screen.TITLE;
 
     private PerspectiveCamera camera;
     private OrthographicCamera hudCamera;
     private ShaderProgram worldShader;
     private ShapeRenderer shapes;
+    private ShapeRenderer mobShapes;
     private SpriteBatch batch;
     private BitmapFont font;
     private BlockRegistry blocks;
     private VoxelWorld world;
+    private final SurvivalSystems.PlayerStats stats=new SurvivalSystems.PlayerStats();
+    private final SurvivalSystems.Inventory inventory=new SurvivalSystems.Inventory();
+    private final SurvivalSystems.CraftingManager crafting=new SurvivalSystems.CraftingManager();
+    private final List<SurvivalSystems.Mob> mobs=new ArrayList<>();
+    private final ExecutorService networkExecutor=Executors.newSingleThreadExecutor();
 
     private float yaw;
     private float pitch;
@@ -47,35 +62,35 @@ public final class VoxelGame extends ApplicationAdapter {
     private float moveStrafe;
     private float moveStartX;
     private float moveStartY;
-    private int movementPointer = -1;
-    private int lookPointer = -1;
+    private int movementPointer=-1;
+    private int lookPointer=-1;
     private float lastLookX;
     private float lastLookY;
-    private String status = "Local world ready";
+    private float verticalVelocity;
+    private boolean onGround;
+    private float exhaustionTimer;
+    private float autosaveTimer;
+    private float fov=70f;
     private int loadedMods;
+    private String status="World generated";
+    private String serverStatus="Enter a server URL to check its NetherNet capability.";
+    private String pendingServerUrl;
+    private boolean networkBusy;
 
-    @Override
-    public void create() {
-        ShaderProgram.pedantic = false;
-        worldShader = new ShaderProgram(VERTEX_SHADER, FRAGMENT_SHADER);
-        if (!worldShader.isCompiled()) {
-            throw new IllegalStateException("World shader failed: " + worldShader.getLog());
-        }
-        shapes = new ShapeRenderer();
-        batch = new SpriteBatch();
-        font = new BitmapFont();
+    @Override public void create() {
+        ShaderProgram.pedantic=false;
+        worldShader=new ShaderProgram(VERTEX_SHADER,FRAGMENT_SHADER);
+        if (!worldShader.isCompiled()) throw new IllegalStateException("Voxel shader failed: "+worldShader.getLog());
+        shapes=new ShapeRenderer();
+        mobShapes=new ShapeRenderer();
+        batch=new SpriteBatch();
+        font=new BitmapFont();
         font.setColor(Color.WHITE);
 
-        camera = new PerspectiveCamera(70f, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
-        camera.position.set(16f, 12f, 28f);
-        camera.lookAt(16f, 5f, 16f);
-        camera.near = 0.1f;
-        camera.far = 150f;
-        camera.update();
-        updateAnglesFromCamera();
-
-        hudCamera = new OrthographicCamera();
-        hudCamera.setToOrtho(false, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+        camera=new PerspectiveCamera(fov,Gdx.graphics.getWidth(),Gdx.graphics.getHeight());
+        camera.near=0.1f; camera.far=180f;
+        hudCamera=new OrthographicCamera();
+        hudCamera.setToOrtho(false,Gdx.graphics.getWidth(),Gdx.graphics.getHeight());
 
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);
         Gdx.gl.glEnable(GL20.GL_CULL_FACE);
@@ -84,232 +99,603 @@ public final class VoxelGame extends ApplicationAdapter {
     }
 
     public void reloadMods() {
-        if (Gdx.app == null) return;
-        Gdx.app.postRunnable(this::loadModsAndWorld);
+        if (Gdx.app!=null) Gdx.app.postRunnable(this::loadModsAndWorld);
     }
 
     private void loadModsAndWorld() {
-        if (world != null) world.dispose();
-        blocks = new BlockRegistry();
-        loadedMods = 0;
-
+        if (world!=null) world.dispose();
+        blocks=new BlockRegistry();
+        loadedMods=0;
         try {
-            com.badlogic.gdx.files.FileHandle folder = Gdx.files.local("mods");
+            FileHandle folder=Gdx.files.local("mods");
             folder.mkdirs();
-            for (com.badlogic.gdx.files.FileHandle file : folder.list(".tmod")) {
-                try (InputStream input = file.read()) {
-                    VoxelModLoader.ModDefinition mod = VoxelModLoader.inspect(input, file.name());
-                    for (VoxelModLoader.ModBlock block : mod.getBlocks()) {
-                        blocks.registerModBlock(block);
-                    }
+            for (FileHandle file:folder.list(".tmod")) {
+                try (InputStream input=file.read()) {
+                    VoxelModLoader.ModDefinition mod=VoxelModLoader.inspect(input,file.name());
+                    for (VoxelModLoader.ModBlock block:mod.getBlocks()) blocks.registerModBlock(block);
                     loadedMods++;
-                    Gdx.app.log("TSI Voxel", "Loaded mod: " + mod.getName());
+                    Gdx.app.log("TSI Voxel","Loaded mod "+mod.getName());
                 } catch (Exception error) {
-                    Gdx.app.error("TSI Voxel", "Skipped mod " + file.name() + ": " + error.getMessage());
+                    Gdx.app.error("TSI Voxel","Skipped "+file.name()+": "+error.getMessage());
                 }
             }
         } catch (Exception error) {
-            Gdx.app.error("TSI Voxel", "Could not read local mods folder", error);
+            Gdx.app.error("TSI Voxel","Mod directory error",error);
         }
 
-        world = new VoxelWorld(blocks);
-        status = loadedMods + " mod pack(s) loaded";
+        world=new VoxelWorld(blocks);
+        inventory.add("tsi:grass",16);
+        inventory.add("tsi:wood",8);
+        inventory.add("tsi:stone",8);
+        mobs.clear();
+        spawnMob("sheep",10,12);
+        spawnMob("sheep",21,10);
+        spawnMob("cow",23,22);
+        spawnMob("zombie",7,23);
+        spawnMob("zombie",27,7);
+
+        int ground=world.getTopSolidY(VoxelWorld.WIDTH/2,VoxelWorld.DEPTH/2);
+        camera.position.set(VoxelWorld.WIDTH/2f,ground+2.62f,VoxelWorld.DEPTH/2f+3f);
+        camera.lookAt(VoxelWorld.WIDTH/2f,ground+1f,VoxelWorld.DEPTH/2f);
+        camera.update();
+        updateAnglesFromCamera();
+        onGround=true;
+        loadWorld();
+        status=loadedMods+" mod(s) loaded  •  survival ready";
     }
 
-    @Override
-    public void render() {
-        float delta = Math.min(Gdx.graphics.getDeltaTime(), 0.05f);
-        updatePlayer(delta);
+    private void spawnMob(String type,int x,int z) {
+        int safeX=MathUtils.clamp(x,1,VoxelWorld.WIDTH-2);
+        int safeZ=MathUtils.clamp(z,1,VoxelWorld.DEPTH-2);
+        mobs.add(new SurvivalSystems.Mob(type,safeX,world.getTopSolidY(safeX,safeZ)+1,safeZ));
+    }
 
-        Gdx.gl.glClearColor(0.47f, 0.69f, 0.83f, 1f);
-        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT | GL20.GL_DEPTH_BUFFER_BIT);
+    @Override public void render() {
+        float delta=Math.min(Gdx.graphics.getDeltaTime(),0.05f);
+        if (screen==Screen.WORLD) {
+            updatePlayer(delta);
+            updateMobs(delta);
+            stats.tick(delta);
+            autosaveTimer+=delta;
+            if (autosaveTimer>=90f) { autosaveTimer=0f; saveWorld(false); }
+        }
+
+        Gdx.gl.glClearColor(0.48f,0.70f,0.84f,1f);
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT|GL20.GL_DEPTH_BUFFER_BIT);
         camera.update();
-
         worldShader.bind();
-        worldShader.setUniformMatrix("u_projTrans", camera.combined);
+        worldShader.setUniformMatrix("u_projTrans",camera.combined);
         world.render(worldShader);
-
+        renderMobs();
         renderHud();
     }
 
     private void updatePlayer(float delta) {
-        Vector3 forward = new Vector3(camera.direction.x, 0f, camera.direction.z).nor();
-        Vector3 right = new Vector3(forward).crs(Vector3.Y).nor();
-        float forwardAmount = moveForward;
-        float strafeAmount = moveStrafe;
+        Vector3 forward=new Vector3(camera.direction.x,0f,camera.direction.z).nor();
+        Vector3 right=new Vector3(forward).crs(Vector3.Y).nor();
+        float forwardAmount=moveForward, strafeAmount=moveStrafe;
+        if (Gdx.input.isKeyPressed(Input.Keys.W)||Gdx.input.isKeyPressed(Input.Keys.UP)) forwardAmount+=1f;
+        if (Gdx.input.isKeyPressed(Input.Keys.S)||Gdx.input.isKeyPressed(Input.Keys.DOWN)) forwardAmount-=1f;
+        if (Gdx.input.isKeyPressed(Input.Keys.D)||Gdx.input.isKeyPressed(Input.Keys.RIGHT)) strafeAmount+=1f;
+        if (Gdx.input.isKeyPressed(Input.Keys.A)||Gdx.input.isKeyPressed(Input.Keys.LEFT)) strafeAmount-=1f;
 
-        if (Gdx.input.isKeyPressed(Input.Keys.W) || Gdx.input.isKeyPressed(Input.Keys.UP)) forwardAmount += 1f;
-        if (Gdx.input.isKeyPressed(Input.Keys.S) || Gdx.input.isKeyPressed(Input.Keys.DOWN)) forwardAmount -= 1f;
-        if (Gdx.input.isKeyPressed(Input.Keys.D) || Gdx.input.isKeyPressed(Input.Keys.RIGHT)) strafeAmount += 1f;
-        if (Gdx.input.isKeyPressed(Input.Keys.A) || Gdx.input.isKeyPressed(Input.Keys.LEFT)) strafeAmount -= 1f;
+        boolean moving=Math.abs(forwardAmount)>0.1f||Math.abs(strafeAmount)>0.1f;
+        float speed=Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT)?6.3f:4.3f;
+        float oldX=camera.position.x;
+        float nextX=oldX+(forward.x*forwardAmount+right.x*strafeAmount)*speed*delta;
+        if (!collides(nextX,camera.position.y,camera.position.z)) camera.position.x=nextX;
+        float nextZ=camera.position.z+(forward.z*forwardAmount+right.z*strafeAmount)*speed*delta;
+        if (!collides(camera.position.x,camera.position.y,nextZ)) camera.position.z=nextZ;
 
-        float speed = Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT) ? 9f : 5f;
-        camera.position.mulAdd(forward, forwardAmount * speed * delta);
-        camera.position.mulAdd(right, strafeAmount * speed * delta);
+        if (moving) exhaustionTimer+=delta;
+        if (exhaustionTimer>=18f) { stats.addExhaustion(1f); exhaustionTimer=0f; }
 
-        // This prototype uses a simple floating camera. Collision and gravity are roadmap items.
-        if (Gdx.input.isKeyPressed(Input.Keys.SPACE)) camera.position.y += speed * delta;
-        if (Gdx.input.isKeyPressed(Input.Keys.CONTROL_LEFT)) camera.position.y -= speed * delta;
-        camera.position.y = MathUtils.clamp(camera.position.y, 1.5f, 30f);
+        float fallStart=camera.position.y;
+        if (onGround && (Gdx.input.isKeyJustPressed(Input.Keys.SPACE)||Gdx.input.isKeyJustPressed(Input.Keys.W))) {
+            verticalVelocity=8.2f;
+            onGround=false;
+        }
+        verticalVelocity-=23f*delta;
+        float nextY=camera.position.y+verticalVelocity*delta;
+        if (!collides(camera.position.x,nextY,camera.position.z)) {
+            camera.position.y=nextY;
+            onGround=false;
+        } else if (verticalVelocity<=0f) {
+            int ground=findGroundY(camera.position.x,camera.position.z,camera.position.y-1.62f);
+            camera.position.y=ground+1f+1.62f;
+            if (!onGround && fallStart-camera.position.y>3f) {
+                float fallDistance=Math.max(0f,fallStart-camera.position.y-3f);
+                stats.damage(fallDistance*1.5f);
+                if (fallDistance>1f) status="Fall damage: "+Math.round(fallDistance*1.5f);
+            }
+            verticalVelocity=0f;
+            onGround=true;
+        } else {
+            verticalVelocity=0f;
+        }
+        if (camera.position.y<-4f) {
+            stats.damage(20f);
+            respawn();
+        }
+        if (!stats.isAlive()) respawn();
+        camera.position.x=MathUtils.clamp(camera.position.x,0.4f,VoxelWorld.WIDTH-0.4f);
+        camera.position.z=MathUtils.clamp(camera.position.z,0.4f,VoxelWorld.DEPTH-0.4f);
     }
 
-    private void renderHud() {
-        float width = Gdx.graphics.getWidth();
-        float height = Gdx.graphics.getHeight();
-        hudCamera.setToOrtho(false, width, height);
-
-        shapes.setProjectionMatrix(hudCamera.combined);
-        shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0f, 0f, 0f, 0.42f);
-        shapes.rect(12, 12, Math.min(width - 24, 480), 68);
-        shapes.rect(width - 214, 18, 92, 54);
-        shapes.rect(width - 112, 18, 100, 54);
-        shapes.setColor(0.20f, 0.45f, 0.24f, 0.92f);
-        shapes.circle(72, 82, 43);
-        shapes.setColor(0.65f, 0.82f, 0.62f, 0.95f);
-        shapes.circle(72 + moveStrafe * 22f, 82 + moveForward * 22f, 14);
-        shapes.end();
-
-        shapes.begin(ShapeRenderer.ShapeType.Line);
-        shapes.setColor(Color.WHITE);
-        shapes.line(width / 2f - 7, height / 2f, width / 2f + 7, height / 2f);
-        shapes.line(width / 2f, height / 2f - 7, width / 2f, height / 2f + 7);
-        shapes.end();
-
-        batch.setProjectionMatrix(hudCamera.combined);
-        batch.begin();
-        font.draw(batch, "TSI VOXEL  |  LOCAL WORLD PROTOTYPE", 22, height - 18);
-        font.draw(batch, status, 22, height - 40);
-        font.draw(batch, "WASD / touch pad: move   |   drag right: look", 22, 58);
-        font.draw(batch, "BREAK", width - 194, 50);
-        font.draw(batch, "PLACE", width - 91, 50);
-        batch.end();
+    private boolean collides(float x,float eyeY,float z) {
+        float feet=eyeY-1.62f, head=feet+1.8f;
+        int minX=MathUtils.floor(x-0.29f), maxX=MathUtils.floor(x+0.29f);
+        int minZ=MathUtils.floor(z-0.29f), maxZ=MathUtils.floor(z+0.29f);
+        int minY=MathUtils.floor(feet+0.04f), maxY=MathUtils.floor(head-0.04f);
+        for (int bx=minX;bx<=maxX;bx++) for (int bz=minZ;bz<=maxZ;bz++) for (int by=minY;by<=maxY;by++) {
+            if (world.isSolid(bx,by,bz)) return true;
+        }
+        return false;
     }
 
-    private void updateAnglesFromCamera() {
-        yaw = MathUtils.atan2(camera.direction.z, camera.direction.x) * MathUtils.radiansToDegrees;
-        pitch = MathUtils.asin(MathUtils.clamp(camera.direction.y, -1f, 1f)) * MathUtils.radiansToDegrees;
+    private int findGroundY(float x,float z,float feet) {
+        int best=0;
+        int cx=MathUtils.floor(x), cz=MathUtils.floor(z);
+        for (int dx=-1;dx<=1;dx++) for (int dz=-1;dz<=1;dz++) {
+            int gx=cx+dx,gz=cz+dz;
+            if (gx<0||gx>=VoxelWorld.WIDTH||gz<0||gz>=VoxelWorld.DEPTH) continue;
+            int top=world.getTopSolidY(gx,gz);
+            if (top<=feet+0.8f) best=Math.max(best,top);
+        }
+        return best;
     }
 
-    private void updateCameraDirection() {
-        float yawRad = yaw * MathUtils.degreesToRadians;
-        float pitchRad = pitch * MathUtils.degreesToRadians;
-        camera.direction.set(
-                MathUtils.cos(yawRad) * MathUtils.cos(pitchRad),
-                MathUtils.sin(pitchRad),
-                MathUtils.sin(yawRad) * MathUtils.cos(pitchRad)).nor();
-        camera.up.set(Vector3.Y);
+    private void updateMobs(float delta) {
+        Iterator<SurvivalSystems.Mob> iterator=mobs.iterator();
+        while (iterator.hasNext()) {
+            SurvivalSystems.Mob mob=iterator.next();
+            if (!mob.isAlive()) { iterator.remove(); continue; }
+            float damage=mob.tick(delta,camera.position.x,camera.position.y,camera.position.z);
+            float x=MathUtils.clamp(mob.getX(),1,VoxelWorld.WIDTH-2);
+            float z=MathUtils.clamp(mob.getZ(),1,VoxelWorld.DEPTH-2);
+            mob.setPosition(x,world.getTopSolidY(MathUtils.floor(x),MathUtils.floor(z))+1f,z);
+            if (damage>0f) {
+                stats.damage(damage);
+                status="A zombie hit you!";
+            }
+        }
+    }
+
+    private void renderMobs() {
+        mobShapes.setProjectionMatrix(camera.combined);
+        mobShapes.begin(ShapeRenderer.ShapeType.Filled);
+        for (SurvivalSystems.Mob mob:mobs) {
+            if (!mob.isAlive()) continue;
+            if ("zombie".equals(mob.getType())) mobShapes.setColor(0.22f,0.55f,0.28f,1f);
+            else if ("sheep".equals(mob.getType())) mobShapes.setColor(0.88f,0.88f,0.82f,1f);
+            else mobShapes.setColor(0.48f,0.31f,0.18f,1f);
+            float height="zombie".equals(mob.getType())?1.75f:1.1f;
+            float width="zombie".equals(mob.getType())?0.55f:0.85f;
+            mobShapes.box(mob.getX()-width/2f,mob.getY(),mob.getZ()-width/2f,width,height,width);
+        }
+        mobShapes.end();
     }
 
     private void breakBlock() {
-        VoxelWorld.RayHit hit = world.raycast(camera.position, camera.direction, 6f);
-        if (hit != null) {
-            world.setBlock(hit.x, hit.y, hit.z, 0);
-            status = "Block removed";
-        }
+        VoxelWorld.RayHit hit=world.raycast(camera.position,camera.direction,5.5f);
+        if (hit==null) return;
+        BlockRegistry.BlockType type=blocks.get(world.getBlock(hit.x,hit.y,hit.z));
+        if (type==null) return;
+        world.setBlock(hit.x,hit.y,hit.z,0);
+        int received=inventory.add(type.getId(),1);
+        stats.addExhaustion(0.15f);
+        status=received==1 ? "Collected "+type.getName() : "Inventory is full";
     }
 
     private void placeBlock() {
-        VoxelWorld.RayHit hit = world.raycast(camera.position, camera.direction, 6f);
-        if (hit != null && world.getBlock(hit.previousX, hit.previousY, hit.previousZ) == 0) {
-            world.setBlock(hit.previousX, hit.previousY, hit.previousZ, 1);
-            status = "Grass block placed";
+        VoxelWorld.RayHit hit=world.raycast(camera.position,camera.direction,5.5f);
+        if (hit==null) return;
+        String itemId=inventory.getSelectedItemId();
+        if (itemId==null) { status="Select a block in the hotbar"; return; }
+        int blockId=blocks.getNumericId(itemId);
+        if (blockId==0) { status="Selected item cannot be placed"; return; }
+        if (world.getBlock(hit.previousX,hit.previousY,hit.previousZ)!=0) return;
+        if (collides(hit.previousX+0.5f,camera.position.y,hit.previousZ+0.5f)) {
+            status="Cannot place a block inside the player";
+            return;
+        }
+        world.setBlock(hit.previousX,hit.previousY,hit.previousZ,blockId);
+        inventory.removeSelected(1);
+        stats.addExhaustion(0.05f);
+        status="Block placed";
+    }
+
+    private void attackMob() {
+        SurvivalSystems.Mob target=null;
+        float best=3.4f;
+        Vector3 to=new Vector3();
+        for (SurvivalSystems.Mob mob:mobs) {
+            if (!mob.isAlive()) continue;
+            to.set(mob.getX()-camera.position.x,(mob.getY()+0.6f)-camera.position.y,mob.getZ()-camera.position.z);
+            float distance=to.len();
+            if (distance>=best) continue;
+            to.nor();
+            if (camera.direction.dot(to)>0.72f) { best=distance; target=mob; }
+        }
+        if (target==null) { status="No mob in reach"; return; }
+        target.damage(5f);
+        stats.addExhaustion(0.3f);
+        if (!target.isAlive()) {
+            String drop="sheep".equals(target.getType())?"tsi:wool"
+                    :("cow".equals(target.getType())?"tsi:beef":"tsi:rotten_flesh");
+            inventory.add(drop,"sheep".equals(target.getType())?1:2);
+            status="Mob defeated • loot collected";
+        } else status="Mob hit";
+    }
+
+    private void respawn() {
+        int ground=world.getTopSolidY(VoxelWorld.WIDTH/2,VoxelWorld.DEPTH/2);
+        camera.position.set(VoxelWorld.WIDTH/2f,ground+2.62f,VoxelWorld.DEPTH/2f+2f);
+        verticalVelocity=0f;
+        onGround=true;
+        stats.restore(20f,15f);
+        status="Respawned at world spawn";
+    }
+
+    private void saveWorld(boolean announce) {
+        try {
+            WorldSaveCodec.SaveData data=new WorldSaveCodec.SaveData();
+            data.worldWidth=VoxelWorld.WIDTH;
+            data.worldHeight=VoxelWorld.HEIGHT;
+            data.worldDepth=VoxelWorld.DEPTH;
+            data.blocks=world.exportBlockData();
+            data.playerX=camera.position.x;
+            data.playerY=camera.position.y;
+            data.playerZ=camera.position.z;
+            data.health=stats.getHealth();
+            data.hunger=stats.getHunger();
+            data.inventoryIds=inventory.copyItemIds();
+            data.inventoryCounts=inventory.copyCounts();
+            data.selectedSlot=inventory.getSelectedSlot();
+            for (SurvivalSystems.Mob mob:mobs) {
+                if (mob.isAlive()) data.mobs.add(new WorldSaveCodec.MobRecord(
+                        mob.getType(),mob.getX(),mob.getY(),mob.getZ(),mob.getHealth()));
+            }
+            FileHandle file=Gdx.files.local("saves/default-world.json");
+            file.parent().mkdirs();
+            file.writeString(WorldSaveCodec.encode(data),false,"UTF-8");
+            if (announce) status="World saved locally";
+        } catch (Exception error) {
+            status="Save failed: "+error.getMessage();
         }
     }
 
-    @Override
-    public void resize(int width, int height) {
-        if (camera != null) {
-            camera.viewportWidth = width;
-            camera.viewportHeight = height;
-            camera.update();
+    private void loadWorld() {
+        try {
+            FileHandle file=Gdx.files.local("saves/default-world.json");
+            if (!file.exists()) return;
+            WorldSaveCodec.SaveData data=WorldSaveCodec.decode(file.readString("UTF-8"));
+            if (data.worldWidth!=VoxelWorld.WIDTH||data.worldHeight!=VoxelWorld.HEIGHT
+                    ||data.worldDepth!=VoxelWorld.DEPTH) {
+                status="Save dimensions differ from this build; starting new world";
+                return;
+            }
+            world.restoreBlockData(data.blocks);
+            camera.position.set(data.playerX,data.playerY,data.playerZ);
+            stats.restore(data.health,data.hunger);
+            inventory.restore(data.inventoryIds,data.inventoryCounts,data.selectedSlot);
+            mobs.clear();
+            for (WorldSaveCodec.MobRecord record:data.mobs) {
+                SurvivalSystems.Mob mob=new SurvivalSystems.Mob(record.type,record.x,record.y,record.z);
+                mob.damage(Math.max(0f,mob.getHealth()-record.health));
+                mobs.add(mob);
+            }
+            status="World save loaded";
+        } catch (Exception error) {
+            status="Save load failed: "+error.getMessage();
         }
-        if (hudCamera != null) hudCamera.setToOrtho(false, width, height);
     }
 
-    @Override
-    public void dispose() {
-        if (world != null) world.dispose();
-        if (worldShader != null) worldShader.dispose();
-        if (shapes != null) shapes.dispose();
-        if (batch != null) batch.dispose();
-        if (font != null) font.dispose();
+    private void openServerCheck() {
+        Gdx.input.getTextInput(new com.badlogic.gdx.Input.TextInputListener() {
+            @Override public void input(String text) {
+                String url=text==null?"":text.trim();
+                if (!(url.startsWith("http://")||url.startsWith("https://"))) {
+                    serverStatus="Use a server signalling URL beginning with http:// or https://.";
+                    return;
+                }
+                pendingServerUrl=url;
+                checkBedrockServer(url);
+            }
+            @Override public void canceled() { serverStatus="Server check cancelled."; }
+        },"Bedrock server signalling URL","https://example.org","https://");
+    }
+
+    private void checkBedrockServer(String url) {
+        if (networkBusy) return;
+        networkBusy=true;
+        serverStatus="Checking NetherNet capability endpoint...";
+        networkExecutor.execute(() -> {
+            String result;
+            try {
+                com.tsi.bedrock.sdk.BedrockServerProbe.ServerInfo info=
+                        com.tsi.bedrock.sdk.BedrockServerProbe.probe(url);
+                result="NetherNet endpoint detected: "+info.getName()+" • "+info.getVersion()
+                        +" • "+info.getPlayers()+"/"+info.getMaxPlayers()
+                        +". Authenticated login and gameplay transport are not yet wired in this build.";
+            } catch (Exception error) {
+                result="Server check failed: "+error.getMessage();
+            }
+            final String message=result;
+            Gdx.app.postRunnable(() -> { serverStatus=message; networkBusy=false; });
+        });
+    }
+
+    private void renderHud() {
+        float width=Gdx.graphics.getWidth(), height=Gdx.graphics.getHeight();
+        hudCamera.setToOrtho(false,width,height);
+        shapes.setProjectionMatrix(hudCamera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+
+        if (screen==Screen.TITLE) {
+            shapes.setColor(0f,0f,0f,0.68f); shapes.rect(0,0,width,height);
+            panel(width*0.5f-210,height*0.5f-150,420,300,0xFF26382D);
+            shapes.end();
+            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
+            font.getData().setScale(2.2f);
+            font.setColor(0.78f,0.94f,0.70f,1f);
+            font.draw(batch,"TSI VOXEL",width*0.5f-110,height*0.5f+112);
+            font.getData().setScale(1f); font.setColor(Color.WHITE);
+            drawButtonText("PLAY SURVIVAL",width*0.5f-100,height*0.5f+48);
+            drawButtonText("BEDROCK SERVERS",width*0.5f-100,height*0.5f-18);
+            drawButtonText("SETTINGS",width*0.5f-100,height*0.5f-84);
+            font.setColor(0.78f,0.83f,0.78f,1f);
+            font.draw(batch,"MODDING EDITION",width*0.5f-65,height*0.5f-125);
+            font.getData().setScale(0.78f);
+            font.draw(batch,"Independent project • Not associated with Minecraft, Mojang or Microsoft",
+                    width*0.5f-198,22);
+            font.getData().setScale(1f); batch.end();
+            return;
+        }
+
+        if (screen==Screen.WORLD) {
+            shapes.setColor(0f,0f,0f,0.48f); shapes.rect(12,height-90,Math.min(width-24,310),78);
+            shapes.setColor(0.68f,0.14f,0.12f,0.95f); shapes.rect(24,height-38,stats.getHealth()*12f,8);
+            shapes.setColor(0.82f,0.58f,0.17f,0.95f); shapes.rect(24,height-58,stats.getHunger()*12f,8);
+            panel(12,12,Math.min(width-24,430),56,0xCC17231D);
+            panel(width-340,12,328,56,0xCC17231D);
+            shapes.setColor(0.17f,0.39f,0.22f,0.95f);
+            for (int i=0;i<9;i++) {
+                float x=width-330+i*35;
+                panel(x,19,32,42,i==inventory.getSelectedSlot()?0xFF9A8D48:0xFF39483E);
+            }
+            shapes.end();
+
+            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
+            font.getData().setScale(0.9f);
+            font.setColor(Color.WHITE);
+            font.draw(batch,"HEALTH  "+Math.round(stats.getHealth())+"/20",24,height-20);
+            font.draw(batch,"HUNGER  "+Math.round(stats.getHunger())+"/20",24,height-43);
+            font.draw(batch,status,24,48);
+            font.getData().setScale(0.72f);
+            for (int i=0;i<9;i++) {
+                String id=inventory.getItemId(i);
+                if (id!=null) {
+                    String shortName=id.substring(id.indexOf(':')+1);
+                    if (shortName.length()>4) shortName=shortName.substring(0,4);
+                    font.draw(batch,shortName+" "+inventory.getCount(i),width-327+i*35,42);
+                } else font.draw(batch,Integer.toString(i+1),width-320+i*35,42);
+            }
+            font.getData().setScale(0.86f);
+            font.draw(batch,"MOVE",25,112);
+            font.draw(batch,"LOOK: DRAG RIGHT",115,112);
+            font.draw(batch,"MINE",width-310,91);
+            font.draw(batch,"PLACE",width-245,91);
+            font.draw(batch,"HIT",width-180,91);
+            font.draw(batch,"BAG",width-115,91);
+            font.draw(batch,"CRAFT",width-65,91);
+            font.draw(batch,"SAVE",width-65,145);
+            font.getData().setScale(1f);
+            batch.end();
+            return;
+        }
+
+        shapes.setColor(0f,0f,0f,0.72f); shapes.rect(0,0,width,height);
+        panel(width/2f-225,height/2f-190,450,380,0xFF26382D);
+        shapes.end();
+        batch.setProjectionMatrix(hudCamera.combined); batch.begin();
+        font.setColor(Color.WHITE); font.getData().setScale(1.4f);
+        String title=screen==Screen.INVENTORY?"INVENTORY":screen==Screen.CRAFTING?"CRAFTING"
+                :screen==Screen.PAUSE?"PAUSED":screen==Screen.SETTINGS?"SETTINGS":"BEDROCK SERVERS";
+        font.draw(batch,title,width/2f-105,height/2f+155);
+        font.getData().setScale(0.9f);
+        if (screen==Screen.INVENTORY) {
+            font.draw(batch,"Tap an item row to select a hotbar slot",width/2f-180,height/2f+118);
+            for (int i=0;i<SurvivalSystems.Inventory.SIZE;i++) {
+                int col=i%6,row=i/6;
+                int x=width/2-195+col*65,y=(int)(height/2+82-row*38);
+                String id=inventory.getItemId(i);
+                String label=id==null?"Empty":id.substring(id.indexOf(':')+1);
+                font.draw(batch,(i+1)+". "+label+" x"+inventory.getCount(i),x,y);
+            }
+        } else if (screen==Screen.CRAFTING) {
+            font.draw(batch,"Tap a recipe to craft it from your inventory",width/2f-180,height/2f+112);
+            int row=0;
+            for (SurvivalSystems.CraftingManager.Recipe recipe:crafting.getRecipes()) {
+                String label=recipe.getOutputId().substring(recipe.getOutputId().indexOf(':')+1);
+                font.draw(batch,(crafting.canCraft(inventory,recipe.getOutputId())?"[READY] ":"[NEED] ")
+                        +label+" x"+recipe.getOutputCount(),width/2f-180,height/2f+76-row*35);
+                row++;
+            }
+        } else if (screen==Screen.PAUSE) {
+            font.draw(batch,"RESUME",width/2f-45,height/2f+80);
+            font.draw(batch,"SAVE WORLD",width/2f-45,height/2f+25);
+            font.draw(batch,"LOAD WORLD",width/2f-45,height/2f-30);
+            font.draw(batch,"SETTINGS",width/2f-45,height/2f-85);
+            font.draw(batch,"TITLE MENU",width/2f-45,height/2f-140);
+        } else if (screen==Screen.SETTINGS) {
+            font.draw(batch,"Field of view: "+Math.round(fov),width/2f-170,height/2f+65);
+            font.draw(batch,"Tap LEFT / RIGHT to adjust FOV",width/2f-170,height/2f+20);
+            font.draw(batch,"LEFT                 RIGHT",width/2f-170,height/2f-35);
+            font.draw(batch,"RETURN",width/2f-45,height/2f-115);
+        } else if (screen==Screen.SERVERS) {
+            font.getData().setScale(0.78f);
+            font.draw(batch,"CHECK SERVER: enter its HTTP(S) NetherNet signalling base URL.",
+                    width/2f-190,height/2f+100);
+            font.draw(batch,serverStatus,width/2f-190,height/2f+35,380,80,true);
+            font.draw(batch,"CHECK NETHERNET",width/2f-190,height/2f-65);
+            font.draw(batch,"BACK",width/2f-190,height/2f-130);
+            font.draw(batch,"A successful metadata check is NOT a player login.",width/2f-190,height/2f-165);
+        }
+        font.setColor(0.78f,0.84f,0.78f,1f);
+        font.draw(batch,"MODDING EDITION • Independent voxel game",width/2f-125,28);
+        font.getData().setScale(1f); batch.end();
+    }
+
+    private void panel(float x,float y,float w,float h,int rgba) {
+        shapes.setColor(new Color(rgba));
+        shapes.rect(x,y,w,h);
+    }
+
+    private void drawButtonText(String label,float x,float y) {
+        font.draw(batch,label,x,y);
+    }
+
+    private void updateAnglesFromCamera() {
+        yaw=MathUtils.atan2(camera.direction.z,camera.direction.x)*MathUtils.radiansToDegrees;
+        pitch=MathUtils.asin(MathUtils.clamp(camera.direction.y,-1f,1f))*MathUtils.radiansToDegrees;
+    }
+
+    private void updateCameraDirection() {
+        float yr=yaw*MathUtils.degreesToRadians, pr=pitch*MathUtils.degreesToRadians;
+        camera.direction.set(MathUtils.cos(yr)*MathUtils.cos(pr),MathUtils.sin(pr),
+                MathUtils.sin(yr)*MathUtils.cos(pr)).nor();
+        camera.up.set(Vector3.Y);
+    }
+
+    @Override public void resize(int width,int height) {
+        if (camera!=null) { camera.viewportWidth=width; camera.viewportHeight=height; camera.update(); }
+        if (hudCamera!=null) hudCamera.setToOrtho(false,width,height);
+    }
+
+    @Override public void dispose() {
+        if (world!=null) world.dispose();
+        if (worldShader!=null) worldShader.dispose();
+        if (shapes!=null) shapes.dispose();
+        if (mobShapes!=null) mobShapes.dispose();
+        if (batch!=null) batch.dispose();
+        if (font!=null) font.dispose();
+        networkExecutor.shutdownNow();
     }
 
     private final class Controls extends InputAdapter {
-        @Override
-        public boolean touchDown(int screenX, int screenY, int pointer, int button) {
-            float width = Gdx.graphics.getWidth();
-            float height = Gdx.graphics.getHeight();
-            float y = height - screenY;
-
-            if (screenX > width - 214 && y < 90) {
-                breakBlock();
+        @Override public boolean touchDown(int screenX,int screenY,int pointer,int button) {
+            float width=Gdx.graphics.getWidth(), height=Gdx.graphics.getHeight();
+            float x=screenX, y=height-screenY;
+            if (screen==Screen.TITLE) {
+                float center=height/2f;
+                if (x>width/2f-120&&x<width/2f+120) {
+                    if (y>center+20&&y<center+90) { screen=Screen.WORLD; status="Survival world loaded"; }
+                    else if (y>center-45&&y<center+18) { screen=Screen.SERVERS; }
+                    else if (y>center-110&&y<center-48) { screen=Screen.SETTINGS; }
+                }
                 return true;
             }
-            if (screenX > width - 112 && y < 90) {
-                placeBlock();
+            if (screen==Screen.WORLD) {
+                if (y<75 && x>width-345 && x<width-275) { breakBlock(); return true; }
+                if (y<75 && x>width-275 && x<width-210) { placeBlock(); return true; }
+                if (y<75 && x>width-210 && x<width-145) { attackMob(); return true; }
+                if (y<75 && x>width-145 && x<width-80) { screen=Screen.INVENTORY; return true; }
+                if (y<75 && x>width-80) { screen=Screen.CRAFTING; return true; }
+                if (y>110 && y<170 && x>width-110) { saveWorld(true); return true; }
+                if (x<width*0.36f && y<190) {
+                    movementPointer=pointer; moveStartX=x; moveStartY=screenY;
+                    updateMovement(screenX,screenY); return true;
+                }
+                lookPointer=pointer; lastLookX=x; lastLookY=screenY; return true;
+            }
+            if (screen==Screen.INVENTORY) {
+                if (x>width/2f-200&&x<width/2f+200&&y>height/2f-95&&y<height/2f+100) {
+                    int col=MathUtils.clamp((int)((x-(width/2f-195))/65f),0,5);
+                    int row=MathUtils.clamp((int)((height/2f+82-y)/38f),0,5);
+                    int slot=row*6+col;
+                    if (slot<SurvivalSystems.Inventory.HOTBAR_SIZE) inventory.selectSlot(slot);
+                    status="Selected inventory slot "+(slot+1);
+                } else screen=Screen.WORLD;
                 return true;
             }
-            if (screenX < width * 0.36f && y < 190) {
-                movementPointer = pointer;
-                moveStartX = screenX;
-                moveStartY = screenY;
-                updateMovement(screenX, screenY);
+            if (screen==Screen.CRAFTING) {
+                int row=Math.round((height/2f+76-y)/35f);
+                List<SurvivalSystems.CraftingManager.Recipe> recipes=crafting.getRecipes();
+                if (row>=0&&row<recipes.size()) {
+                    SurvivalSystems.CraftingManager.Recipe recipe=recipes.get(row);
+                    if (crafting.craft(inventory,recipe.getOutputId())) status="Crafted "+recipe.getOutputId();
+                    else status="Missing ingredients or inventory full";
+                } else screen=Screen.WORLD;
                 return true;
             }
-
-            lookPointer = pointer;
-            lastLookX = screenX;
-            lastLookY = screenY;
+            if (screen==Screen.PAUSE) {
+                float cy=height/2f;
+                if (y>cy+55) screen=Screen.WORLD;
+                else if (y>cy) { saveWorld(true); }
+                else if (y>cy-55) { loadWorld(); }
+                else if (y>cy-110) screen=Screen.SETTINGS;
+                else if (y>cy-165) screen=Screen.TITLE;
+                else screen=Screen.WORLD;
+                return true;
+            }
+            if (screen==Screen.SETTINGS) {
+                if (y>height/2f-55&&y<height/2f+5) {
+                    fov=MathUtils.clamp(fov+(x<width/2f?-5f:5f),50f,100f);
+                    camera.fieldOfView=fov;
+                    camera.update();
+                } else screen=(screen==Screen.SETTINGS&&screen!=Screen.TITLE)?Screen.WORLD:Screen.TITLE;
+                return true;
+            }
+            if (screen==Screen.SERVERS) {
+                if (y>height/2f-95&&y<height/2f-35) openServerCheck();
+                else if (y<height/2f-100) screen=Screen.TITLE;
+                return true;
+            }
             return true;
         }
 
-        @Override
-        public boolean touchDragged(int screenX, int screenY, int pointer) {
-            if (pointer == movementPointer) {
-                updateMovement(screenX, screenY);
-                return true;
-            }
-            if (pointer == lookPointer) {
-                float dx = screenX - lastLookX;
-                float dy = screenY - lastLookY;
-                yaw -= dx * 0.22f;
-                pitch = MathUtils.clamp(pitch + dy * 0.20f, -78f, 78f);
-                lastLookX = screenX;
-                lastLookY = screenY;
-                updateCameraDirection();
-                return true;
+        private void updateMovement(int sx,int sy) {
+            moveStrafe=MathUtils.clamp((sx-moveStartX)/52f,-1f,1f);
+            moveForward=MathUtils.clamp((moveStartY-sy)/52f,-1f,1f);
+        }
+
+        @Override public boolean touchDragged(int screenX,int screenY,int pointer) {
+            if (screen!=Screen.WORLD) return false;
+            if (pointer==movementPointer) { updateMovement(screenX,screenY); return true; }
+            if (pointer==lookPointer) {
+                float dx=screenX-lastLookX,dy=screenY-lastLookY;
+                yaw-=dx*0.22f;
+                pitch=MathUtils.clamp(pitch+dy*0.20f,-78f,78f);
+                lastLookX=screenX; lastLookY=screenY;
+                updateCameraDirection(); return true;
             }
             return false;
         }
 
-        private void updateMovement(int screenX, int screenY) {
-            float width = Gdx.graphics.getWidth();
-            float height = Gdx.graphics.getHeight();
-            moveStrafe = MathUtils.clamp((screenX - moveStartX) / 52f, -1f, 1f);
-            moveForward = MathUtils.clamp((moveStartY - screenY) / 52f, -1f, 1f);
-        }
-
-        @Override
-        public boolean touchUp(int screenX, int screenY, int pointer, int button) {
-            if (pointer == movementPointer) {
-                movementPointer = -1;
-                moveForward = 0f;
-                moveStrafe = 0f;
+        @Override public boolean touchUp(int screenX,int screenY,int pointer,int button) {
+            if (pointer==movementPointer) {
+                movementPointer=-1; moveForward=0f; moveStrafe=0f;
             }
-            if (pointer == lookPointer) lookPointer = -1;
+            if (pointer==lookPointer) lookPointer=-1;
             return true;
         }
 
-        @Override
-        public boolean keyDown(int keycode) {
-            if (keycode == Input.Keys.ESCAPE || keycode == Input.Keys.BACK) {
-                status = "Local game running";
+        @Override public boolean keyDown(int keycode) {
+            if (keycode==Input.Keys.ESCAPE||keycode==Input.Keys.BACK) {
+                if (screen==Screen.WORLD) { saveWorld(false); screen=Screen.PAUSE; }
+                else if (screen==Screen.INVENTORY||screen==Screen.CRAFTING) screen=Screen.WORLD;
+                else screen=Screen.TITLE;
                 return true;
             }
-            if (keycode == Input.Keys.F) breakBlock();
-            if (keycode == Input.Keys.G) placeBlock();
+            if (screen==Screen.WORLD) {
+                if (keycode==Input.Keys.E) screen=Screen.INVENTORY;
+                if (keycode==Input.Keys.C) screen=Screen.CRAFTING;
+                if (keycode==Input.Keys.F) breakBlock();
+                if (keycode==Input.Keys.G) placeBlock();
+                if (keycode==Input.Keys.H) attackMob();
+                if (keycode>=Input.Keys.NUM_1&&keycode<=Input.Keys.NUM_9) inventory.selectSlot(keycode-Input.Keys.NUM_1);
+            }
             return false;
         }
     }

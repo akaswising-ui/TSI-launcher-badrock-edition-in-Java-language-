@@ -86,9 +86,14 @@ public final class WorldSaveCodec {
                 || data.selectedSlot < 0 || data.selectedSlot >= SurvivalSystems.Inventory.HOTBAR_SIZE) {
             throw new IOException("Inventory data in world save is invalid.");
         }
-        for (int count : data.inventoryCounts) {
+        for (int i=0;i<data.inventoryCounts.length;i++) {
+            int count=data.inventoryCounts[i];
             if (count < 0 || count > SurvivalSystems.Inventory.MAX_STACK) {
                 throw new IOException("World save contains an invalid item stack count.");
+            }
+            if (count>0 && (data.inventoryIds[i]==null
+                    || !data.inventoryIds[i].matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))) {
+                throw new IOException("World save contains an invalid item identifier.");
             }
         }
         if (data.mobs == null || data.mobs.size() > 2048) {

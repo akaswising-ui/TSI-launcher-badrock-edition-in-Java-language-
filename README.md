@@ -1,82 +1,40 @@
-# TSI Voxel
+# TSI Voxel — Modding Edition
 
-An original Java voxel sandbox game and modding SDK. The project is designed around easy third-party content creation and a future Bedrock-server-compatible multiplayer client.
+An independent Java voxel sandbox and third-party modding project.
 
-**This is not Minecraft, is not published by Mojang or Microsoft, and does not include Minecraft assets or source code.** "Minecraft Bedrock server compatibility" describes a target interoperability feature only.
+This project is not affiliated with, endorsed by, or associated with Minecraft, Mojang Studios, or Microsoft. It does not use Minecraft source code or proprietary game assets. It aims for familiar sandbox controls and gameplay concepts while keeping its own implementation, code, and visual identity.
 
-## Implemented now
+## Current build features
 
-- Java 17 game module using libGDX 1.14.2.
-- Android game entry point and desktop development launcher.
-- A generated 3D block world with visible-face mesh culling.
-- Keyboard movement and Android touch movement/look controls.
-- Block breaking and placement in the local prototype world.
-- Built-in block registry.
-- A third-party `.tmod` format with a manifest and JSON block definitions.
-- Android `.tmod` import button and local mod reload.
-- Unit tests for mod archive validation and the existing portable toolkit.
+- Java 17 + LibGDX voxel world for Android and desktop development.
+- First-person camera, touch look, virtual movement pad and keyboard controls.
+- Basic gravity, jump, block collision, fall damage and world boundaries.
+- Survival health and hunger, stamina/exhaustion, starvation and regeneration.
+- 36-slot inventory with a 9-slot hotbar, block drops and placement.
+- Basic crafting recipes for planks, sticks, crafting table and wooden tools.
+- Sheep, cows and zombies with simple wander/chase/attack behavior.
+- Local versioned world save/load including terrain, player, inventory and living mobs.
+- Third-party `.tmod` JSON block definitions.
+- Original main menu, pause, settings, inventory, crafting and server-check screens.
 
-## Modding: make a .tmod
+## Modding
 
-A `.tmod` file is a ZIP archive renamed to `.tmod`. It contains two JSON files:
+A `.tmod` is a ZIP archive with `mod.json` and `blocks.json`. The sample project is under `mods/example-ruby/`. At this stage mods can add data-defined colored blocks; scripts, custom textures, items, entities, recipes and a full public Java plugin API are still roadmap work.
 
-`mod.json`
+## Bedrock server compatibility
 
-    {
-      "id": "example.ruby",
-      "name": "Ruby Blocks",
-      "version": "1.0.0"
-    }
+The app includes a NetherNet capability metadata probe for a server's `/v1/join` endpoint. It does **not** yet perform authenticated Bedrock player login, WebRTC session negotiation, Bedrock packet synchronization or multiplayer gameplay. A metadata response is not a connected game session.
 
-`blocks.json`
-
-    {
-      "blocks": [
-        {
-          "id": "example:ruby_ore",
-          "name": "Ruby Ore",
-          "color": "#C83F62",
-          "hardness": 3.0
-        }
-      ]
-    }
-
-Zip those files at the archive root and name the archive `ruby-blocks.tmod`. On Android, tap **IMPORT MOD** and select the file. On desktop, put it in the game's local `mods/` folder and restart/reload the world. Mod blocks are registered as new block types; they are not Java Edition mods.
-
-## Bedrock server compatibility status
-
-**Not implemented in this game build.** The local world prototype does not yet log in to Bedrock servers.
-
-Modern Bedrock dedicated servers are moving from legacy RakNet to NetherNet/WebRTC. A complete client also needs versioned Bedrock packet codecs, NetherNet signalling/data channels, authenticated player identity assertions, login, encryption, chunk/entity/inventory synchronization, and protocol-version tests. The project keeps this separate from rendering and mod loading so a future transport implementation cannot corrupt the local game engine.
-
-See [docs/BEDROCK_NETWORK.md](docs/BEDROCK_NETWORK.md).
+Modern Bedrock dedicated-server networking uses NetherNet/WebRTC. A complete client requires SDP offer/answer signalling, data channels, signed identity assertions, account authentication, versioned Bedrock packet codecs and full world/entity/inventory replication. See `docs/BEDROCK_NETWORK.md`.
 
 ## Build
 
-Requirements:
-- JDK 17
-- Android SDK Platform 36 and Build Tools 36.0.0
-- Gradle 9.6.0
+Requirements: JDK 17, Android SDK Platform 36, Build Tools 36.0.0 and Gradle 9.6.0.
 
-Run Java SDK tests:
+- `gradle :core:test`
+- `gradle :game:test`
+- `gradle :app:assembleDebug`
+- `gradle :desktop:run`
 
-    gradle :core:test
+APK: `app/build/outputs/apk/debug/app-debug.apk`.
 
-Build Android debug APK:
-
-    gradle :app:assembleDebug
-
-APK output:
-
-    app/build/outputs/apk/debug/app-debug.apk
-
-Run the desktop developer build:
-
-    gradle :desktop:run
-
-## Modules
-
-- `app/`: Android game activity and mod import through the Storage Access Framework.
-- `game/`: LibGDX voxel renderer, world, input and block registry.
-- `core/`: portable mod archive SDK and validation.
-- `desktop/`: LWJGL3 desktop development launcher.
