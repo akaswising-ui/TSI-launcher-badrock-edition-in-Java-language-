@@ -519,7 +519,8 @@ public final class VoxelGame extends ApplicationAdapter {
             font.draw(batch,"Tap an item row to select a hotbar slot",width/2f-180,height/2f+118);
             for (int i=0;i<SurvivalSystems.Inventory.SIZE;i++) {
                 int col=i%6,row=i/6;
-                int x=width/2-195+col*65,y=(int)(height/2+82-row*38);
+                float x=width/2f-195f+col*65f;
+                float y=height/2f+82f-row*38f;
                 String id=inventory.getItemId(i);
                 String label=id==null?"Empty":id.substring(id.indexOf(':')+1);
                 font.draw(batch,(i+1)+". "+label+" x"+inventory.getCount(i),x,y);
