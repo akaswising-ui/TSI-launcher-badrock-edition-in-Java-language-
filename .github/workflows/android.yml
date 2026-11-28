@@ -38,6 +38,9 @@ jobs:
       - name: Run Java SDK tests
         run: gradle :core:test
 
+      - name: Run game module tests
+        run: gradle :game:test
+
       - name: Build Android debug APK
         run: gradle :app:assembleDebug
 
