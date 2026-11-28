@@ -119,6 +119,13 @@ public final class BlockRegistry {
 
 
 
+        // Populate the renderer-facing numeric registry with every generated block variant.
+        for (BlockCatalog.BlockDefinition definition : BlockCatalog.all()) {
+            if (byName.containsKey(definition.getId())) continue;
+            registerBuiltin(definition.getId(), definition.getDisplayName(), definition.getRgba(),
+                    definition.getHardness(), definition.getTextureTile(),
+                    definition.isFluid(), definition.isTransparent());
+        }
     }
 
     public int registerModBlock(VoxelModLoader.ModBlock block) {
