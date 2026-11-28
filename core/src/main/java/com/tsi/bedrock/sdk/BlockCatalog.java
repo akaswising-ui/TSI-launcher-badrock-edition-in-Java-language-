@@ -56,7 +56,8 @@ public final class BlockCatalog {
         Map<String,BlockDefinition> blocks=new LinkedHashMap<>();
         addMany(blocks,Category.NATURAL,0xFF777777,1.0f,3,
                 "stone","dirt","coarse_dirt","rooted_dirt","grass_block","podzol","mycelium",
-                "sand","red_sand","gravel","clay","mud","packed_mud","snow","snow_block",
+                "sand","red_sand","gravel","clay","mud","packed_mud","terracotta","snow","snow_block",
+                "stone_bricks","red_sandstone","prismarine_bricks","nether_quartz_block","quartz_block",
                 "ice","packed_ice","blue_ice","moss_block","moss_carpet","dripstone_block",
                 "pointed_dripstone","calcite","tuff","smooth_basalt","bedrock","cobblestone",
                 "mossy_cobblestone","andesite","diorite","granite","polished_andesite",
@@ -210,6 +211,8 @@ public final class BlockCatalog {
         // Farm, ocean, cave and biome-specific blocks.
         addMany(blocks,Category.NATURAL,0xFF537A50,0.5f,6,
                 "mangrove_roots","muddy_mangrove_roots","mangrove_propagule","cherry_sapling",
+                "terracotta","red_sandstone","stone_bricks","oak_log","oak_planks","birch_log",
+                "spruce_log","jungle_log","acacia_log","dark_oak_log","mangrove_log","cherry_log",
                 "azalea","flowering_azalea","azalea_leaves","flowering_azalea_leaves",
                 "spore_blossom","hanging_roots","rooted_dirt","dripstone_block","pointed_dripstone",
                 "lush_cave_moss","moss_block","moss_carpet","glow_lichen","cave_vines",
