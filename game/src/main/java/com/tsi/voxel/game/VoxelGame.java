@@ -46,6 +46,8 @@ public final class VoxelGame extends ApplicationAdapter {
             "#ifdef GL_ES\nprecision mediump float;\n#endif\nuniform sampler2D u_texture;\n"
             + "varying vec4 v_color;\nvarying vec2 v_texCoord;\n"
             + "void main(){gl_FragColor=texture2D(u_texture,v_texCoord)*v_color;}";
+    private static final float[] MOB_LEG_X = {-0.25f,0.25f,-0.25f,0.25f};
+    private static final float[] MOB_LEG_Z = {-0.22f,-0.22f,0.22f,0.22f};
 
     private enum Screen { TITLE, MODE_SELECT, LAN, WORLD, INVENTORY, CRAFTING, PAUSE, SETTINGS, SERVERS }
     private Screen screen=Screen.TITLE;
@@ -456,13 +458,12 @@ public final class VoxelGame extends ApplicationAdapter {
             mobShapes.box(x-head/2f,y+height*0.70f,z-head/2f,head,height*0.25f,head);
             mobShapes.setColor(0.24f,0.22f,0.20f,1f);
             float legW=width*0.20f, legH=height*0.34f;
-            float[] legX={-width*0.25f,width*0.25f,-width*0.25f,width*0.25f};
-            float[] legZ={-width*0.22f,-width*0.22f,width*0.22f,width*0.22f};
             for(int leg=0;leg<4;leg++) {
                 float swing=(leg%2==0)?gait:-gait;
-                float legY=y+Math.max(0f,swing);
-                mobShapes.box(x+legX[leg]-legW/2f,legY,z+legZ[leg]-legW/2f,
-                        legW,legH-Math.abs(swing)*0.5f,legW);
+                float legY=y+0.08f+swing*0.35f;
+                mobShapes.box(x+MOB_LEG_X[leg]*width-legW/2f,legY,
+                        z+MOB_LEG_Z[leg]*width-legW/2f,
+                        legW,legH-Math.abs(swing)*0.25f,legW);
             }
             if(temperament==CreatureSystems.Temperament.HOSTILE) {
                 mobShapes.setColor(0.92f,0.24f,0.18f,1f);
