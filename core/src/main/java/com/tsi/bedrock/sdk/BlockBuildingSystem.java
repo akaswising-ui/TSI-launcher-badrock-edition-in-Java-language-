@@ -131,11 +131,10 @@ public final class BlockBuildingSystem {
         return id.contains("pressure_plate")||id.contains("carpet")||id.contains("crop")
                 ||id.contains("sapling")||id.contains("rail")||id.contains("redstone_wire")
                 ||id.contains("flower")||id.contains("mushroom")||id.contains("fungus")
-                ||id.contains("candle")||id.contains("coral")||id.endsWith("_sign")
-                ||id.endsWith("_hanging_sign");
+                ||id.contains("candle")||id.contains("coral");
     }
     private static boolean needsWallSupport(String id) {
-        return id.contains("button")||id.endsWith("_lever")||id.contains("ladder")
+        return id.contains("button")||id.endsWith("_lever")||id.endsWith(":lever")||id.contains("ladder")
                 ||id.contains("wall_sign")||id.contains("wall_banner");
     }
     private static boolean hasFloorSupport(WorldAccess world,int x,int y,int z) {
