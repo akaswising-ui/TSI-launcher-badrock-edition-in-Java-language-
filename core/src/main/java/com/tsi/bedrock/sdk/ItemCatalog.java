@@ -171,13 +171,27 @@ public final class ItemCatalog {
         register(c, "tsi:stone_pickaxe", "Stone Pickaxe", Category.TOOL, 1, 131, 0, 3f, 0, 0, 4f, null);
         register(c, "tsi:iron_pickaxe", "Iron Pickaxe", Category.TOOL, 1, 250, 0, 4f, 0, 0, 6f, null);
         register(c, "tsi:diamond_pickaxe", "Diamond Pickaxe", Category.TOOL, 1, 1561, 0, 5f, 0, 0, 8f, null);
+        register(c, "tsi:netherite_pickaxe", "Netherite Pickaxe", Category.TOOL, 1, 2031, 0, 6f, 0, 0, 9f, null);
         register(c, "tsi:wooden_axe", "Wooden Axe", Category.TOOL, 1, 59, 0, 4f, 0, 0, 3f, null);
         register(c, "tsi:stone_axe", "Stone Axe", Category.TOOL, 1, 131, 0, 5f, 0, 0, 4f, null);
         register(c, "tsi:iron_axe", "Iron Axe", Category.TOOL, 1, 250, 0, 6f, 0, 0, 6f, null);
+        register(c, "tsi:diamond_axe", "Diamond Axe", Category.TOOL, 1, 1561, 0, 7f, 0, 0, 8f, null);
+        register(c, "tsi:netherite_axe", "Netherite Axe", Category.TOOL, 1, 2031, 0, 8f, 0, 0, 9f, null);
+        register(c, "tsi:wooden_shovel", "Wooden Shovel", Category.TOOL, 1, 59, 0, 2f, 0, 0, 2f, null);
+        register(c, "tsi:stone_shovel", "Stone Shovel", Category.TOOL, 1, 131, 0, 3f, 0, 0, 4f, null);
+        register(c, "tsi:iron_shovel", "Iron Shovel", Category.TOOL, 1, 250, 0, 4f, 0, 0, 6f, null);
+        register(c, "tsi:diamond_shovel", "Diamond Shovel", Category.TOOL, 1, 1561, 0, 5f, 0, 0, 8f, null);
+        register(c, "tsi:netherite_shovel", "Netherite Shovel", Category.TOOL, 1, 2031, 0, 6f, 0, 0, 9f, null);
+        register(c, "tsi:wooden_hoe", "Wooden Hoe", Category.TOOL, 1, 59, 0, 1f, 0, 0, 2f, null);
+        register(c, "tsi:stone_hoe", "Stone Hoe", Category.TOOL, 1, 131, 0, 1f, 0, 0, 4f, null);
+        register(c, "tsi:iron_hoe", "Iron Hoe", Category.TOOL, 1, 250, 0, 1f, 0, 0, 6f, null);
+        register(c, "tsi:diamond_hoe", "Diamond Hoe", Category.TOOL, 1, 1561, 0, 1f, 0, 0, 8f, null);
+        register(c, "tsi:netherite_hoe", "Netherite Hoe", Category.TOOL, 1, 2031, 0, 1f, 0, 0, 9f, null);
         register(c, "tsi:wooden_sword", "Wooden Sword", Category.WEAPON, 1, 59, 0, 4f, 0, 0, 1f, null);
         register(c, "tsi:stone_sword", "Stone Sword", Category.WEAPON, 1, 131, 0, 5f, 0, 0, 1f, null);
         register(c, "tsi:iron_sword", "Iron Sword", Category.WEAPON, 1, 250, 0, 6f, 0, 0, 1f, null);
         register(c, "tsi:diamond_sword", "Diamond Sword", Category.WEAPON, 1, 1561, 0, 7f, 0, 0, 1f, null);
+        register(c, "tsi:netherite_sword", "Netherite Sword", Category.WEAPON, 1, 2031, 0, 8f, 0, 0, 1f, null);
         register(c, "tsi:fishing_rod", "Fishing Rod", Category.TOOL, 1, 64, 0, 0f, 0, 0, 1f, null);
         register(c, "tsi:shears", "Shears", Category.TOOL, 1, 238, 0, 1f, 0, 0, 4f, null);
         register(c, "tsi:bow", "Bow", Category.WEAPON, 1, 384, 0, 6f, 0, 0, 1f, null);
@@ -201,6 +215,10 @@ public final class ItemCatalog {
         register(c, "tsi:diamond_chestplate", "Diamond Chestplate", Category.ARMOR, 1, 528, 8, 0f, 0, 0, 0f, ArmorSlot.CHEST);
         register(c, "tsi:diamond_leggings", "Diamond Leggings", Category.ARMOR, 1, 495, 6, 0f, 0, 0, 0f, ArmorSlot.LEGS);
         register(c, "tsi:diamond_boots", "Diamond Boots", Category.ARMOR, 1, 429, 3, 0f, 0, 0, 0f, ArmorSlot.FEET);
+        register(c, "tsi:netherite_helmet", "Netherite Helmet", Category.ARMOR, 1, 407, 3, 0f, 0, 0, 0f, ArmorSlot.HEAD);
+        register(c, "tsi:netherite_chestplate", "Netherite Chestplate", Category.ARMOR, 1, 592, 8, 0f, 0, 0, 0f, ArmorSlot.CHEST);
+        register(c, "tsi:netherite_leggings", "Netherite Leggings", Category.ARMOR, 1, 555, 6, 0f, 0, 0, 0f, ArmorSlot.LEGS);
+        register(c, "tsi:netherite_boots", "Netherite Boots", Category.ARMOR, 1, 481, 3, 0f, 0, 0, 0f, ArmorSlot.FEET);
     }
 
     private static void addFoodAndMaterials(ItemCatalog c) {
@@ -266,6 +284,24 @@ public final class ItemCatalog {
         register(c, "tsi:porkchop", "Raw Porkchop", Category.FOOD, 64, 0, 0, 0f, 3, 0, 0f, null);
         register(c, "tsi:feather", "Feather", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:gunpowder", "Gunpowder", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:netherite_scrap", "Netherite Scrap", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:netherite_ingot", "Netherite Ingot", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:ancient_debris", "Ancient Debris", Category.ORE, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:sweet_berries", "Sweet Berries", Category.FOOD, 64, 0, 0, 0f, 2, 0, 0f, null);
+        register(c, "tsi:bamboo", "Bamboo", Category.CROP, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:flower", "Flower", Category.CROP, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:slimeball", "Slimeball", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:torchflower_seeds", "Torchflower Seeds", Category.CROP, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:phantom_membrane", "Phantom Membrane", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:ink_sac", "Ink Sac", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:glow_ink_sac", "Glow Ink Sac", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:prismarine_shard", "Prismarine Shard", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:prismarine_crystals", "Prismarine Crystals", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:nautilus_shell", "Nautilus Shell", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:heart_of_the_sea", "Heart of the Sea", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:totem_of_undying", "Totem of Undying", Category.UTILITY, 1, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:wind_charge", "Wind Charge", Category.UTILITY, 64, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:breeze_rod", "Breeze Rod", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
     }
 
     private static void block(ItemCatalog c, String id, String name) {
