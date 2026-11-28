@@ -44,13 +44,74 @@ public final class VoxelWorld implements Disposable {
     }
 
     private final BlockRegistry registry;
+    private final WorldSystems.Dimension dimension;
     private final int[][][] blocks = new int[WIDTH][HEIGHT][DEPTH];
     private final ChunkMesh[][] chunks = new ChunkMesh[WIDTH/CHUNK_SIZE][DEPTH/CHUNK_SIZE];
 
     public VoxelWorld(BlockRegistry registry) {
+        this(registry, WorldSystems.Dimension.OVERWORLD);
+    }
+
+    public VoxelWorld(BlockRegistry registry, WorldSystems.Dimension dimension) {
+        if (registry == null || dimension == null) throw new IllegalArgumentException("Registry and dimension are required.");
         this.registry = registry;
-        generateTerrain();
+        this.dimension = dimension;
+        if (dimension == WorldSystems.Dimension.OVERWORLD) generateTerrain();
+        else generateDimensionTerrain();
         rebuildAllChunks();
+    }
+
+    public WorldSystems.Dimension getDimension() { return dimension; }
+
+    private void generateDimensionTerrain() {
+        if (dimension == WorldSystems.Dimension.NETHER) generateNetherTerrain();
+        else generateEndTerrain();
+    }
+
+    private void generateNetherTerrain() {
+        int bedrock=registry.getNumericId("tsi:bedrock");
+        int netherrack=registry.getNumericId("tsi:netherrack");
+        int quartz=registry.getNumericId("tsi:quartz_ore");
+        int lava=registry.getNumericId("tsi:lava");
+        int soulSand=registry.getNumericId("tsi:soul_sand");
+        int glowstone=registry.getNumericId("tsi:glowstone");
+        for (int x=0;x<WIDTH;x++) for (int z=0;z<DEPTH;z++) {
+            blocks[x][0][z]=bedrock;
+            for (int y=1;y<HEIGHT-4;y++) {
+                int hash=terrainHash(x*19349663+y*83492791+z*297121507);
+                if (y>3 && y<HEIGHT-7 && WorldSystems.isCave(DEFAULT_SEED^0x4E45544845524CL,x,y,z,HEIGHT-2)) {
+                    continue;
+                }
+                int id=netherrack;
+                if (y>5 && (hash&255)<7) id=quartz;
+                if (y==3 && (hash&31)<5) id=lava;
+                if (y==2 && (hash&127)<4) id=soulSand;
+                if (y==HEIGHT-8 && (hash&63)<4) id=glowstone;
+                blocks[x][y][z]=id;
+            }
+        }
+    }
+
+    private void generateEndTerrain() {
+        int endStone=registry.getNumericId("tsi:end_stone");
+        int obsidian=registry.getNumericId("tsi:obsidian");
+        int[][] centers={{16,16,10},{4,6,4},{27,5,4},{5,27,3},{28,27,4}};
+        for (int x=0;x<WIDTH;x++) for (int z=0;z<DEPTH;z++) {
+            for (int[] center:centers) {
+                int dx=x-center[0],dz=z-center[1];
+                int distanceSquared=dx*dx+dz*dz;
+                if (distanceSquared>center[2]*center[2]) continue;
+                int variation=terrainHash(x*73+z*193)&3;
+                int surface=12+variation-(distanceSquared>center[2]*center[2]*3/4?2:0);
+                for (int y=5;y<=surface;y++) blocks[x][y][z]=endStone;
+            }
+        }
+        int[][] pillars={{10,10},{22,10},{10,22},{22,22}};
+        for (int[] pillar:pillars) {
+            int x=pillar[0],z=pillar[1];
+            int ground=blocks[x][13][z]==0?12:13;
+            for (int y=ground+1;y<Math.min(HEIGHT-4,ground+8);y++) blocks[x][y][z]=obsidian;
+        }
     }
 
     private void generateTerrain() {
@@ -208,6 +269,9 @@ public final class VoxelWorld implements Disposable {
             setGeneratedBlock(x+dx,y+4,z,obsidian);
         }
         setGeneratedBlock(x,y+1,z-1,netherrack);
+        int portal=registry.getNumericId("tsi:nether_portal");
+        setGeneratedBlock(x,y+2,z,portal);
+        setGeneratedBlock(x,y+3,z,portal);
     }
 
     private void placeMineSupport(int x,int z,int y) {
@@ -256,11 +320,12 @@ public final class VoxelWorld implements Disposable {
 
     public int getTopSolidY(int x,int z) {
         if (x<0 || x>=WIDTH || z<0 || z>=DEPTH) return 0;
-        for (int y=HEIGHT-1;y>=0;y--) if (isSolid(x,y,z)) return y;
+        for (int y=HEIGHT-4;y>=0;y--) if (isSolid(x,y,z)) return y;
         return 0;
     }
 
     public WorldSystems.Biome getBiome(int x,int z) {
+        if (dimension!=WorldSystems.Dimension.OVERWORLD) return WorldSystems.Biome.MOUNTAINS;
         return WorldSystems.sampleColumn(DEFAULT_SEED,x,z,HEIGHT,SEA_LEVEL).getBiome();
     }
 
