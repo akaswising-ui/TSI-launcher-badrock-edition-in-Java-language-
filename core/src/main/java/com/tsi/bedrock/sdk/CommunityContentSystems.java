@@ -107,7 +107,11 @@ public final class CommunityContentSystems {
         public synchronized List<PackManifest> enabled(PackType type) {
             List<Entry> entries=new ArrayList<>();
             for(Entry entry:packs.values()) if(entry.enabled&&entry.manifest.type==type) entries.add(entry);
-            entries.sort(Comparator.comparingInt(value->value.priority));
+            Collections.sort(entries,new Comparator<Entry>() {
+                @Override public int compare(Entry first,Entry second) {
+                    return Integer.compare(first.priority,second.priority);
+                }
+            });
             List<PackManifest> result=new ArrayList<>();
             for(Entry entry:entries) result.add(entry.manifest);
             return Collections.unmodifiableList(result);
