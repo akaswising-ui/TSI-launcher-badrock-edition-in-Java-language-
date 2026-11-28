@@ -89,7 +89,7 @@ public final class CreatureSystems {
 
     public static final class Creature {
         private final Definition definition;
-        private final String ownerId;
+        private String ownerId;
         private float x;
         private float y;
         private float z;
@@ -146,6 +146,7 @@ public final class CreatureSystems {
             int successThreshold = getKind() == MobKind.WOLF ? 35 : 45;
             if (chance >= successThreshold) return false;
             tamed = true;
+            ownerId = playerId;
             sitting = false;
             return true;
         }
@@ -385,11 +386,9 @@ public final class CreatureSystems {
             case GOAT:
             case LLAMA:
             case TRADER_LLAMA:
-            case CAVE_SPIDER:
             case ENDERMAN:
             case PIGLIN:
             case ZOMBIFIED_PIGLIN:
-            case PIGLIN_BRUTE:
             case STRIDER:
             case POLAR_BEAR:
                 return Temperament.NEUTRAL;
@@ -426,6 +425,8 @@ public final class CreatureSystems {
             case ILLUSIONER:
             case GIANT:
             case SPIDER:
+            case CAVE_SPIDER:
+            case PIGLIN_BRUTE:
                 return Temperament.HOSTILE;
             default:
                 return Temperament.PASSIVE;
