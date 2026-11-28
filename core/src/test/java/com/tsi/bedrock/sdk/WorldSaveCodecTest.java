@@ -34,6 +34,7 @@ public class WorldSaveCodecTest {
     @Test
     public void versionTwoPersistsTimeDimensionAndWeather() throws Exception {
         WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.version = 2;
         data.worldWidth = 2; data.worldHeight = 2; data.worldDepth = 2;
         data.blocks = new int[8];
         data.inventoryIds = new String[36];
@@ -44,7 +45,7 @@ public class WorldSaveCodecTest {
         data.weatherTicksUntilChange = 900L;
         data.weatherTransition = 4L;
         WorldSaveCodec.SaveData decoded = WorldSaveCodec.decode(WorldSaveCodec.encode(data));
-        assertEquals(WorldSaveCodec.SAVE_VERSION, decoded.version);
+        assertEquals(2, decoded.version);
         assertEquals(26000L, decoded.totalWorldTicks);
         assertEquals("NETHER", decoded.dimension);
         assertEquals("THUNDER", decoded.weather);
