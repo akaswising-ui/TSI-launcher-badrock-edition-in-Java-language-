@@ -112,6 +112,9 @@ public final class SurvivalSystems {
             }
             if (amount==0) { itemIds[slot]=null; counts[slot]=0; return; }
             requireItemId(itemId);
+            if(amount>ItemCatalog.standard().getMaxStack(itemId)) {
+                throw new IllegalArgumentException("Item exceeds its catalogue stack limit.");
+            }
             itemIds[slot]=itemId;
             counts[slot]=amount;
         }
@@ -133,16 +136,17 @@ public final class SurvivalSystems {
             requireItemId(itemId);
             if (amount <= 0) return 0;
             int remaining = amount;
+            int stackLimit=ItemCatalog.standard().getMaxStack(itemId);
             for (int i = 0; i < SIZE && remaining > 0; i++) {
-                if (itemId.equals(itemIds[i]) && counts[i] < MAX_STACK) {
-                    int moved = Math.min(remaining, MAX_STACK - counts[i]);
+                if (itemId.equals(itemIds[i]) && counts[i] < stackLimit) {
+                    int moved = Math.min(remaining, stackLimit - counts[i]);
                     counts[i] += moved;
                     remaining -= moved;
                 }
             }
             for (int i = 0; i < SIZE && remaining > 0; i++) {
                 if (itemIds[i] == null || counts[i] <= 0) {
-                    int moved = Math.min(remaining, MAX_STACK);
+                    int moved = Math.min(remaining, stackLimit);
                     itemIds[i] = itemId;
                     counts[i] = moved;
                     remaining -= moved;
