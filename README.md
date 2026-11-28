@@ -4,7 +4,7 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 ## Development build
 
-- App version: **0.6.3**
+- App version: **0.6.4**
 - Java 17 + LibGDX renderer
 - Android debug APK and desktop developer JAR
 - Android ABIs: arm64-v8a and armeabi-v7a
@@ -27,7 +27,11 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 - Separate Nether terrain with generated fortress and bastion templates.
 - End islands, obsidian pillars and End City templates.
 - Persistent day/night clock and seeded clear/rain/thunder weather.
-- Separate saves by dimension and game mode, with version 1 and 2 saves still readable.
+- Chunk-backed world at 16×16 blocks per chunk and Y=-64..319, generated deterministically from a saved world seed across positive and negative coordinates.
+- Player movement streams a 5×5 chunk area around the player; chunk meshes are created and disposed as the player explores.
+- Version 4 saves store the seed and sparse block edits rather than serializing every generated terrain block. Legacy version 1-3 finite-world saves are imported into the new chunk world.
+- Separate saves by dimension and game mode, including player position, inventory, environment, mobs and gamerule settings.
+- In-game Bedrock-style world rules screen with 32 boolean rules, 5 integer rules and the player-waypoint setting.
 
 ## Blocks, items and crafting
 
@@ -50,7 +54,8 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 ## Automation and survival systems
 
-- Health, hunger, exhaustion, starvation, healing, respawn and fall damage.
+- Health, hunger, exhaustion, starvation, healing, respawn and fall damage; natural regeneration and fall damage can be controlled by world rules.
+- Implemented live rule hooks include daylight/weather cycle, mob spawning and drops, tile drops, coordinates/day display and natural regeneration. Other catalogued rules are saved and editable but need their matching simulation subsystems before they affect gameplay.
 - Core armor mitigation, item durability, XP levels, enchanting, smelting/fuel and brewing systems.
 - Crop growth/harvest, storage containers, doors and fishing loot tables.
 - Redstone circuit API for wire attenuation, repeaters, comparators, observers, target pulses, lamps, doors, pistons, hoppers, dispensers, droppers and automation triggers.
@@ -67,8 +72,10 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 This is an expanded prototype, not a complete Minecraft replacement.
 
-- The active game renderer is still finite at **32 x 32 x 32**. A separate tested ChunkSystems core API now generates deterministic 16×384 chunks (Y=-64..319) in all three dimensions, supports negative coordinates, streams a bounded set around a target position and exports block edits. It is not yet wired into VoxelGame's renderer, collision, live saves or mob spawning, so the playable world is not infinite yet.
-- Large-world lighting, full Bedrock terrain parity, all structure placements across chunk borders and legacy save migration remain unfinished.
+- The active game now uses the chunk generator for rendering, collision, raycasting, block edits, movement streaming and version 4 sparse saves. The generated coordinate range is bounded by the game's ±30,000,000 block safety limit; this is not a claim of exact Bedrock world-generation parity.
+- Chunk generation uses deterministic local terrain and structure templates. Cross-chunk structure placement, lighting propagation, full biome decoration, fluid simulation and Bedrock-exact terrain/structure distributions remain unfinished.
+- Version 4 save files keep a sparse list of up to 1,000,000 changed blocks in one JSON save (64 MiB safety ceiling). This is persistent chunk editing, not yet a separate region-file database or an unlimited-size storage backend.
+- The in-game world-rules screen exposes the public Bedrock-style gamerule catalogue (32 booleans, 5 integer rules and playerwaypoints). Only the rules listed above with live hooks affect current gameplay; rules for absent systems such as command blocks, full fire/fluid, TNT, PvP, projectiles and mob griefing are stored but do not yet have complete behavior.
 - The renderer now generates one distinct 16×16 procedural tile for each registered block ID (atlas capacity 2048). These are unique generated pixel-art variations, not 800 hand-painted production textures or full block-state coverage.
 - The creature catalogue remains 80+ definitions. Rendering now uses basic articulated multi-part primitive models and a procedural leg gait; these are not unique species-specific models. Detailed geometry, textures, rigged animation, navigation, boss fights and full AI remain unfinished.
 - Station sessions currently retain fuel/brewing charges only in the active app process; block-entity station data is not yet included in world saves.
