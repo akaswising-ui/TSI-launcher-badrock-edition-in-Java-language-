@@ -436,7 +436,7 @@ public final class VoxelGame extends ApplicationAdapter {
 
     private void loadWorld() {
         try {
-            FileHandle file=Gdx.files.local("saves/default-world.json");
+            FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)+".json");
             if (!file.exists()) return;
             WorldSaveCodec.SaveData data=WorldSaveCodec.decode(file.readString("UTF-8"));
             if (data.version>=2 && !activeDimension.name().equals(data.dimension)) {
