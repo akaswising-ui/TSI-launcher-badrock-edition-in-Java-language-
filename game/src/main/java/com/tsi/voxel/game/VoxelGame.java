@@ -16,6 +16,8 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
 import com.tsi.bedrock.sdk.SurvivalSystems;
+import com.tsi.bedrock.sdk.CraftingSystems;
+import com.tsi.bedrock.sdk.BlockPlacementRules;
 import com.tsi.bedrock.sdk.CreatureSystems;
 import com.tsi.bedrock.sdk.GameplayModes;
 import com.tsi.bedrock.sdk.ItemCatalog;
@@ -68,7 +70,10 @@ public final class VoxelGame extends ApplicationAdapter {
     private GameplayModes.Session gameMode=new GameplayModes.Session();
     private GameplayModes.Mode selectedMode=GameplayModes.Mode.SURVIVAL;
     private int creativeCatalogPage;
-    private final SurvivalSystems.CraftingManager crafting=new SurvivalSystems.CraftingManager();
+    private final CraftingSystems crafting=CraftingSystems.standard();
+    private CraftingSystems.Station craftingStation=CraftingSystems.Station.PLAYER;
+    private int craftingPage;
+    private static final int CRAFTING_PAGE_SIZE=6;
     private final WorldSystems.WorldClock worldClock=new WorldSystems.WorldClock();
     private final WorldSystems.WeatherCycle weatherCycle=
             new WorldSystems.WeatherCycle(VoxelWorld.DEFAULT_SEED);
@@ -486,6 +491,14 @@ public final class VoxelGame extends ApplicationAdapter {
                     ?"Adventure mode requires the correct tool":"Block cannot be broken in this mode";
             return;
         }
+        String brokenId=type.getId();
+        if(BlockPlacementRules.isDoor(brokenId)) {
+            if(world.getBlock(hit.x,hit.y+1,hit.z)==blocks.getNumericId(brokenId)) {
+                world.setBlock(hit.x,hit.y+1,hit.z,0);
+            } else if(world.getBlock(hit.x,hit.y-1,hit.z)==blocks.getNumericId(brokenId)) {
+                world.setBlock(hit.x,hit.y-1,hit.z,0);
+            }
+        }
         world.setBlock(hit.x,hit.y,hit.z,0);
         if(!gameMode.isCreative()) {
             int received=inventory.add(type.getId(),1);
@@ -506,12 +519,33 @@ public final class VoxelGame extends ApplicationAdapter {
             status="Adventure mode: this item is not marked placeable";
             return;
         }
-        if(world.getBlock(hit.previousX,hit.previousY,hit.previousZ)!=0) return;
-        if(!gameMode.isSpectator() && collides(hit.previousX+0.5f,camera.position.y,hit.previousZ+0.5f)) {
+        final int targetX=hit.previousX, targetY=hit.previousY, targetZ=hit.previousZ;
+        BlockPlacementRules.Face clickedFace=BlockPlacementRules.Face.fromOffset(
+                hit.previousX-hit.x,hit.previousY-hit.y,hit.previousZ-hit.z);
+        BlockPlacementRules.Result placement=BlockPlacementRules.validate(
+                itemId,targetX,targetY,targetZ,clickedFace,0,VoxelWorld.HEIGHT-1,
+                new BlockPlacementRules.World() {
+                    @Override public boolean isSolid(int x,int y,int z) {
+                        return world.isSolid(x,y,z);
+                    }
+                    @Override public String getBlockId(int x,int y,int z) {
+                        int id=world.getBlock(x,y,z);
+                        BlockRegistry.BlockType type=blocks.get(id);
+                        return type==null?null:type.getId();
+                    }
+                });
+        if(!placement.isAllowed()) { status=placement.getReason(); return; }
+        if(!gameMode.isSpectator() && collides(targetX+0.5f,camera.position.y,targetZ+0.5f)) {
             status="Cannot place a block inside the player";
             return;
         }
-        world.setBlock(hit.previousX,hit.previousY,hit.previousZ,blockId);
+        if(placement.requiresUpperBlock()
+                && collides(targetX+0.5f,camera.position.y,targetZ+0.5f)) {
+            status="Cannot place a door inside the player";
+            return;
+        }
+        world.setBlock(targetX,targetY,targetZ,blockId);
+        if(placement.requiresUpperBlock()) world.setBlock(targetX,targetY+1,targetZ,blockId);
         if(gameMode.consumesPlacedBlocks()) inventory.removeSelected(1);
         if(gameMode.usesHunger()) stats.addExhaustion(0.05f);
         status="Block placed";
@@ -995,14 +1029,37 @@ public final class VoxelGame extends ApplicationAdapter {
                 }
             }
         } else if (screen==Screen.CRAFTING) {
-            font.draw(batch,"Tap a recipe to craft it from your inventory",width/2f-180,height/2f+112);
-            int row=0;
-            for (SurvivalSystems.CraftingManager.Recipe recipe:crafting.getRecipes()) {
+            List<CraftingSystems.Recipe> recipes=crafting.getRecipes(craftingStation);
+            int pages=Math.max(1,(recipes.size()+CRAFTING_PAGE_SIZE-1)/CRAFTING_PAGE_SIZE);
+            craftingPage=MathUtils.clamp(craftingPage,0,pages-1);
+            font.getData().setScale(0.78f);
+            font.draw(batch,"RECIPE BOOK • "+(craftingStation==CraftingSystems.Station.PLAYER
+                    ?"2x2 INVENTORY":"3x3 CRAFTING TABLE")+" • PAGE "+(craftingPage+1)+"/"+pages,
+                    width/2f-205,height/2f+119);
+            font.getData().setScale(0.68f);
+            int start=craftingPage*CRAFTING_PAGE_SIZE;
+            for(int row=0;row<CRAFTING_PAGE_SIZE;row++) {
+                int index=start+row;
+                if(index>=recipes.size()) break;
+                CraftingSystems.Recipe recipe=recipes.get(index);
                 String label=recipe.getOutputId().substring(recipe.getOutputId().indexOf(':')+1);
-                font.draw(batch,(crafting.canCraft(inventory,recipe.getOutputId())?"[READY] ":"[NEED] ")
-                        +label+" x"+recipe.getOutputCount(),width/2f-180,height/2f+76-row*35);
-                row++;
+                String state=crafting.canCraft(inventory,recipe.getOutputId(),craftingStation)?"[READY] ":"[NEED] ";
+                font.draw(batch,state+label+" x"+recipe.getOutputCount(),
+                        width/2f-195,height/2f+82-row*30);
+                StringBuilder ingredients=new StringBuilder();
+                for(java.util.Map.Entry<String,Integer> ingredient:recipe.getIngredients().entrySet()) {
+                    if(ingredients.length()>0) ingredients.append(" + ");
+                    String name=ingredient.getKey().substring(ingredient.getKey().indexOf(':')+1);
+                    ingredients.append(name).append(" x").append(ingredient.getValue());
+                }
+                font.draw(batch,ingredients.toString(),width/2f-175,height/2f+67-row*30);
             }
+            font.getData().setScale(0.9f);
+            font.draw(batch,"PREVIOUS",width/2f-175,height/2f-132);
+            font.draw(batch,"NEXT",width/2f+95,height/2f-132);
+            font.getData().setScale(0.68f);
+            font.draw(batch,"Aim at a placed Crafting Table before opening CRAFT to unlock 3x3 recipes.",
+                    width/2f-195,height/2f-165);
         } else if (screen==Screen.PAUSE) {
             font.draw(batch,"RESUME",width/2f-45,height/2f+80);
             font.draw(batch,"SAVE WORLD",width/2f-45,height/2f+25);
@@ -1026,6 +1083,20 @@ public final class VoxelGame extends ApplicationAdapter {
         font.setColor(0.78f,0.84f,0.78f,1f);
         font.draw(batch,"MODDING EDITION • Independent voxel game",width/2f-125,28);
         font.getData().setScale(1f); batch.end();
+    }
+
+
+    private void openCraftingScreen() {
+        craftingStation=CraftingSystems.Station.PLAYER;
+        VoxelWorld.RayHit target=world.raycast(camera.position,camera.direction,5.5f);
+        if(target!=null) {
+            BlockRegistry.BlockType type=blocks.get(world.getBlock(target.x,target.y,target.z));
+            if(type!=null && "tsi:crafting_table".equals(type.getId())) {
+                craftingStation=CraftingSystems.Station.CRAFTING_TABLE;
+            }
+        }
+        craftingPage=0;
+        screen=Screen.CRAFTING;
     }
 
     private List<String> creativeItemIds() {
@@ -1156,7 +1227,7 @@ public final class VoxelGame extends ApplicationAdapter {
                 if (y<75 && x>width-275 && x<width-210) { placeBlock(); return true; }
                 if (y<75 && x>width-210 && x<width-145) { attackMob(); return true; }
                 if (y<75 && x>width-145 && x<width-80) { screen=Screen.INVENTORY; return true; }
-                if (y<75 && x>width-80) { screen=Screen.CRAFTING; return true; }
+                if (y<75 && x>width-80) { openCraftingScreen(); return true; }
                 if (y>110 && y<170 && x>width-110) { saveWorld(true); return true; }
                 if (x<width*0.36f && y<190) {
                     movementPointer=pointer; moveStartX=x; moveStartY=screenY;
@@ -1191,13 +1262,23 @@ public final class VoxelGame extends ApplicationAdapter {
                 return true;
             }
             if (screen==Screen.CRAFTING) {
-                int row=Math.round((height/2f+76-y)/35f);
-                List<SurvivalSystems.CraftingManager.Recipe> recipes=crafting.getRecipes();
-                if (row>=0&&row<recipes.size()) {
-                    SurvivalSystems.CraftingManager.Recipe recipe=recipes.get(row);
-                    if (crafting.craft(inventory,recipe.getOutputId())) status="Crafted "+recipe.getOutputId();
-                    else status="Missing ingredients or inventory full";
-                } else screen=Screen.WORLD;
+                float center=height/2f;
+                List<CraftingSystems.Recipe> recipes=crafting.getRecipes(craftingStation);
+                int pages=Math.max(1,(recipes.size()+CRAFTING_PAGE_SIZE-1)/CRAFTING_PAGE_SIZE);
+                if(y<center-112 && y>center-155) {
+                    craftingPage=MathUtils.clamp(craftingPage+(x<width/2f?-1:1),0,pages-1);
+                    return true;
+                }
+                int row=(int)Math.floor((center+83-y)/30f);
+                int index=craftingPage*CRAFTING_PAGE_SIZE+row;
+                if(row>=0&&row<CRAFTING_PAGE_SIZE&&index<recipes.size()) {
+                    CraftingSystems.Recipe recipe=recipes.get(index);
+                    if(crafting.craft(inventory,recipe.getOutputId(),craftingStation))
+                        status="Crafted "+recipe.getOutputId()+" x"+recipe.getOutputCount();
+                    else status="Missing ingredients or inventory capacity";
+                } else if(y<center-158 || y>center+125) {
+                    screen=Screen.WORLD;
+                }
                 return true;
             }
             if (screen==Screen.PAUSE) {
