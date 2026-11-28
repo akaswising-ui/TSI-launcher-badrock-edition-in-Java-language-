@@ -26,6 +26,13 @@ public class ItemCatalogTest {
         for (BlockCatalog.BlockDefinition block : BlockCatalog.all()) {
             assertNotNull("Missing block item: " + block.getId(), items.get(block.getId()));
         }
+        for (CraftingSystems.Recipe recipe : CraftingSystems.standard().getRecipes()) {
+            assertNotNull("Missing recipe output: " + recipe.getOutputId(),
+                    items.get(recipe.getOutputId()));
+            for (String ingredient : recipe.getIngredients().keySet()) {
+                assertNotNull("Missing recipe ingredient: " + ingredient, items.get(ingredient));
+            }
+        }
     }
 
     @Test public void categoryQueriesReturnImmutableResults() {
