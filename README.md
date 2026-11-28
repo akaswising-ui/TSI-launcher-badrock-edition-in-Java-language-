@@ -4,7 +4,7 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 ## Development build
 
-- App version: **0.6.1**
+- App version: **0.6.2**
 - Java 17 + LibGDX renderer
 - Android debug APK and desktop developer JAR
 - Android ABIs: arm64-v8a and armeabi-v7a
@@ -33,8 +33,11 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 - A generated registry with **800+ independently addressable block IDs**: natural blocks, ores, wood species/forms, 16 colour families, stone/building variants, functional blocks, crops, redstone components, Nether and End materials.
 - Namespaced item catalogue with stack limits, wood/stone/iron/diamond/netherite tools, swords, armor, food, fuel, materials and brewing ingredients.
-- Survival recipes for planks, sticks, crafting table, wood/stone/iron/diamond tools, furnace, chest, doors, torches, levers and bow.
+- Java crafting engine with shaped and shapeless recipe matching, 2×2 inventory and 3×3 crafting-table stations, recipe-book transactions and page navigation.
+- Recipes cover the main wood families, building blocks, storage/workstations, tools, armor, food and basic redstone components. Each ingredient and output is registered in the item catalogue.
+- Aim at a placed crafting table before opening the recipe book to unlock table recipes; otherwise the 2×2 inventory recipe set is shown.
 - 36-slot inventory, 9-slot hotbar, item-aware stack limits and block drops/placement.
+- Placement validation checks build height, soil support, support faces for attachments, floor support for gravity/utility blocks and two-block clearance for doors.
 
 ## Creatures
 
@@ -60,13 +63,14 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 ## Important limits
 
-This is an expanded prototype, not a complete Minecraft replacement.
+This is an independent voxel sandbox prototype, not a complete replacement for any commercial game.
 
 - The active game renderer is still finite at **32 x 32 x 32**. A separate tested ChunkSystems core API now generates deterministic 16×384 chunks (Y=-64..319) in all three dimensions, supports negative coordinates, streams a bounded set around a target position and exports block edits. It is not yet wired into VoxelGame's renderer, collision, live saves or mob spawning, so the playable world is not infinite yet.
 - Large-world lighting, full Bedrock terrain parity, all structure placements across chunk borders and legacy save migration remain unfinished.
 - The renderer now generates one distinct 16×16 procedural tile for each registered block ID (atlas capacity 2048). These are unique generated pixel-art variations, not 800 hand-painted production textures or full block-state coverage.
 - The creature catalogue remains 80+ definitions. Rendering now uses basic articulated multi-part primitive models and a procedural leg gait; these are not unique species-specific models. Detailed geometry, textures, rigged animation, navigation, boss fights and full AI remain unfinished.
-- Farming, storage, furnace, brewing, enchanting and redstone are reusable core systems; not every component has a polished in-world UI or complete block update behavior.
+- The crafting database is a broad original subset, not a complete 100% recipe catalogue. Furnace/smoker/blast-furnace cooking, stonecutting, smithing transforms, brewing and their full interactive station screens are not yet connected to the recipe book.
+- Building validation is implemented, but block-state rendering remains incomplete: stairs/slabs are still full cubes, doors do not open or rotate, and buttons/plates do not yet update world redstone state.
 - LAN discovery and packet handshake are implemented, but authoritative world replication, synchronized inventories/entities, encrypted channels, account authentication and internet multiplayer are not.
 - The server check only reads NetherNet signalling metadata. It does not complete Bedrock login or prove compatibility with a Bedrock server.
 - This independent TSI packet protocol is **not** the Bedrock protocol. Xbox/Microsoft account authentication, Bedrock packet codecs and Java/Bedrock cross-play are not implemented.
