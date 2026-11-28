@@ -2,24 +2,57 @@ plugins {
     id 'com.android.application'
 }
 
+configurations {
+    natives
+}
+
 android {
-    namespace 'com.tsi.launcher.bedrock'
+    namespace 'com.tsi.voxel.game'
     compileSdk 36
 
     defaultConfig {
-        applicationId 'com.tsi.launcher.bedrock'
+        applicationId 'com.tsi.voxel.game'
         minSdk 23
         targetSdk 36
-        versionCode 2
-        versionName '0.2.0'
+        versionCode 3
+        versionName '0.3.0'
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    sourceSets {
+        main {
+            jniLibs.srcDirs = ['src/main/jniLibs']
+        }
+    }
 }
 
 dependencies {
-    implementation project(':core')
+    implementation project(':game')
+    implementation 'com.badlogicgames.gdx:gdx-backend-android:1.14.2'
+    natives 'com.badlogicgames.gdx:gdx-platform:1.14.2:natives-arm64-v8a'
+    natives 'com.badlogicgames.gdx:gdx-platform:1.14.2:natives-armeabi-v7a'
+}
+
+tasks.register('copyAndroidNatives') {
+    doLast {
+        configurations.natives.files.each { archive ->
+            def abi = archive.name.contains('arm64-v8a') ? 'arm64-v8a' : 'armeabi-v7a'
+            copy {
+                from zipTree(archive)
+                include '*.so'
+                into "$projectDir/src/main/jniLibs/$abi"
+            }
+        }
+    }
+}
+
+tasks.named('preBuild').configure {
+    dependsOn tasks.named('copyAndroidNatives')
 }

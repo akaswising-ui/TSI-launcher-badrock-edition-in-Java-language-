@@ -1,49 +1,82 @@
-# TSI Bedrock Launcher and Add-on Toolkit (Java)
+# TSI Voxel
 
-A Java-first Android project for building and managing Minecraft Bedrock add-ons. It is separate from the Java Edition launcher.
+An original Java voxel sandbox game and modding SDK. The project is designed around easy third-party content creation and a future Bedrock-server-compatible multiplayer client.
 
-## First milestone
+**This is not Minecraft, is not published by Mojang or Microsoft, and does not include Minecraft assets or source code.** "Minecraft Bedrock server compatibility" describes a target interoperability feature only.
 
-- Create starter Behavior Pack, Resource Pack, and bundled .mcaddon projects.
-- Inspect .mcpack and .mcaddon manifests without extracting untrusted archives.
-- Validate pack/module UUIDs and three-part versions.
-- Export packages through Android's Storage Access Framework.
-- Open the installed Minecraft Bedrock app when it is available.
-- Keep the portable add-on SDK in a plain Java module with unit tests.
+## Implemented now
 
-## Compatibility boundary
+- Java 17 game module using libGDX 1.14.2.
+- Android game entry point and desktop development launcher.
+- A generated 3D block world with visible-face mesh culling.
+- Keyboard movement and Android touch movement/look controls.
+- Block breaking and placement in the local prototype world.
+- Built-in block registry.
+- A third-party `.tmod` format with a manifest and JSON block definitions.
+- Android `.tmod` import button and local mod reload.
+- Unit tests for mod archive validation and the existing portable toolkit.
 
-The Android app and SDK are written in Java. That does **not** mean the official Bedrock game can load arbitrary Java classes as mods. Bedrock add-ons use Bedrock pack formats: JSON definitions, textures, sounds, other assets, and (where supported) the Bedrock JavaScript Script API. Generated starter packs therefore contain Bedrock-compatible files, not Java .class files.
+## Modding: make a .tmod
 
-This project does not contain Mojang/Microsoft's game client and does not replace the installed Minecraft app. It does not access another app's private storage. Exported .mcpack/.mcaddon files are saved using Android's document picker and can then be opened with Minecraft.
+A `.tmod` file is a ZIP archive renamed to `.tmod`. It contains two JSON files:
 
-## Implemented in this foundation
+`mod.json`
 
-- Java 17 Gradle multi-module project.
-- Android app shell with create, inspect, and launch actions.
-- Java SDK for writing starter .mcpack and .mcaddon archives.
-- Bounded, read-only archive inspection with manifest validation.
-- Bedrock unsigned VarInt codec primitive and unit tests.
-- GitHub Actions test/build workflow with debug APK artifact.
+    {
+      "id": "example.ruby",
+      "name": "Ruby Blocks",
+      "version": "1.0.0"
+    }
 
-## Not implemented yet
+`blocks.json`
 
-- Standalone Bedrock client, renderer, or gameplay engine.
-- RakNet/UDP sessions, Bedrock login, Microsoft/Xbox authentication, encryption, or a complete packet state machine.
-- Java runtime inside the official Bedrock game.
-- Automatic installation into Minecraft's private data directory.
-- Full visual editors for entities, blocks, items, animations, textures, or Script API code.
+    {
+      "blocks": [
+        {
+          "id": "example:ruby_ore",
+          "name": "Ruby Ore",
+          "color": "#C83F62",
+          "hardness": 3.0
+        }
+      ]
+    }
+
+Zip those files at the archive root and name the archive `ruby-blocks.tmod`. On Android, tap **IMPORT MOD** and select the file. On desktop, put it in the game's local `mods/` folder and restart/reload the world. Mod blocks are registered as new block types; they are not Java Edition mods.
+
+## Bedrock server compatibility status
+
+**Not implemented in this game build.** The local world prototype does not yet log in to Bedrock servers.
+
+Modern Bedrock dedicated servers are moving from legacy RakNet to NetherNet/WebRTC. A complete client also needs versioned Bedrock packet codecs, NetherNet signalling/data channels, authenticated player identity assertions, login, encryption, chunk/entity/inventory synchronization, and protocol-version tests. The project keeps this separate from rendering and mod loading so a future transport implementation cannot corrupt the local game engine.
+
+See [docs/BEDROCK_NETWORK.md](docs/BEDROCK_NETWORK.md).
 
 ## Build
 
-Requirements: JDK 17, Android SDK Platform 37, and Gradle 9.8.2 (or Android Studio with a compatible Gradle installation).
+Requirements:
+- JDK 17
+- Android SDK Platform 36 and Build Tools 36.0.0
+- Gradle 9.6.0
 
-Run SDK tests: `gradle :core:test`
+Run Java SDK tests:
 
-Build debug APK: `gradle :app:assembleDebug`
+    gradle :core:test
 
-APK output: `app/build/outputs/apk/debug/app-debug.apk`
+Build Android debug APK:
 
-## Safety
+    gradle :app:assembleDebug
 
-Archives are inspected without extracting files. Manifest and total uncompressed archive sizes are bounded. Minecraft version/API compatibility still needs to be checked against the target game version.
+APK output:
+
+    app/build/outputs/apk/debug/app-debug.apk
+
+Run the desktop developer build:
+
+    gradle :desktop:run
+
+## Modules
+
+- `app/`: Android game activity and mod import through the Storage Access Framework.
+- `game/`: LibGDX voxel renderer, world, input and block registry.
+- `core/`: portable mod archive SDK and validation.
+- `desktop/`: LWJGL3 desktop development launcher.

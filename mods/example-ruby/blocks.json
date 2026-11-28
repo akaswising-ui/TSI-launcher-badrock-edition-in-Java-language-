@@ -1,0 +1,16 @@
+{
+  "blocks": [
+    {
+      "id": "example:ruby_ore",
+      "name": "Ruby Ore",
+      "color": "#C83F62",
+      "hardness": 3.0
+    },
+    {
+      "id": "example:ruby_block",
+      "name": "Ruby Block",
+      "color": "#A82750",
+      "hardness": 4.0
+    }
+  ]
+}

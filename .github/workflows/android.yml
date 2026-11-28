@@ -1,4 +1,4 @@
-name: Java Android CI
+name: Java Voxel Game CI
 
 on:
   push:
@@ -38,12 +38,15 @@ jobs:
       - name: Run Java SDK tests
         run: gradle :core:test
 
-      - name: Build debug APK
+      - name: Build Android debug APK
         run: gradle :app:assembleDebug
+
+      - name: Build desktop developer distribution
+        run: gradle :desktop:jar
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: tsi-bedrock-toolkit-debug
+          name: tsi-voxel-android-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
