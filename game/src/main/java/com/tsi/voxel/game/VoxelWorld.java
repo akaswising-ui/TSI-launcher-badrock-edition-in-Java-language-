@@ -199,11 +199,20 @@ public final class VoxelWorld implements Disposable {
         short base = (short) (vertices.size / 7);
         for (int corner = 0; corner < 4; corner++) {
             float[] point = FACE[face][corner];
-            vertices.add(x + point[0], y + point[1], z + point[2],
-                    color.r * shade, color.g * shade, color.b * shade, color.a);
+            vertices.add(x + point[0]);
+            vertices.add(y + point[1]);
+            vertices.add(z + point[2]);
+            vertices.add(color.r * shade);
+            vertices.add(color.g * shade);
+            vertices.add(color.b * shade);
+            vertices.add(color.a);
         }
-        indices.add(base, (short) (base + 1), (short) (base + 2),
-                base, (short) (base + 2), (short) (base + 3));
+        indices.add(base);
+        indices.add((short) (base + 1));
+        indices.add((short) (base + 2));
+        indices.add(base);
+        indices.add((short) (base + 2));
+        indices.add((short) (base + 3));
     }
 
     @Override
