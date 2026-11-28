@@ -72,6 +72,31 @@ public class WorldSaveCodecTest {
         assertEquals(0L, decoded.totalWorldTicks);
     }
 
+    @Test
+    public void versionThreePersistsGameModeAndHardcoreLock() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.worldWidth=2; data.worldHeight=2; data.worldDepth=2;
+        data.blocks=new int[8];
+        data.inventoryIds=new String[36]; data.inventoryCounts=new int[36];
+        data.gameMode="HARDCORE";
+        data.hardcoreWorldLocked=true;
+        WorldSaveCodec.SaveData decoded=WorldSaveCodec.decode(WorldSaveCodec.encode(data));
+        assertEquals(3,decoded.version);
+        assertEquals("HARDCORE",decoded.gameMode);
+        assertTrue(decoded.hardcoreWorldLocked);
+    }
+
+    @Test(expected = java.io.IOException.class)
+    public void hardcoreLockCannotBeStoredOnCreativeWorld() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.worldWidth=2; data.worldHeight=2; data.worldDepth=2;
+        data.blocks=new int[8];
+        data.inventoryIds=new String[36]; data.inventoryCounts=new int[36];
+        data.gameMode="CREATIVE";
+        data.hardcoreWorldLocked=true;
+        WorldSaveCodec.encode(data);
+    }
+
     @Test(expected = java.io.IOException.class)
     public void invalidDimensionsAreRejected() throws Exception {
         WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
