@@ -198,7 +198,8 @@ public final class VoxelGame extends ApplicationAdapter {
                 WorldSystems.Biome biome=world.getBiome(x,z);
                 for(CreatureSystems.SpawnRule rule:rules) {
                     if(!rule.allows(biome,light,night)) continue;
-                    int roll=Math.floorMod(x*73856093 ^ z*19349663 ^ rule.getKind().ordinal()*83492791,100);
+                    int spawnHash=x*73856093 ^ z*19349663 ^ rule.getKind().ordinal()*83492791;
+                    int roll=(spawnHash & 0x7fffffff)%100;
                     int chance=Math.min(24,Math.max(2,rule.getWeight()/4));
                     if(roll<chance) {
                         spawnMob(rule.getKind().name(),x,z);
