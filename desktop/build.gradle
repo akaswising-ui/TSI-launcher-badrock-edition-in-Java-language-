@@ -17,3 +17,9 @@ dependencies {
 application {
     mainClass = 'com.tsi.voxel.desktop.DesktopLauncher'
 }
+
+sourceSets {
+    main {
+        resources.srcDir rootProject.file('assets')
+    }
+}
