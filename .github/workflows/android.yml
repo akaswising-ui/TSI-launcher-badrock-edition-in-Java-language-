@@ -2,7 +2,7 @@ name: Java Voxel Game CI
 
 on:
   push:
-    branches: [main, feature/gameplay-modes-mobs-block-catalog, feature/shaped-crafting-audit-062, feature/offhand-runtime-apk]
+    branches: [main, feature/gameplay-modes-mobs-block-catalog, feature/shaped-crafting-audit-062, feature/offhand-runtime-apk, feature/microsoft-xbox-account-friends]
   pull_request:
   workflow_dispatch:
 
@@ -49,6 +49,9 @@ jobs:
 
       - name: Run game module tests
         run: gradle :game:test
+
+      - name: Run Android account and UI unit tests
+        run: gradle :app:testDebugUnitTest
 
       - name: Export live block, item, entity and biome registries
         run: gradle :core:exportHdContentManifest
