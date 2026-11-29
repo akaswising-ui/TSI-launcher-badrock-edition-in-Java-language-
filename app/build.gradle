@@ -75,10 +75,26 @@ tasks.register('verifyHdContentPack') {
             throw new GradleException("HD content registry coverage is below the required minimum.")
         }
         if (pngs.size() < 900 || pngBytes < 500_000_000L
-                || (manifest.totalPngBytes as long) != pngBytes) {
+                || (manifest.totalPngBytes as long) != pngBytes
+                || (manifest.textureCount as int) != pngs.size()) {
             throw new GradleException("HD pack size/count check failed: ${pngs.size()} PNGs, ${pngBytes} bytes.")
         }
-        println("Verified original HD pack: ${pngs.size()} PNGs, ${pngBytes} bytes.")
+        def previews = manifest.runtimePreviews as List
+        if (previews == null || previews.size() != (manifest.registries.blocks as int)
+                || (manifest.runtimePreviewCount as int) != previews.size()) {
+            throw new GradleException("HD runtime block preview count does not match the block registry.")
+        }
+        previews.each { preview ->
+            String relativePath = preview.path as String
+            File previewFile = new File(packDir, relativePath)
+            if (!relativePath.startsWith("runtime/blocks/")
+                    || !previewFile.isFile()
+                    || (preview.width as int) != 64
+                    || (preview.height as int) != 64) {
+                throw new GradleException("Invalid 64px runtime preview entry: ${relativePath}")
+            }
+        }
+        println("Verified ${pngs.size()} HD PNGs and ${previews.size()} runtime block previews (${pngBytes} bytes).")
     }
 }
 
