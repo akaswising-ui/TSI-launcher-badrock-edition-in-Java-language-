@@ -12,6 +12,7 @@ permissions:
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -21,6 +22,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Set up Python for deterministic HD textures
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install HD texture generator dependencies
+        run: python -m pip install --disable-pip-version-check numpy Pillow
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -41,8 +50,25 @@ jobs:
       - name: Run game module tests
         run: gradle :game:test
 
-      - name: Build Android debug APK
+      - name: Export live block, item, entity and biome registries
+        run: gradle :core:exportHdContentManifest
+
+      - name: Generate original 512px HD content pack
+        run: >-
+          python tools/generate_hd_content_pack.py
+          --manifest build/hd-content-manifest.json
+          --output assets/packs/tsi-hd-content-1.0
+          --minimum-bytes 550000000
+
+      - name: Build Android debug APK with bundled HD textures
         run: gradle :app:assembleDebug
+
+      - name: Verify final APK is at least 500 MB
+        run: >-
+          python tools/verify_hd_apk.py
+          app/build/outputs/apk/debug/app-debug.apk
+          --minimum-apk-bytes 500000000
+          --minimum-png-bytes 550000000
 
       - name: Build desktop developer distribution
         run: gradle :desktop:jar
@@ -53,3 +79,4 @@ jobs:
           name: tsi-voxel-android-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 30
