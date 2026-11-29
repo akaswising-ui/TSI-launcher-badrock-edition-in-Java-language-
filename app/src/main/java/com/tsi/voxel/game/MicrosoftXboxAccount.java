@@ -133,6 +133,7 @@ public final class MicrosoftXboxAccount {
         String accessToken = requiredString(msaToken, "access_token");
         JsonObject userTokenResponse = exchangeForXboxUserToken(accessToken);
         String userToken = requiredString(userTokenResponse, "Token");
+        if (userToken.startsWith("d=")) userToken = userToken.substring(2);
         JsonObject xstsResponse = exchangeForXboxXsts(userToken);
 
         String xstsToken = requiredString(xstsResponse, "Token");
@@ -287,33 +288,13 @@ public final class MicrosoftXboxAccount {
     }
 
     /**
-     * Sends an Xbox People add/follow request by Gamertag. Xbox distinguishes
-     * following from a mutual friend relationship; the other player may need
-     * to approve the request before the relationship becomes a mutual friend.
+     * Opens the official Xbox public profile for the supplied Gamertag.
+     * Xbox's documented public People REST surface is read-only; friend/follow
+     * writes are completed by the signed-in user on the Xbox profile website.
      */
-    public static void addFriendByGamertag(Account account, String gamertag) throws IOException {
-        requireAccount(account);
+    public static String getOfficialProfileUrl(String gamertag) throws IOException {
         String clean = validateGamertag(gamertag);
-        String encoded = encodePathSegment(clean);
-        String lookupUrl = PROFILE_LOOKUP_BASE + encoded + ")/profile/settings?settings=Gamertag";
-        Map<String, String> headers = xboxHeaders(account);
-        headers.put("x-xbl-contract-version", "2");
-
-        JsonObject lookup = requestJson(lookupUrl, "GET", null, headers);
-        String targetXuid = findLookupXuid(lookup);
-        if (targetXuid.isEmpty()) {
-            throw new IOException("Xbox could not resolve that Gamertag. Check its spelling and privacy settings.");
-        }
-        if (targetXuid.equals(account.xuid)) {
-            throw new IOException("You cannot add your own Gamertag.");
-        }
-
-        JsonArray xuids = new JsonArray();
-        xuids.add(targetXuid);
-        JsonObject body = new JsonObject();
-        body.add("xuids", xuids);
-
-        requestJson(ADD_FRIEND_URL, "POST", body, xboxHeaders(account));
+        return "https://www.xbox.com/en-US/play/user/" + encodePathSegment(clean);
     }
 
     static String buildAuthorizationHeader(String userHash, String xstsToken) {
@@ -526,7 +507,8 @@ public final class MicrosoftXboxAccount {
         if (gamertag == null) throw new IOException("Enter a Gamertag.");
         String value = gamertag.trim();
         if (value.isEmpty() || value.length() > 32
-                || !value.matches("[A-Za-z0-9 _.-]+")) {
+                || value.matches(".*[\\\\p{Cntrl}/?#].*")
+                || value.indexOf('\\\\') >= 0) {
             throw new IOException("Gamertag contains unsupported characters or is too long.");
         }
         return value;
