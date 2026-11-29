@@ -1370,7 +1370,6 @@ public final class VoxelGame extends ApplicationAdapter {
             }
             font.getData().setScale(0.72f);
             font.draw(batch,environmentLabel(),24,height-76);
-            float hotbarX=worldHotbarX(width);
             for (int i=0;i<9;i++) {
                 float slotX=hotbarX+i*38f;
                 String id=inventory.getItemId(i);
