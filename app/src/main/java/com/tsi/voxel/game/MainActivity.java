@@ -79,7 +79,6 @@ public final class MainActivity extends AndroidApplication {
                 Gravity.TOP | Gravity.END);
         params.topMargin = dp(12);
         params.rightMargin = dp(12);
-        root.addView(importMod, params);
         importMod.setOnClickListener(view -> chooseModArchive());
 
         xboxAccountButton = new Button(this);
@@ -94,7 +93,6 @@ public final class MainActivity extends AndroidApplication {
                 Gravity.TOP | Gravity.END);
         accountParams.topMargin = dp(60);
         accountParams.rightMargin = dp(12);
-        root.addView(xboxAccountButton, accountParams);
         xboxAccountButton.setOnClickListener(view -> showMicrosoftAccountSetup());
 
         xboxFriendsButton = new Button(this);
@@ -109,8 +107,21 @@ public final class MainActivity extends AndroidApplication {
                 Gravity.TOP | Gravity.END);
         friendsParams.topMargin = dp(108);
         friendsParams.rightMargin = dp(12);
-        root.addView(xboxFriendsButton, friendsParams);
         xboxFriendsButton.setOnClickListener(view -> loadXboxFriends());
+
+        game.setMenuActionListener(new VoxelGame.MenuActionListener() {
+            @Override public void onAccount() {
+                runOnUiThread(() -> xboxAccountButton.performClick());
+            }
+
+            @Override public void onFriends() {
+                runOnUiThread(() -> xboxFriendsButton.performClick());
+            }
+
+            @Override public void onImportPack() {
+                runOnUiThread(() -> importMod.performClick());
+            }
+        });
 
         TextView rendererStatus = new TextView(this);
         rendererStatus.setText("Starting TSI Voxel 3D renderer…");
