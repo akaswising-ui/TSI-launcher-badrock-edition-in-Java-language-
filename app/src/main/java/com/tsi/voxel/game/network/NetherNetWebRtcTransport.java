@@ -313,7 +313,9 @@ public final class NetherNetWebRtcTransport implements Closeable {
                             reliable ? Delivery.RELIABLE : Delivery.UNRELIABLE);
                 } catch (IOException | RuntimeException error) {
                     listener.onFailure("Invalid NetherNet data-channel frame.", error);
-                    close();
+                    Thread shutdown = new Thread(this::close, "tsi-nethernet-close");
+                    shutdown.setDaemon(true);
+                    shutdown.start();
                 }
             }
         });
