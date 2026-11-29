@@ -1105,12 +1105,12 @@ public final class VoxelGame extends ApplicationAdapter {
 
         if (screen==Screen.TITLE) {
             shapes.setColor(0f,0f,0f,0.68f); shapes.rect(0,0,width,height);
-            panel(width*0.5f-210,height*0.5f-214,420,428,0xFF26382D);
-            panel(width*0.5f-110,height*0.5f+76,220,48,0xFF4A803F);
-            panel(width*0.5f-110,height*0.5f+10,220,48,0xFF405C4A);
-            panel(width*0.5f-110,height*0.5f-56,220,48,0xFF40505B);
-            panel(width*0.5f-110,height*0.5f-122,220,48,0xFF40505B);
-            panel(width*0.5f-110,height*0.5f-188,220,48,0xFF40505B);
+            panel(width*0.5f-210,height*0.5f-214,420,428,JavaEditionUiTheme.PANEL);
+            panel(width*0.5f-110,height*0.5f+76,220,48,JavaEditionUiTheme.BUTTON_PRIMARY);
+            panel(width*0.5f-110,height*0.5f+10,220,48,JavaEditionUiTheme.BUTTON);
+            panel(width*0.5f-110,height*0.5f-56,220,48,JavaEditionUiTheme.BUTTON);
+            panel(width*0.5f-110,height*0.5f-122,220,48,JavaEditionUiTheme.BUTTON);
+            panel(width*0.5f-110,height*0.5f-188,220,48,JavaEditionUiTheme.BUTTON);
             shapes.end();
             batch.setProjectionMatrix(hudCamera.combined); batch.begin();
             font.getData().setScale(2.2f);
@@ -1133,9 +1133,9 @@ public final class VoxelGame extends ApplicationAdapter {
 
         if(screen==Screen.MODE_SELECT) {
             shapes.setColor(0f,0f,0f,0.78f); shapes.rect(0,0,width,height);
-            panel(width/2f-220,height/2f-190,440,380,0xFF26382D);
+            panel(width/2f-220,height/2f-190,440,380,JavaEditionUiTheme.PANEL);
             float selectedY=height/2f+105f-selectedMode.ordinal()*53f;
-            panel(width/2f-190,selectedY-22f,380,43,0xFF526E42);
+            panel(width/2f-190,selectedY-22f,380,43,JavaEditionUiTheme.BUTTON_SELECTED);
             shapes.end();
             batch.setProjectionMatrix(hudCamera.combined); batch.begin();
             font.getData().setScale(1.45f); font.setColor(Color.WHITE);
@@ -1165,8 +1165,8 @@ public final class VoxelGame extends ApplicationAdapter {
 
         if(screen==Screen.LAN) {
             shapes.setColor(0f,0f,0f,0.76f); shapes.rect(0,0,width,height);
-            panel(width/2f-230,height/2f-210,460,420,0xFF26382D);
-            panel(width/2f-170,height/2f+75,340,48,0xFF4A803F);
+            panel(width/2f-230,height/2f-210,460,420,JavaEditionUiTheme.PANEL);
+            panel(width/2f-170,height/2f+75,340,48,JavaEditionUiTheme.BUTTON_PRIMARY);
             shapes.end();
             batch.setProjectionMatrix(hudCamera.combined); batch.begin();
             font.getData().setScale(1.45f); font.setColor(Color.WHITE);
@@ -1195,19 +1195,19 @@ public final class VoxelGame extends ApplicationAdapter {
             shapes.setColor(0f,0f,0f,0.48f); shapes.rect(12,height-90,Math.min(width-24,310),78);
             shapes.setColor(0.68f,0.14f,0.12f,0.95f); shapes.rect(24,height-38,stats.getHealth()*12f,8);
             shapes.setColor(0.82f,0.58f,0.17f,0.95f); shapes.rect(24,height-58,stats.getHunger()*12f,8);
-            panel(12,12,Math.min(width-24,430),56,0xCC17231D);
-            panel(width-340,12,328,56,0xCC17231D);
+            panel(12,12,Math.min(width-24,430),56,JavaEditionUiTheme.HUD_PANEL);
+            panel(width-340,12,328,56,JavaEditionUiTheme.HUD_PANEL);
             shapes.setColor(0.17f,0.39f,0.22f,0.95f);
             shapes.circle(72,88,43);
             shapes.setColor(0.65f,0.82f,0.62f,0.95f);
             shapes.circle(72+moveStrafe*22f,88+moveForward*22f,14);
             for (int i=0;i<9;i++) {
                 float x=width-330+i*35;
-                panel(x,19,32,42,i==inventory.getSelectedSlot()?0xFF9A8D48:0xFF39483E);
+                panel(x,19,32,42,i==inventory.getSelectedSlot()?JavaEditionUiTheme.SLOT_SELECTED:JavaEditionUiTheme.SLOT);
             }
-            panel(width-380,19,44,42,0xFF5B6044);
-            panel(width-386,78,56,34,0xFF3E6B47);
-            panel(width-190,height-151,76,58,0xFF3E6B47);
+            panel(width-380,19,44,42,JavaEditionUiTheme.OFFHAND_SLOT);
+            panel(width-386,78,56,34,JavaEditionUiTheme.CONTROL);
+            panel(width-190,height-151,76,58,JavaEditionUiTheme.CONTROL);
             shapes.end();
 
             batch.setProjectionMatrix(hudCamera.combined); batch.begin();
@@ -1263,7 +1263,7 @@ public final class VoxelGame extends ApplicationAdapter {
         }
 
         shapes.setColor(0f,0f,0f,0.72f); shapes.rect(0,0,width,height);
-        panel(width/2f-225,height/2f-190,450,380,0xFF26382D);
+        panel(width/2f-225,height/2f-190,450,380,JavaEditionUiTheme.PANEL);
         shapes.end();
         batch.setProjectionMatrix(hudCamera.combined); batch.begin();
         font.setColor(Color.WHITE); font.getData().setScale(1.4f);
@@ -1476,7 +1476,9 @@ public final class VoxelGame extends ApplicationAdapter {
     }
 
     private void drawButtonText(String label,float x,float y) {
+        font.setColor(JavaEditionUiTheme.BUTTON_TEXT);
         font.draw(batch,label,x,y);
+        font.setColor(Color.WHITE);
     }
 
     private void updateAnglesFromCamera() {
