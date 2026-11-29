@@ -4,7 +4,7 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 ## Development build
 
-- App version: **0.6.4**
+- App version: **0.6.5**
 - Java 17 + LibGDX renderer
 - Android debug APK and desktop developer JAR
 - Android ABIs: arm64-v8a and armeabi-v7a
@@ -44,6 +44,7 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 - Mining common ores converts them to raw iron/gold/copper, coal, redstone dust, lapis, diamond, emerald and quartz drops.
 - Block placement validates empty/replaceable cells, player collision and basic support; placement plans include two-part doors, beds and tall plants.
 - 36-slot inventory, 9-slot hotbar, item-aware stack limits and block drops/placement.
+- Dedicated persistent offhand stack with PC F-key and Android touch-button swapping; shield blocking, totem rescue, map position/biome readout and offhand block placement.
 
 ## Creatures
 
@@ -82,7 +83,7 @@ This is an expanded prototype, not a complete Minecraft replacement.
 - Crafting/building is still a partial implementation. The live recipe screen auto-arranges ingredients from inventory into a matching 2×2 or 3×3 pattern; it does not yet expose manual drag-and-drop grid editing or recipe discovery progression. Furnace/smoker/blast-furnace processing, brewing, smithing, stonecutting, all recipes and every station UI remain incomplete.
 - Placement plans carry facing/half metadata, but VoxelWorld still stores block IDs only. Door/bed states are not fully persisted or rendered. Slabs, stairs, fence connections, open/closed doors, water flow and block entity interactions remain incomplete.
 - Farming, storage, furnace, brewing, enchanting and redstone are reusable core systems; not every component has a polished in-world UI or complete block update behavior.
-- LAN discovery and packet handshake are implemented, but authoritative world replication, synchronized inventories/entities, encrypted channels, account authentication and internet multiplayer are not.
+- LAN discovery and packet handshake are implemented, but authoritative world replication, synchronized inventories/entities (including offhand), encrypted channels, account authentication and internet multiplayer are not.
 - The server check only reads NetherNet signalling metadata. It does not complete Bedrock login or prove compatibility with a Bedrock server.
 - This independent TSI packet protocol is **not** the Bedrock protocol. Xbox/Microsoft account authentication, Bedrock packet codecs and Java/Bedrock cross-play are not implemented.
 - Resource-pack and skin registries validate metadata; full ZIP import, texture replacement in the live renderer, skin-model rendering and Bedrock .mcpack/.mcaddon runtime compatibility are unfinished.
@@ -103,6 +104,8 @@ Run core tests:
 Run game module tests:
 
     gradle :game:test
+
+Offhand controls: press **F** on desktop or tap **SWAP** on Android to exchange the selected hotbar stack with the dedicated offhand slot. Tap **USE ITEM** to raise/lower a shield, read the map position, or use a placeable offhand block. A totem in offhand activates automatically on lethal damage. The current renderer draws the offhand item in the HUD; animated first-person arm models are not yet implemented.
 
 Build Android debug APK:
 
