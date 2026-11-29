@@ -4,12 +4,13 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 ## Development build
 
-- App version: **0.6.8**
+- App version: **0.6.10**
 - Java 17 + LibGDX renderer
 - Android debug APK and desktop developer JAR
 - Android ABIs: arm64-v8a and armeabi-v7a
-- 2048-slot runtime atlas with 64×64 GPU tiles sourced from the original 512×512 HD block textures.
+- 2048-slot GPU-adaptive runtime atlas (16/32/64px tiles) built from 64×64 runtime previews; full 512×512 HD master textures remain bundled.
 - Android package includes the generated TSI HD texture pack (blocks, unique item assets, entity surface sheets and biome surfaces); the CI gate requires at least 500,000,000 PNG payload bytes and a final APK of at least 524,288,000 bytes.
+- Android boot now decodes compact 64×64 runtime block previews instead of reading every 512×512 master block texture; renderer errors are surfaced in the native startup overlay.
 
 ## Game modes
 
