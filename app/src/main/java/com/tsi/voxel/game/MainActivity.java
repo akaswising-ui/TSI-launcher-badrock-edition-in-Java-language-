@@ -132,8 +132,8 @@ public final class MainActivity extends AndroidApplication {
             @Override
             public void onFailure(String message) {
                 runOnUiThread(() -> {
-                    rendererStatus.setText("TSI VOXEL RENDERER FAILED\\n\\n"
-                            + message + "\\n\\nClose and reopen the app after reporting this error.");
+                    rendererStatus.setText("TSI VOXEL RENDERER FAILED\n\n"
+                            + message + "\n\nClose and reopen the app after reporting this error.");
                     rendererStatus.setVisibility(View.VISIBLE);
                 });
             }
