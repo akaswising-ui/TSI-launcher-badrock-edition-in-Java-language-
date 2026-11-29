@@ -29,7 +29,7 @@ public final class HdContentPackManifest {
 
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("formatVersion", 1);
-        root.put("gameVersion", "0.6.6");
+        root.put("gameVersion", "0.6.7");
 
         List<Map<String, Object>> blocks = new ArrayList<>();
         for (BlockCatalog.BlockDefinition block : BlockCatalog.all()) {
