@@ -11,6 +11,8 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.SurfaceView;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -53,6 +55,7 @@ public final class MainActivity extends AndroidApplication {
         accountPreferences = getSharedPreferences(ACCOUNT_PREFERENCES, MODE_PRIVATE);
         game = new VoxelGame();
         View gameView = initializeForView(game, config);
+        clearAppOwnedScreenshotProtection(gameView);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -111,6 +114,25 @@ public final class MainActivity extends AndroidApplication {
         }
 
         setContentView(root);
+        clearAppOwnedScreenshotProtection(gameView);
+    }
+
+    /**
+     * TSI Voxel is not a protected-content viewer. Clear only flags owned by this
+     * Activity and its LibGDX SurfaceView so normal Android screenshots work.
+     * Device-owner / organisation screen-capture policies remain enforced by Android.
+     */
+    private void clearAppOwnedScreenshotProtection(View gameView) {
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (gameView instanceof SurfaceView) {
+            ((SurfaceView) gameView).setSecure(false);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
 
     private void chooseModArchive() {
