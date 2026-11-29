@@ -40,8 +40,6 @@ public final class MicrosoftXboxAccount {
             "https://profile.xboxlive.com/users/batch/profile/settings";
     private static final String PROFILE_LOOKUP_BASE =
             "https://profile.xboxlive.com/users/gt(";
-    private static final String ADD_FRIEND_URL =
-            "https://social.xboxlive.com/bulk/users/me/people/friends/v2?method=add";
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 20000;
     private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
