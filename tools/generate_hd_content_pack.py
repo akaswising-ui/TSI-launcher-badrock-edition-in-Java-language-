@@ -94,7 +94,7 @@ def make_texture(namespace: str, identifier: str, name: str, category: str,
     mid_img = Image.fromarray(mid, mode="L").resize((size, size), Image.Resampling.BICUBIC)
     mid_field = (np.asarray(mid_img, dtype=np.float32) - 127.5) / 127.5
 
-    pattern = np.zeros((SIZE, SIZE), dtype=np.float32)
+    pattern = np.zeros((size, size), dtype=np.float32)
     key = identifier.lower()
     if any(v in key for v in ("wood", "log", "plank", "bark", "stem")):
         pattern += 18.0 * np.sin(y * 0.12 + coarse_field * 3.1)
