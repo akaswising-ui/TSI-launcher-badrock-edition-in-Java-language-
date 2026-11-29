@@ -72,6 +72,8 @@ public final class VoxelGame extends ApplicationAdapter {
     private VoxelTextureAtlas textureAtlas;
     private final SurvivalSystems.PlayerStats stats=new SurvivalSystems.PlayerStats();
     private final SurvivalSystems.Inventory inventory=new SurvivalSystems.Inventory();
+    private final OffhandSlot offhand=new OffhandSlot();
+    private boolean shieldRaised;
     private GameplayModes.Session gameMode=new GameplayModes.Session();
     private BedrockGameRules gameRules=BedrockGameRules.standard();
     private long worldSeed=VoxelWorld.DEFAULT_SEED;
@@ -376,6 +378,13 @@ public final class VoxelGame extends ApplicationAdapter {
     }
 
     private void handlePlayerDeath() {
+        if(offhand.consumeOne("tsi:totem_of_undying")) {
+            stats.restore(10f,Math.max(8f,stats.getHunger()));
+            shieldRaised=false;
+            status="TOTEM OF UNDYING • fatal damage prevented";
+            saveWorld(false);
+            return;
+        }
         boolean mayRespawn=gameMode.recordPlayerDeath();
         if(!mayRespawn) {
             status="HARDCORE DEATH • THIS WORLD IS PERMANENTLY LOCKED";
@@ -445,8 +454,14 @@ public final class VoxelGame extends ApplicationAdapter {
             float z=mob.getZ();
             mob.setPosition(x,world.getTopSolidY(MathUtils.floor(x),MathUtils.floor(z))+1f,z);
             if(!gameMode.isInvulnerable() && mob.canAttackTarget(camera.position.x,camera.position.z)) {
-                stats.damage(mob.getAttackDamage());
-                status=mob.getKind().name()+" attacked you!";
+                float incomingDamage=mob.getAttackDamage();
+                if(shieldRaised && "tsi:shield".equals(offhand.getItemId()) && isMobInFront(mob)) {
+                    incomingDamage*=0.20f;
+                    status="Shield blocked most of "+mob.getKind().name()+"'s attack";
+                } else {
+                    status=mob.getKind().name()+" attacked you!";
+                }
+                stats.damage(incomingDamage);
             }
         }
     }
@@ -555,10 +570,14 @@ public final class VoxelGame extends ApplicationAdapter {
     }
 
     private void placeBlock() {
+        placeBlock(false);
+    }
+
+    private void placeBlock(boolean fromOffhand) {
         if(gameMode.isSpectator()) { status="Spectators cannot place blocks"; return; }
         VoxelWorld.RayHit hit=world.raycast(camera.position,camera.direction,5.5f);
         if(hit==null) return;
-        String itemId=inventory.getSelectedItemId();
+        String itemId=fromOffhand?offhand.getItemId():inventory.getSelectedItemId();
         if(itemId==null) { status="Select a block in the hotbar"; return; }
         int blockId=blocks.getNumericId(itemId);
         if(blockId==0) { status="Selected item cannot be placed"; return; }
@@ -606,7 +625,10 @@ public final class VoxelGame extends ApplicationAdapter {
             status="Placement failed: target changed or collides with player";
             return;
         }
-        if(gameMode.consumesPlacedBlocks()) inventory.removeSelected(1);
+        if(gameMode.consumesPlacedBlocks()) {
+            if(fromOffhand) offhand.removeOne();
+            else inventory.removeSelected(1);
+        }
         if(gameMode.usesHunger()) stats.addExhaustion(0.05f);
         status=plan.getParts().size()>1?"Multi-block structure placed":"Block placed";
     }
@@ -681,6 +703,56 @@ public final class VoxelGame extends ApplicationAdapter {
         }
     }
 
+    private boolean isMobInFront(CreatureSystems.Creature mob) {
+        float dx=mob.getX()-camera.position.x;
+        float dz=mob.getZ()-camera.position.z;
+        float length=(float)Math.sqrt(dx*dx+dz*dz);
+        if(length<0.001f) return true;
+        float facing=(camera.direction.x*dx+camera.direction.z*dz)/length;
+        return facing>0.20f;
+    }
+
+    private void swapHands() {
+        try {
+            offhand.swapWith(inventory);
+            shieldRaised=false;
+            String held=offhand.getItemId();
+            status=held==null?"Offhand is now empty":"Offhand equipped: "+held+" x"+offhand.getCount();
+            saveWorld(false);
+        } catch(IllegalArgumentException error) {
+            status="Could not swap hands: "+error.getMessage();
+        }
+    }
+
+    private void useOffhand() {
+        String itemId=offhand.getItemId();
+        if(itemId==null || offhand.getCount()<=0) {
+            status="Offhand is empty • tap SWAP after selecting an item";
+            return;
+        }
+        if("tsi:shield".equals(itemId)) {
+            shieldRaised=!shieldRaised;
+            status=shieldRaised?"Shield raised • frontal mob damage reduced":"Shield lowered";
+            return;
+        }
+        if("tsi:totem_of_undying".equals(itemId)) {
+            status="Totem of Undying is armed in offhand and will trigger on fatal damage";
+            return;
+        }
+        if("tsi:map".equals(itemId)) {
+            status="Map • "+world.getBiome(MathUtils.floor(camera.position.x),
+                    MathUtils.floor(camera.position.z)).name()
+                    +" • X "+MathUtils.floor(camera.position.x)
+                    +"  Z "+MathUtils.floor(camera.position.z);
+            return;
+        }
+        if(blocks.getNumericId(itemId)>0) {
+            placeBlock(true);
+            return;
+        }
+        status="No offhand use action is registered for "+itemId;
+    }
+
     private void respawn() {
         int ground=world.getTopSolidY(VoxelWorld.DEFAULT_SPAWN_X,VoxelWorld.DEFAULT_SPAWN_Z);
         camera.position.set(VoxelWorld.DEFAULT_SPAWN_X,ground+2.62f,VoxelWorld.DEFAULT_SPAWN_Z+2f);
@@ -708,6 +780,8 @@ public final class VoxelGame extends ApplicationAdapter {
             data.inventoryIds=inventory.copyItemIds();
             data.inventoryCounts=inventory.copyCounts();
             data.selectedSlot=inventory.getSelectedSlot();
+            data.offhandItemId=offhand.getItemId();
+            data.offhandCount=offhand.getCount();
             data.totalWorldTicks=worldClock.getTotalTicks();
             data.dimension=activeDimension.name();
             data.weather=weatherCycle.getWeather().name();
@@ -768,6 +842,9 @@ public final class VoxelGame extends ApplicationAdapter {
             world.streamAround(MathUtils.floor(camera.position.x),MathUtils.floor(camera.position.z));
             stats.restore(data.health,data.hunger);
             inventory.restore(data.inventoryIds,data.inventoryCounts,data.selectedSlot);
+            offhand.restore(data.version>=5?data.offhandItemId:null,
+                    data.version>=5?data.offhandCount:0);
+            shieldRaised=false;
             if (data.version>=2) {
                 worldClock.setTotalTicks(data.totalWorldTicks);
                 weatherCycle.restore(WorldSystems.Weather.valueOf(data.weather),
@@ -1059,6 +1136,9 @@ public final class VoxelGame extends ApplicationAdapter {
                 float x=width-330+i*35;
                 panel(x,19,32,42,i==inventory.getSelectedSlot()?0xFF9A8D48:0xFF39483E);
             }
+            panel(width-380,19,44,42,0xFF5B6044);
+            panel(width-386,78,56,34,0xFF3E6B47);
+            panel(width-190,height-151,76,58,0xFF3E6B47);
             shapes.end();
 
             batch.setProjectionMatrix(hudCamera.combined); batch.begin();
@@ -1083,6 +1163,18 @@ public final class VoxelGame extends ApplicationAdapter {
                     font.draw(batch,shortName+" "+inventory.getCount(i),width-327+i*35,18);
                 } else font.draw(batch,Integer.toString(i+1),width-320+i*35,42);
             }
+            String offhandId=offhand.getItemId();
+            if(offhandId==null) {
+                font.draw(batch,"OFF",width-374,43);
+            } else {
+                batch.draw(textureAtlas.region(textureForItem(offhandId)),width-370,29,22,22);
+                if(offhand.getCount()>1) {
+                    font.draw(batch,Integer.toString(offhand.getCount()),width-375,18);
+                }
+            }
+            font.getData().setScale(0.76f);
+            font.draw(batch,"SWAP",width-382,100);
+            font.draw(batch,"USE ITEM",width-183,height-117);
             font.getData().setScale(0.86f);
             font.draw(batch,"MODE: "+gameMode.getMode().name(),24,height-90);
             font.draw(batch,"MOVE",25,112);
@@ -1133,7 +1225,11 @@ public final class VoxelGame extends ApplicationAdapter {
                     font.draw(batch,(i+1)+". "+label,x,y);
                 }
             } else {
-                font.draw(batch,"Tap an item row to select a hotbar slot",width/2f-180,height/2f+118);
+                String heldOffhand=offhand.getItemId()==null?"EMPTY":
+                        offhand.getItemId().substring(offhand.getItemId().indexOf(':')+1)
+                                +" x"+offhand.getCount();
+                font.draw(batch,"OFFHAND: "+heldOffhand+"  •  TAP TOP STRIP TO SWAP",
+                        width/2f-180,height/2f+118);
                 for(int i=0;i<SurvivalSystems.Inventory.SIZE;i++) {
                     int col=i%6,row=i/6;
                     float x=width/2f-195f+col*65f;
@@ -1267,6 +1363,8 @@ public final class VoxelGame extends ApplicationAdapter {
         gameRules=BedrockGameRules.standard();
         stats.restore(20f,20f);
         inventory.clear();
+        offhand.clear();
+        shieldRaised=false;
         creativeCatalogPage=0;
         if(gameMode.isCreative()) {
             List<String> initial=creativeItemIds();
@@ -1377,7 +1475,13 @@ public final class VoxelGame extends ApplicationAdapter {
                     else { verticalVelocity=8.2f; onGround=false; fallStartHeight=camera.position.y; }
                     return true;
                 }
+                if (x>width-190 && x<width-110 && y>height-151 && y<height-93) {
+                    useOffhand(); return true;
+                }
                 if (x>width-100 && y>height-150 && y<height-85) { eatSelected(); return true; }
+                if (x>width-386 && x<width-330 && y>78 && y<112) {
+                    swapHands(); return true;
+                }
                 if (y<75 && x>width-345 && x<width-275) { breakBlock(); return true; }
                 if (y<75 && x>width-275 && x<width-210) { placeBlock(); return true; }
                 if (y<75 && x>width-210 && x<width-145) { attackMob(); return true; }
@@ -1391,6 +1495,10 @@ public final class VoxelGame extends ApplicationAdapter {
                 lookPointer=pointer; lastLookX=x; lastLookY=screenY; return true;
             }
             if (screen==Screen.INVENTORY) {
+                if(!gameMode.isCreative() && y>height/2f+105 && y<height/2f+139) {
+                    swapHands();
+                    return true;
+                }
                 if(gameMode.isCreative() && y>height/2f+94 && y<height/2f+135) {
                     int pages=Math.max(1,(creativeItemIds().size()+35)/36);
                     creativeCatalogPage=MathUtils.clamp(creativeCatalogPage+(x<width/2f?-1:1),0,pages-1);
@@ -1563,7 +1671,8 @@ public final class VoxelGame extends ApplicationAdapter {
             if (screen==Screen.WORLD) {
                 if (keycode==Input.Keys.E) screen=Screen.INVENTORY;
                 if (keycode==Input.Keys.C) screen=Screen.CRAFTING;
-                if (keycode==Input.Keys.F) breakBlock();
+                if (keycode==Input.Keys.F) swapHands();
+                if (keycode==Input.Keys.X) breakBlock();
                 if (keycode==Input.Keys.G) placeBlock();
                 if (keycode==Input.Keys.H) attackMob();
                 if (keycode==Input.Keys.R) eatSelected();
