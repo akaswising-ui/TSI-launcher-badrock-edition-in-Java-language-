@@ -115,7 +115,7 @@ public final class VoxelTextureAtlas implements Disposable {
                     tileX * tileSize, tileY * tileSize, tileSize, tileSize);
             return true;
         } catch (RuntimeException error) {
-            Gdx.app.error("TSI Voxel", "Could not load HD block texture " + path, error);
+            Gdx.app.error("TSI Voxel", "Could not load HD block texture " + file.path(), error);
             return false;
         } finally {
             if (source != null) source.dispose();
