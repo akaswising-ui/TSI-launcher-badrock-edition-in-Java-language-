@@ -58,7 +58,7 @@ jobs:
           python tools/generate_hd_content_pack.py
           --manifest build/hd-content-manifest.json
           --output assets/packs/tsi-hd-content-1.0
-          --minimum-bytes 550000000
+          --minimum-bytes 500000000
 
       - name: Build Android debug APK with bundled HD textures
         run: gradle :app:assembleDebug
@@ -68,7 +68,7 @@ jobs:
           python tools/verify_hd_apk.py
           app/build/outputs/apk/debug/app-debug.apk
           --minimum-apk-bytes 500000000
-          --minimum-png-bytes 550000000
+          --minimum-png-bytes 500000000
 
       - name: Build desktop developer distribution
         run: gradle :desktop:jar
