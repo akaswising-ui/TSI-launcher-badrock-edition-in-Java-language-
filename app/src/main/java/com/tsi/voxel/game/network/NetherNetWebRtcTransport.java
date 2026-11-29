@@ -276,8 +276,10 @@ public final class NetherNetWebRtcTransport implements Closeable {
         return !closed.get()
                 && reliableChannel.state() == DataChannel.State.OPEN
                 && unreliableChannel.state() == DataChannel.State.OPEN
-                && peerConnection.iceConnectionState()
-                    == PeerConnection.IceConnectionState.CONNECTED;
+                && (peerConnection.iceConnectionState()
+                        == PeerConnection.IceConnectionState.CONNECTED
+                    || peerConnection.iceConnectionState()
+                        == PeerConnection.IceConnectionState.COMPLETED);
     }
 
     private void observeChannel(
