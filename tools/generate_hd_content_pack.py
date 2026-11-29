@@ -162,9 +162,27 @@ def write_entry(root: Path, namespace: str, entry: dict, folder: str):
     target = root / relative
     target.parent.mkdir(parents=True, exist_ok=True)
     image.save(target, format="PNG", optimize=False, compress_level=9)
+
+    record = {"id": identifier, "path": relative.as_posix(), "bytes": target.stat().st_size,
+              "width": texture_size, "height": texture_size}
+    if namespace == "block":
+        preview_relative = Path("runtime/blocks") / (safe_asset_name(identifier) + ".png")
+        preview_target = root / preview_relative
+        preview_target.parent.mkdir(parents=True, exist_ok=True)
+        preview = image.resize((64, 64), Image.Resampling.LANCZOS)
+        try:
+            preview.save(preview_target, format="PNG", optimize=False, compress_level=9)
+        finally:
+            preview.close()
+        record["runtimePreview"] = {
+            "id": identifier,
+            "path": preview_relative.as_posix(),
+            "bytes": preview_target.stat().st_size,
+            "width": 64,
+            "height": 64
+        }
     image.close()
-    return {"id": identifier, "path": relative.as_posix(), "bytes": target.stat().st_size,
-            "width": texture_size, "height": texture_size}
+    return record
 
 
 def main():
@@ -212,6 +230,7 @@ def main():
         "itemTextureWidth": ITEM_SIZE,
         "colorSpace": "sRGB",
         "imageFormat": "PNG RGB/RGBA",
+        "runtimeBlockPreviewWidth": 64,
         "seedSalt": SEED_SALT,
         "registries": {
             "blocks": len(blocks), "items": len(items),
@@ -219,15 +238,21 @@ def main():
             "biomes": len(biomes)
         },
         "itemTextureAliases": item_aliases,
+        "runtimePreviews": [],
         "assets": {}
     }
 
     total = 0
     count = 0
+    runtime_previews = []
     for namespace, entries, folder in groups:
         records = []
         for number, entry in enumerate(entries, 1):
             record = write_entry(args.output, namespace, entry, folder)
+            preview_record = record.pop("runtimePreview", None)
+            if preview_record is not None:
+                runtime_previews.append(preview_record)
+                total += preview_record["bytes"]
             records.append(record)
             total += record["bytes"]
             count += 1
@@ -235,14 +260,17 @@ def main():
                 print(f"{folder}: {number}/{len(entries)} generated", flush=True)
         index["assets"][folder] = records
 
+    index["runtimePreviews"] = runtime_previews
+    index["runtimePreviewCount"] = len(runtime_previews)
     index["totalPngBytes"] = total
-    index["textureCount"] = count
+    index["textureCount"] = count + len(runtime_previews)
+    index["mainTextureCount"] = count
     index["minimumRequiredBytes"] = args.minimum_bytes
     index["minimumBytesPassed"] = total >= args.minimum_bytes
     manifest_path = args.output / "manifest.json"
     manifest_path.write_text(json.dumps(index, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
-    print(f"HD pack: {count} PNG textures, {total:,} bytes "
+    print(f"HD pack: {count + len(runtime_previews)} PNG textures, {total:,} bytes "
           f"({total / (1024 * 1024):.2f} MiB)", flush=True)
     if total < args.minimum_bytes:
         raise SystemExit(f"HD texture payload below required {args.minimum_bytes:,} bytes")
