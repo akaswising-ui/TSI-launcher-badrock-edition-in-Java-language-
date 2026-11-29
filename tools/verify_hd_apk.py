@@ -68,7 +68,7 @@ def main():
                 raise SystemExit("Runtime block preview missing from APK: " + archive_name)
             with archive.open(files[archive_name], "r") as preview_file:
                 header = preview_file.read(24)
-            if len(header) < 24 or header[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+            if len(header) < 24 or header[:8] != b"\x89PNG\r\n\x1a\n":
                 raise SystemExit("Runtime preview is not a valid PNG: " + archive_name)
             width, height = struct.unpack(">II", header[16:24])
             if width != 64 or height != 64:
