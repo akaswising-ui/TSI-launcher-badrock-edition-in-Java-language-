@@ -478,8 +478,6 @@ public final class NetherNetIdentityAssertions {
         while (lineStart <= sdp.length()) {
             int lineEnd = sdp.indexOf('\\n', lineStart);
             if (lineEnd < 0) lineEnd = sdp.length();
-            int contentEnd = lineEnd > lineStart && sdp.charAt(lineEnd - 1) == '\\r'
-                    ? lineEnd - 1 : lineEnd;
             if (sdp.regionMatches(lineStart, "m=", 0, 2)) return lineStart;
             if (lineEnd == sdp.length()) break;
             lineStart = lineEnd + 1;
