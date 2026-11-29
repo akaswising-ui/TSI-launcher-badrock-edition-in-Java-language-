@@ -186,9 +186,15 @@ def main():
         shutil.rmtree(args.output)
     args.output.mkdir(parents=True, exist_ok=True)
 
+    block_ids = {entry["id"] for entry in blocks}
+    unique_items = [entry for entry in items if entry["id"] not in block_ids]
+    item_aliases = [
+        {"id": entry["id"], "path": "blocks/" + safe_asset_name(entry["id"]) + ".png"}
+        for entry in items if entry["id"] in block_ids
+    ]
     groups = [
         ("block", blocks, "blocks"),
-        ("item", items, "items"),
+        ("item", unique_items, "items"),
         ("entity", entities, "entities"),
         ("biome", biomes, "biomes"),
     ]
@@ -203,8 +209,10 @@ def main():
         "seedSalt": SEED_SALT,
         "registries": {
             "blocks": len(blocks), "items": len(items),
-            "entities": len(entities), "biomes": len(biomes)
+            "uniqueItemTextures": len(unique_items), "entities": len(entities),
+            "biomes": len(biomes)
         },
+        "itemTextureAliases": item_aliases,
         "assets": {}
     }
 
