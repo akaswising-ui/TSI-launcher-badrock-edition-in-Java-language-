@@ -225,11 +225,15 @@ public final class NetherNetIdentityAssertions {
         }
         String payload = base64Url(canonicalFingerprintJson(sdp).getBytes(StandardCharsets.UTF_8));
         byte[] signed = (parts[0] + "." + payload).getBytes(StandardCharsets.US_ASCII);
-        Signature verifier = Signature.getInstance("SHA384withECDSA");
-        verifier.initVerify(publicKey);
-        verifier.update(signed);
-        if (!verifier.verify(joseToDer(decodeBase64Url(parts[2])))) {
-            throw new IOException("Server SDP fingerprint signature is invalid.");
+        try {
+            Signature verifier = Signature.getInstance("SHA384withECDSA");
+            verifier.initVerify(publicKey);
+            verifier.update(signed);
+            if (!verifier.verify(joseToDer(decodeBase64Url(parts[2])))) {
+                throw new IOException("Server SDP fingerprint signature is invalid.");
+            }
+        } catch (java.security.GeneralSecurityException error) {
+            throw new IOException("Could not verify the server SDP fingerprint signature.", error);
         }
     }
 
@@ -260,10 +264,10 @@ public final class NetherNetIdentityAssertions {
             if (separator <= 0 || separator == value.length() - 1) {
                 throw new IOException("Malformed SDP fingerprint line.");
             }
-            String algorithm = value.substring(0, separator).trim().toLowerCase(java.util.Locale.ROOT);
-            String digest = value.substring(separator + 1).trim().toUpperCase(java.util.Locale.ROOT);
-            if (!algorithm.matches("[a-z0-9-]{1,32}")
-                    || !digest.matches("[0-9A-F:]{32,128}")) {
+            String algorithm = value.substring(0, separator).trim();
+            String digest = value.substring(separator + 1).trim();
+            if (!algorithm.matches("[A-Za-z0-9-]{1,32}")
+                    || !digest.matches("[0-9A-Fa-f:]{32,128}")) {
                 throw new IOException("Invalid SDP fingerprint value.");
             }
             JsonObject fingerprint = new JsonObject();
@@ -272,8 +276,6 @@ public final class NetherNetIdentityAssertions {
             values.add(fingerprint);
         }
         if (values.isEmpty()) throw new IOException("SDP has no DTLS fingerprints.");
-        values.sort(Comparator.comparing(value -> value.get("algorithm").getAsString()
-                + "|" + value.get("digest").getAsString()));
         JsonArray array = new JsonArray();
         for (JsonObject value : values) array.add(value);
         JsonObject root = new JsonObject();
@@ -305,6 +307,7 @@ public final class NetherNetIdentityAssertions {
 
     public static JsonObject toPublicJwk(ECPublicKey key) throws IOException {
         if (key == null || key.getParams() == null
+                || key.getParams().getOrder().bitLength() != 384
                 || key.getW().getAffineX().bitLength() > 384
                 || key.getW().getAffineY().bitLength() > 384) {
             throw new IOException("A valid P-384 public key is required.");
@@ -467,10 +470,15 @@ public final class NetherNetIdentityAssertions {
     }
 
     private static int firstMediaLineOffset(String sdp) throws IOException {
-        int index = 0;
-        for (String line : sdp.split("\\r?\\n", -1)) {
-            if (line.startsWith("m=")) return index;
-            index += line.length() + 2;
+        int lineStart = 0;
+        while (lineStart <= sdp.length()) {
+            int lineEnd = sdp.indexOf('\\n', lineStart);
+            if (lineEnd < 0) lineEnd = sdp.length();
+            int contentEnd = lineEnd > lineStart && sdp.charAt(lineEnd - 1) == '\\r'
+                    ? lineEnd - 1 : lineEnd;
+            if (sdp.regionMatches(lineStart, "m=", 0, 2)) return lineStart;
+            if (lineEnd == sdp.length()) break;
+            lineStart = lineEnd + 1;
         }
         throw new IOException("SDP offer has no media section.");
     }
