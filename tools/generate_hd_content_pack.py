@@ -22,7 +22,7 @@ PACK_ID = "tsi-hd-content-1.0"
 SIZE = 512
 ITEM_SIZE = 64
 SEED_SALT = "TSI-Voxel-HD-Original-Art-v1"
-NOISE_AMPLITUDE = 8
+NOISE_AMPLITUDE = 7
 SAFE_ID = re.compile(r"^[a-z0-9_.-]+(?::[a-z0-9_./-]+)?$")
 
 
