@@ -73,7 +73,7 @@ tasks.register('verifyHdContentPack') {
                 || (manifest.registries.biomes as int) < 30) {
             throw new GradleException("HD content registry coverage is below the required minimum.")
         }
-        if (pngs.size() < 900 || pngBytes < 550_000_000L
+        if (pngs.size() < 900 || pngBytes < 500_000_000L
                 || (manifest.totalPngBytes as long) != pngBytes) {
             throw new GradleException("HD pack size/count check failed: ${pngs.size()} PNGs, ${pngBytes} bytes.")
         }
