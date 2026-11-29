@@ -203,7 +203,7 @@ public final class VoxelGame extends ApplicationAdapter {
     private boolean settingsFromTitle;
     private SettingsPage settingsPage=SettingsPage.MAIN;
     private boolean offhandSelectionMode;
-    private String resourcePackStatus="No external resource pack imported.";
+    private volatile String resourcePackStatus="No external resource pack imported.";
     private float exhaustionTimer;
     private float autosaveTimer;
     private float worldTickAccumulator;
@@ -2330,7 +2330,10 @@ public final class VoxelGame extends ApplicationAdapter {
         @Override public boolean keyDown(int keycode) {
             if (keycode==Input.Keys.ESCAPE||keycode==Input.Keys.BACK) {
                 if (screen==Screen.WORLD) { saveWorld(false); screen=Screen.PAUSE; }
-                else if (screen==Screen.INVENTORY||screen==Screen.CRAFTING) screen=Screen.WORLD;
+                else if (screen==Screen.INVENTORY||screen==Screen.CRAFTING) {
+                    offhandSelectionMode=false;
+                    screen=Screen.WORLD;
+                } else if (screen==Screen.SETTINGS) closeSettings();
                 else if(screen==Screen.LAN) {
                     if(lanEndpoint!=null) lanEndpoint.close();
                     lanEndpoint=null;
