@@ -202,11 +202,15 @@ public final class NetherNetIdentityAssertions {
         }
 
         byte[] signed = (parts[0] + "." + parts[1]).getBytes(StandardCharsets.US_ASCII);
-        Signature verifier = Signature.getInstance("SHA384withECDSA");
-        verifier.initVerify(publicKey);
-        verifier.update(signed);
-        if (!verifier.verify(joseToDer(decodeBase64Url(parts[2])))) {
-            throw new IOException("Server identity JWT signature is invalid.");
+        try {
+            Signature verifier = Signature.getInstance("SHA384withECDSA");
+            verifier.initVerify(publicKey);
+            verifier.update(signed);
+            if (!verifier.verify(joseToDer(decodeBase64Url(parts[2])))) {
+                throw new IOException("Server identity JWT signature is invalid.");
+            }
+        } catch (java.security.GeneralSecurityException error) {
+            throw new IOException("Could not verify the server identity JWT signature.", error);
         }
         headerOut.addAll(header);
         claimsOut.addAll(claims);
