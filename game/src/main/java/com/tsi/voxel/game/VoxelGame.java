@@ -50,12 +50,21 @@ public final class VoxelGame extends ApplicationAdapter {
         void onFailure(String message);
     }
 
-    private StartupListener startupListener;
+    private volatile StartupListener startupListener;
     private volatile String startupFailure;
-    private boolean startupReady;
+    private volatile boolean startupReady;
 
     public void setStartupListener(StartupListener listener) {
-        this.startupListener = listener;
+        startupListener = listener;
+        if (listener == null || Gdx.app == null) return;
+
+        // create() may finish before MainActivity attaches its overlay listener.
+        // Replay the terminal renderer state on the LibGDX thread in that case.
+        Gdx.app.postRunnable(() -> {
+            String failure = startupFailure;
+            if (failure != null) listener.onFailure(failure);
+            else if (startupReady) listener.onReady();
+        });
     }
 
     private static final String VERTEX_SHADER =
