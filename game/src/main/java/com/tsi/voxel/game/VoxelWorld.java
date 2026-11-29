@@ -11,6 +11,7 @@ import com.badlogic.gdx.utils.Disposable;
 import com.badlogic.gdx.utils.FloatArray;
 import com.badlogic.gdx.utils.ShortArray;
 import com.tsi.bedrock.sdk.ChunkSystems;
+import com.tsi.bedrock.sdk.BedrockEngineProfile;
 import com.tsi.bedrock.sdk.WorldSystems;
 
 import java.util.ArrayList;
@@ -39,8 +40,8 @@ public final class VoxelWorld implements Disposable {
     public static final int DEFAULT_SPAWN_X = 16;
     public static final int DEFAULT_SPAWN_Z = 16;
     public static final long DEFAULT_SEED = 0x545349564F58454CL;
-    private static final int STREAM_RADIUS = 2;
-    private static final int SECTION_HEIGHT = 16;
+    private static final int STREAM_RADIUS = BedrockEngineProfile.DEFAULT_RENDER_CHUNK_RADIUS;
+    private static final int SECTION_HEIGHT = BedrockEngineProfile.CHUNK_SECTION_HEIGHT_BLOCKS;
     private static final float[][][] FACE = {
         {{0,0,0},{0,1,0},{1,1,0},{1,0,0}},
         {{0,0,1},{1,0,1},{1,1,1},{0,1,1}},

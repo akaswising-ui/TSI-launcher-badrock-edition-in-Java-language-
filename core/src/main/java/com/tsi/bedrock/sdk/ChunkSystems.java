@@ -15,11 +15,11 @@ import java.util.Objects;
  * Coordinates use floor division/modulo and therefore work west and north of spawn.
  */
 public final class ChunkSystems {
-    public static final int CHUNK_SIZE = 16;
-    public static final int MIN_Y = -64;
-    public static final int MAX_Y = 319;
+    public static final int CHUNK_SIZE = BedrockEngineProfile.CHUNK_SIZE_BLOCKS;
+    public static final int MIN_Y = BedrockEngineProfile.WORLD_MIN_Y;
+    public static final int MAX_Y = BedrockEngineProfile.WORLD_MAX_Y;
     public static final int WORLD_HEIGHT = MAX_Y - MIN_Y + 1;
-    public static final int SEA_LEVEL = 63;
+    public static final int SEA_LEVEL = BedrockEngineProfile.SEA_LEVEL;
     private static final int SEA_INDEX = SEA_LEVEL - MIN_Y;
 
     private ChunkSystems() { }

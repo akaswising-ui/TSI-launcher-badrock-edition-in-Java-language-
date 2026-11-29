@@ -24,6 +24,7 @@ import android.widget.TextView;
 import com.badlogic.gdx.backends.android.AndroidApplication;
 import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration;
 import com.tsi.voxel.game.VoxelGame;
+import com.tsi.bedrock.sdk.BedrockToolkit;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -38,6 +39,8 @@ public final class MainActivity extends AndroidApplication {
     private static final String ACCOUNT_PREFERENCES = "tsi_xbox_account";
     private static final String PREF_CLIENT_ID = "microsoft_client_id";
     private static final String PREF_LAST_GAMERTAG = "last_gamertag";
+    private static final String PREF_LAST_RESOURCE_PACK = "last_resource_pack";
+    private static final long MAX_RESOURCE_PACK_BYTES = 256L * 1024L * 1024L;
     private final ExecutorService accountExecutor = Executors.newSingleThreadExecutor();
     private SharedPreferences accountPreferences;
     private MicrosoftXboxAccount.Account xboxAccount;
@@ -58,6 +61,10 @@ public final class MainActivity extends AndroidApplication {
 
         accountPreferences = getSharedPreferences(ACCOUNT_PREFERENCES, MODE_PRIVATE);
         game = new VoxelGame();
+        String lastResourcePack = accountPreferences.getString(PREF_LAST_RESOURCE_PACK, "");
+        if (lastResourcePack != null && !lastResourcePack.trim().isEmpty()) {
+            game.setResourcePackStatus(lastResourcePack);
+        }
         View gameView = initializeForView(game, config);
         clearAppOwnedScreenshotProtection(gameView);
 
@@ -79,7 +86,6 @@ public final class MainActivity extends AndroidApplication {
                 Gravity.TOP | Gravity.END);
         params.topMargin = dp(12);
         params.rightMargin = dp(12);
-        root.addView(importMod, params);
         importMod.setOnClickListener(view -> chooseModArchive());
 
         xboxAccountButton = new Button(this);
@@ -94,7 +100,6 @@ public final class MainActivity extends AndroidApplication {
                 Gravity.TOP | Gravity.END);
         accountParams.topMargin = dp(60);
         accountParams.rightMargin = dp(12);
-        root.addView(xboxAccountButton, accountParams);
         xboxAccountButton.setOnClickListener(view -> showMicrosoftAccountSetup());
 
         xboxFriendsButton = new Button(this);
@@ -109,8 +114,21 @@ public final class MainActivity extends AndroidApplication {
                 Gravity.TOP | Gravity.END);
         friendsParams.topMargin = dp(108);
         friendsParams.rightMargin = dp(12);
-        root.addView(xboxFriendsButton, friendsParams);
         xboxFriendsButton.setOnClickListener(view -> loadXboxFriends());
+
+        game.setMenuActionListener(new VoxelGame.MenuActionListener() {
+            @Override public void onAccount() {
+                runOnUiThread(() -> xboxAccountButton.performClick());
+            }
+
+            @Override public void onFriends() {
+                runOnUiThread(() -> xboxFriendsButton.performClick());
+            }
+
+            @Override public void onImportPack() {
+                runOnUiThread(() -> importMod.performClick());
+            }
+        });
 
         TextView rendererStatus = new TextView(this);
         rendererStatus.setText("Starting TSI Voxel 3D renderer…");
@@ -350,41 +368,92 @@ public final class MainActivity extends AndroidApplication {
 
         Uri uri = data.getData();
         String name = safeModName(queryDisplayName(uri));
-        if (!name.toLowerCase(Locale.ROOT).endsWith(".tmod")) {
-            Toast.makeText(this, "Select a .tmod archive.", Toast.LENGTH_LONG).show();
-            return;
+        String lowerName = name.toLowerCase(Locale.ROOT);
+        try {
+            if (lowerName.endsWith(".tmod")) {
+                importTmodArchive(uri, name);
+            } else if (lowerName.endsWith(".mcpack") || lowerName.endsWith(".mcaddon")) {
+                importBedrockResourceArchive(uri, name);
+            } else {
+                Toast.makeText(this,
+                        "Supported files: .tmod, .mcpack and .mcaddon.",
+                        Toast.LENGTH_LONG).show();
+            }
+        } catch (Exception error) {
+            Toast.makeText(this, "Import failed: " + safeUiError(error),
+                    Toast.LENGTH_LONG).show();
         }
+    }
 
+    private void importTmodArchive(Uri uri, String name) throws Exception {
         File folder = new File(getFilesDir(), "mods");
         if (!folder.exists() && !folder.mkdirs()) {
-            Toast.makeText(this, "Could not create the mods folder.", Toast.LENGTH_LONG).show();
-            return;
+            throw new IllegalStateException("Could not create the mods folder.");
         }
-
         File destination = new File(folder, name);
         try (InputStream input = getContentResolver().openInputStream(uri);
              FileOutputStream output = new FileOutputStream(destination)) {
             if (input == null) throw new IllegalStateException("Could not read selected file.");
-            byte[] buffer = new byte[8192];
-            int count;
-            long total = 0;
-            while ((count = input.read(buffer)) != -1) {
-                total += count;
-                if (total > 8L * 1024L * 1024L) {
-                    throw new IllegalStateException("Mod archive is larger than 8 MiB.");
-                }
-                output.write(buffer, 0, count);
-            }
-            output.flush();
-            game.reloadMods();
-            Toast.makeText(this, "Mod imported. World reloaded.", Toast.LENGTH_LONG).show();
+            copyBounded(input, output, 8L * 1024L * 1024L, "Mod archive is larger than 8 MiB.");
         } catch (Exception error) {
-            // Remove a partial archive so it cannot be loaded accidentally.
             //noinspection ResultOfMethodCallIgnored
             destination.delete();
-            Toast.makeText(this, "Mod import failed: " + error.getMessage(),
-                    Toast.LENGTH_LONG).show();
+            throw error;
         }
+        game.reloadMods();
+        Toast.makeText(this, "Mod imported. World reloaded.", Toast.LENGTH_LONG).show();
+    }
+
+    /**
+     * Validates a Bedrock pack manifest before storing the original archive.
+     * The current LibGDX renderer does not execute Bedrock .uidx UI definitions;
+     * imported packs are retained for the resource-pack compatibility layer.
+     */
+    private void importBedrockResourceArchive(Uri uri, String name) throws Exception {
+        BedrockToolkit.PackageSummary summary;
+        try (InputStream validation = getContentResolver().openInputStream(uri)) {
+            if (validation == null) throw new IllegalStateException("Could not read selected file.");
+            summary = BedrockToolkit.AddonArchiveInspector.inspect(validation, name);
+        }
+        if (summary.getPacks().isEmpty()) {
+            throw new IllegalStateException("The archive contains no readable resource pack.");
+        }
+
+        File folder = new File(getFilesDir(), "resource_packs");
+        if (!folder.exists() && !folder.mkdirs()) {
+            throw new IllegalStateException("Could not create the resource_packs folder.");
+        }
+        File destination = new File(folder, name);
+        try (InputStream input = getContentResolver().openInputStream(uri);
+             FileOutputStream output = new FileOutputStream(destination)) {
+            if (input == null) throw new IllegalStateException("Could not reopen selected file.");
+            copyBounded(input, output, MAX_RESOURCE_PACK_BYTES,
+                    "Bedrock resource pack archive exceeds 256 MiB.");
+        } catch (Exception error) {
+            //noinspection ResultOfMethodCallIgnored
+            destination.delete();
+            throw error;
+        }
+
+        BedrockToolkit.PackSummary first = summary.getPacks().get(0);
+        String status = "Imported and stored: " + first.getName() + " v"
+                + first.getVersionString() + ". Not active yet; Bedrock UI scripts are not executed.";
+        accountPreferences.edit().putString(PREF_LAST_RESOURCE_PACK, status).apply();
+        game.setResourcePackStatus(status);
+        Toast.makeText(this, status, Toast.LENGTH_LONG).show();
+    }
+
+    private void copyBounded(InputStream input, FileOutputStream output,
+                             long maximumBytes, String limitMessage) throws Exception {
+        byte[] buffer = new byte[16 * 1024];
+        int count;
+        long total = 0L;
+        while ((count = input.read(buffer)) != -1) {
+            total += count;
+            if (total > maximumBytes) throw new IllegalStateException(limitMessage);
+            output.write(buffer, 0, count);
+        }
+        output.flush();
     }
 
     private String queryDisplayName(Uri uri) {

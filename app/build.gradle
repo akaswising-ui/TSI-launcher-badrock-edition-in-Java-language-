@@ -18,8 +18,8 @@ android {
         applicationId 'com.tsi.voxel.game'
         minSdk 23
         targetSdk 36
-        versionCode 17
-        versionName '0.6.10'
+        versionCode 18
+        versionName '0.6.11'
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
         }
@@ -41,6 +41,7 @@ android {
 dependencies {
     implementation project(':game')
     implementation 'com.badlogicgames.gdx:gdx-backend-android:1.14.2'
+    implementation 'io.github.webrtc-sdk:android:150.7871.09'
     natives 'com.badlogicgames.gdx:gdx-platform:1.14.2:natives-arm64-v8a'
     natives 'com.badlogicgames.gdx:gdx-platform:1.14.2:natives-armeabi-v7a'
     testImplementation 'junit:junit:4.13.2'

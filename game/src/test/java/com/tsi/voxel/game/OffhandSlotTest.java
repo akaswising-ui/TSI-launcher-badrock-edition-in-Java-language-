@@ -36,6 +36,48 @@ public class OffhandSlotTest {
     }
 
     @Test
+    public void anyGenericItemFromBackpackCanBeSwappedIntoOffhand() {
+        SurvivalSystems.Inventory inventory = new SurvivalSystems.Inventory();
+        inventory.setSlot(22, "tsi:apple", 13);
+        OffhandSlot offhand = new OffhandSlot();
+
+        offhand.swapWithSlot(inventory, 22);
+
+        assertNull(inventory.getItemId(22));
+        assertEquals("tsi:apple", offhand.getItemId());
+        assertEquals(13, offhand.getCount());
+    }
+
+    @Test
+    public void autoEquipSelectedSupportsItemsOtherThanShieldAndTotem() {
+        SurvivalSystems.Inventory inventory = new SurvivalSystems.Inventory();
+        inventory.setSlot(4, "tsi:torch", 32);
+        inventory.selectSlot(4);
+        OffhandSlot offhand = new OffhandSlot();
+
+        offhand.autoEquipSelected(inventory);
+
+        assertNull(inventory.getItemId(4));
+        assertEquals("tsi:torch", offhand.getItemId());
+        assertEquals(32, offhand.getCount());
+    }
+
+    @Test
+    public void anyItemInLastBackpackSlotCanReplaceAndPreserveAnExistingOffhandStack() {
+        SurvivalSystems.Inventory inventory = new SurvivalSystems.Inventory();
+        inventory.setSlot(35, "tsi:apple", 13);
+
+        OffhandSlot offhand = new OffhandSlot();
+        offhand.restore("tsi:torch", 48);
+        offhand.swapWithSlot(inventory, 35);
+
+        assertEquals("tsi:apple", offhand.getItemId());
+        assertEquals(13, offhand.getCount());
+        assertEquals("tsi:torch", inventory.getItemId(35));
+        assertEquals(48, inventory.getCount(35));
+    }
+
+    @Test
     public void consumesOneOffhandItemAndClearsEmptyStack() {
         OffhandSlot offhand = new OffhandSlot();
         offhand.restore("tsi:totem_of_undying", 1);

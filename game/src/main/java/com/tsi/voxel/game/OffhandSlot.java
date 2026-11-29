@@ -15,6 +15,23 @@ public final class OffhandSlot {
     public int getCount() { return count; }
     public boolean isEmpty() { return itemId == null || count <= 0; }
 
+    /** Exchanges any inventory slot with the offhand stack, preserving both stacks. */
+    public void swapWithSlot(SurvivalSystems.Inventory inventory, int inventorySlot) {
+        if (inventory == null) {
+            throw new IllegalArgumentException("Player inventory is required.");
+        }
+        String inventoryId = inventory.getItemId(inventorySlot);
+        int inventoryCount = inventory.getCount(inventorySlot);
+        inventory.setSlot(inventorySlot, itemId, count);
+        itemId = inventoryCount == 0 ? null : inventoryId;
+        count = inventoryCount;
+    }
+
+    /** Moves the selected hotbar item to offhand by swapping the complete stacks. */
+    public void autoEquipSelected(SurvivalSystems.Inventory inventory) {
+        swapWith(inventory);
+    }
+
     /** Exchanges the selected hotbar stack and offhand stack. */
     public void swapWith(SurvivalSystems.Inventory inventory) {
         if (inventory == null) {
