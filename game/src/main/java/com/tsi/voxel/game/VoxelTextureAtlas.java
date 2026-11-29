@@ -15,12 +15,13 @@ import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.utils.Disposable;
 
 /**
- * Builds a separate original 16x16 pixel-art texture for each registered block.
- * This atlas is generated from TSI block metadata and contains no imported game assets.
+ * Builds a GPU-sized atlas from small runtime previews while preserving full-size
+ * 512px master textures in the bundled content pack.
  */
 public final class VoxelTextureAtlas implements Disposable {
     private static final int MIN_TILE_SIZE = 16;
     private static final int MAX_TILE_SIZE = 64;
+    private static final String RUNTIME_PACK_ROOT = "packs/tsi-hd-content-1.0/runtime/blocks/";
     private static final String HD_PACK_ROOT = "packs/tsi-hd-content-1.0/blocks/";
     public static final int TILES_PER_ROW = 32;
     public static final int TILE_ROWS = 64;
@@ -102,8 +103,9 @@ public final class VoxelTextureAtlas implements Disposable {
                                   int tileX, int tileY) {
         String id = block.getId();
         int separator = id.indexOf(':');
-        String path = HD_PACK_ROOT + (separator >= 0 ? id.substring(separator + 1) : id) + ".png";
-        FileHandle file = Gdx.files.internal(path);
+        String fileName = (separator >= 0 ? id.substring(separator + 1) : id) + ".png";
+        FileHandle file = Gdx.files.internal(RUNTIME_PACK_ROOT + fileName);
+        if (!file.exists()) file = Gdx.files.internal(HD_PACK_ROOT + fileName);
         if (!file.exists()) return false;
 
         Pixmap source = null;
