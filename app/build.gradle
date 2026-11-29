@@ -10,12 +10,16 @@ android {
     namespace 'com.tsi.voxel.game'
     compileSdk 36
 
+    androidResources {
+        noCompress += ['png']
+    }
+
     defaultConfig {
         applicationId 'com.tsi.voxel.game'
         minSdk 23
         targetSdk 36
-        versionCode 11
-        versionName '0.6.4'
+        versionCode 15
+        versionName '0.6.8'
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
         }
@@ -29,6 +33,7 @@ android {
     sourceSets {
         main {
             jniLibs.srcDirs = ['src/main/jniLibs']
+            assets.srcDirs += [rootProject.file('assets')]
         }
     }
 }
@@ -38,6 +43,7 @@ dependencies {
     implementation 'com.badlogicgames.gdx:gdx-backend-android:1.14.2'
     natives 'com.badlogicgames.gdx:gdx-platform:1.14.2:natives-arm64-v8a'
     natives 'com.badlogicgames.gdx:gdx-platform:1.14.2:natives-armeabi-v7a'
+    testImplementation 'junit:junit:4.13.2'
 }
 
 tasks.register('copyAndroidNatives') {
@@ -53,6 +59,30 @@ tasks.register('copyAndroidNatives') {
     }
 }
 
+tasks.register('verifyHdContentPack') {
+    doLast {
+        File packDir = rootProject.file('assets/packs/tsi-hd-content-1.0')
+        File manifestFile = new File(packDir, 'manifest.json')
+        if (!manifestFile.isFile()) {
+            throw new GradleException("HD content pack manifest is missing: ${manifestFile}")
+        }
+        def manifest = new groovy.json.JsonSlurper().parse(manifestFile)
+        def pngs = fileTree(packDir).matching { include '**/*.png' }.files
+        long pngBytes = pngs.sum { it.length() } as long
+        if ((manifest.registries.blocks as int) < 800
+                || (manifest.registries.entities as int) < 70
+                || (manifest.registries.biomes as int) < 30) {
+            throw new GradleException("HD content registry coverage is below the required minimum.")
+        }
+        if (pngs.size() < 900 || pngBytes < 500_000_000L
+                || (manifest.totalPngBytes as long) != pngBytes) {
+            throw new GradleException("HD pack size/count check failed: ${pngs.size()} PNGs, ${pngBytes} bytes.")
+        }
+        println("Verified original HD pack: ${pngs.size()} PNGs, ${pngBytes} bytes.")
+    }
+}
+
 tasks.named('preBuild').configure {
     dependsOn tasks.named('copyAndroidNatives')
+    dependsOn tasks.named('verifyHdContentPack')
 }

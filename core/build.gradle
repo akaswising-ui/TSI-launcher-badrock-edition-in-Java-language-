@@ -10,3 +10,10 @@ dependencies {
     api 'com.google.code.gson:gson:2.11.0'
     testImplementation 'junit:junit:4.13.2'
 }
+
+tasks.register('exportHdContentManifest', JavaExec) {
+    dependsOn tasks.named('classes')
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass.set('com.tsi.bedrock.sdk.HdContentPackManifest')
+    args rootProject.file('build/hd-content-manifest.json').absolutePath
+}
