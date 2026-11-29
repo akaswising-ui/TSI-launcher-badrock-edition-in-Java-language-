@@ -1817,7 +1817,7 @@ public final class VoxelGame extends ApplicationAdapter {
                 FileHandle saves=Gdx.files.local("saves");
                 FileHandle[] files=saves.exists()?saves.list():new FileHandle[0];
                 long total=0L;
-                for(FileHandle file:files) if(file.isFile()) total+=file.length();
+                for(FileHandle file:files) if(!file.isDirectory()) total+=file.length();
                 lines=new String[]{
                     "Local save files: "+files.length,
                     "Approximate save folder size: "+(total/1024L)+" KiB",
