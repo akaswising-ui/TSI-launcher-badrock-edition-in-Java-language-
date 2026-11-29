@@ -4,11 +4,12 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 ## Development build
 
-- App version: **0.6.5**
+- App version: **0.6.6**
 - Java 17 + LibGDX renderer
 - Android debug APK and desktop developer JAR
 - Android ABIs: arm64-v8a and armeabi-v7a
-- Runtime-generated 2048-slot atlas; each registered block receives its own 16×16 procedural texture
+- 2048-slot runtime atlas with 64×64 GPU tiles sourced from the original 512×512 HD block textures.
+- Android package includes the generated TSI HD texture pack (blocks, unique item assets, entity surface sheets and biome surfaces); the CI gate requires at least 550,000,000 PNG payload bytes and a final APK of at least 500,000,000 bytes.
 
 ## Game modes
 
@@ -77,7 +78,7 @@ This is an expanded prototype, not a complete Minecraft replacement.
 - Chunk generation uses deterministic local terrain and structure templates. Cross-chunk structure placement, lighting propagation, full biome decoration, fluid simulation and Bedrock-exact terrain/structure distributions remain unfinished.
 - Version 4 save files keep a sparse list of up to 1,000,000 changed blocks in one JSON save (64 MiB safety ceiling). This is persistent chunk editing, not yet a separate region-file database or an unlimited-size storage backend.
 - The in-game world-rules screen exposes the public Bedrock-style gamerule catalogue (32 booleans, 5 integer rules and playerwaypoints). Only the rules listed above with live hooks affect current gameplay; rules for absent systems such as command blocks, full fire/fluid, TNT, PvP, projectiles and mob griefing are stored but do not yet have complete behavior.
-- The renderer now generates one distinct 16×16 procedural tile for each registered block ID (atlas capacity 2048). These are unique generated pixel-art variations, not 800 hand-painted production textures or full block-state coverage.
+- The HD pack contains original procedural 512×512 material textures generated from the live block, item, entity and biome registries. Block textures are loaded into a 64×64-per-tile GPU atlas (capacity 2048); 512px source assets are downsampled for the current renderer. These generated materials are not hand-painted art, species-specific UV models, or full block-state coverage.
 - The creature catalogue remains 80+ definitions. Rendering now uses basic articulated multi-part primitive models and a procedural leg gait; these are not unique species-specific models. Detailed geometry, textures, rigged animation, navigation, boss fights and full AI remain unfinished.
 - Station sessions currently retain fuel/brewing charges only in the active app process; block-entity station data is not yet included in world saves.
 - Crafting/building is still a partial implementation. The live recipe screen auto-arranges ingredients from inventory into a matching 2×2 or 3×3 pattern; it does not yet expose manual drag-and-drop grid editing or recipe discovery progression. Furnace/smoker/blast-furnace processing, brewing, smithing, stonecutting, all recipes and every station UI remain incomplete.
@@ -105,6 +106,16 @@ Run game module tests:
 
     gradle :game:test
 
+Generate the original HD content pack and export the live registry manifest:
+
+    gradle :core:exportHdContentManifest
+    python -m pip install numpy Pillow
+    python tools/generate_hd_content_pack.py --manifest build/hd-content-manifest.json --output assets/packs/tsi-hd-content-1.0 --minimum-bytes 550000000
+
+The Android build verifies that pack and stores PNG files without APK-level recompression. Verify the final package with:
+
+    python tools/verify_hd_apk.py app/build/outputs/apk/debug/app-debug.apk
+
 Offhand controls: press **F** on desktop or tap **SWAP** on Android to exchange the selected hotbar stack with the dedicated offhand slot. Tap **USE ITEM** to raise/lower a shield, read the map position, or use a placeable offhand block. A totem in offhand activates automatically on lethal damage. The current renderer draws the offhand item in the HUD; animated first-person arm models are not yet implemented.
 
 Build Android debug APK:
@@ -119,7 +130,7 @@ APK output:
 
     app/build/outputs/apk/debug/app-debug.apk
 
-GitHub Actions runs both test suites, builds the Android debug APK and desktop JAR, and uploads an artifact named tsi-voxel-android-debug.
+GitHub Actions runs core and game tests, exports the real registries, generates the HD content pack, enforces a 500 MB minimum APK size, verifies the packaged PNG payload, builds the Android debug APK and desktop JAR, and uploads an artifact named tsi-voxel-android-debug.
 
 ## Identity
 
