@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import struct
 import zipfile
 from pathlib import Path
 
@@ -46,7 +47,36 @@ def main():
                 f"APK PNG payload/manifest mismatch: {png_bytes:,} != "
                 f"{manifest.get('totalPngBytes')!r}"
             )
+
         registries = manifest.get("registries", {})
+        expected_preview_count = int(registries.get("blocks", 0))
+        runtime_previews = manifest.get("runtimePreviews", [])
+        if (len(runtime_previews) != expected_preview_count
+                or int(manifest.get("runtimePreviewCount", -1)) != expected_preview_count):
+            raise SystemExit(
+                "Runtime preview manifest mismatch: expected "
+                f"{expected_preview_count}, found {len(runtime_previews)}"
+            )
+        preview_paths = set()
+        for preview in runtime_previews:
+            relative_path = preview.get("path", "")
+            if not relative_path.startswith("runtime/blocks/") or relative_path in preview_paths:
+                raise SystemExit("Invalid or duplicate runtime preview path: " + repr(relative_path))
+            preview_paths.add(relative_path)
+            archive_name = PACK_PREFIX + relative_path
+            if archive_name not in files:
+                raise SystemExit("Runtime block preview missing from APK: " + archive_name)
+            with archive.open(files[archive_name], "r") as preview_file:
+                header = preview_file.read(24)
+            if len(header) < 24 or header[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+                raise SystemExit("Runtime preview is not a valid PNG: " + archive_name)
+            width, height = struct.unpack(">II", header[16:24])
+            if width != 64 or height != 64:
+                raise SystemExit(
+                    f"Runtime preview must be 64x64: {archive_name} is {width}x{height}"
+                )
+        if int(manifest.get("textureCount", -1)) != len(pngs):
+            raise SystemExit("HD pack PNG count does not match its manifest textureCount.")
         if int(registries.get("blocks", 0)) < 800:
             raise SystemExit("APK does not contain the required block texture coverage.")
         if int(registries.get("entities", 0)) < 70 or int(registries.get("biomes", 0)) < 30:
