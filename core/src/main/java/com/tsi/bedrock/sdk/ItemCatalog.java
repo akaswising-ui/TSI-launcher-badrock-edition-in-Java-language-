@@ -306,6 +306,7 @@ public final class ItemCatalog {
         register(c, "tsi:nautilus_shell", "Nautilus Shell", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:heart_of_the_sea", "Heart of the Sea", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:totem_of_undying", "Totem of Undying", Category.UTILITY, 1, 0, 0, 0f, 0, 0, 0f, null);
+        register(c, "tsi:map", "Map", Category.UTILITY, 1, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:wind_charge", "Wind Charge", Category.UTILITY, 64, 0, 0, 0f, 0, 0, 0f, null);
         register(c, "tsi:breeze_rod", "Breeze Rod", Category.MATERIAL, 64, 0, 0, 0f, 0, 0, 0f, null);
     }

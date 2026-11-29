@@ -11,7 +11,7 @@ import java.util.Map;
 
 /** Versioned, validated JSON save format for local TSI Voxel worlds. */
 public final class WorldSaveCodec {
-    public static final int SAVE_VERSION = 4;
+    public static final int SAVE_VERSION = 5;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private WorldSaveCodec() { }
@@ -59,6 +59,8 @@ public final class WorldSaveCodec {
         public String[] inventoryIds;
         public int[] inventoryCounts;
         public int selectedSlot;
+        public String offhandItemId;
+        public int offhandCount;
         public long totalWorldTicks;
         public String dimension = "OVERWORLD";
         public String weather = "CLEAR";
@@ -155,6 +157,16 @@ public final class WorldSaveCodec {
             if (count > 0 && (data.inventoryIds[i] == null
                     || !data.inventoryIds[i].matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))) {
                 throw new IOException("World save contains an invalid item identifier.");
+            }
+        }
+        if (data.version >= 5) {
+            if (data.offhandCount < 0
+                    || data.offhandCount > SurvivalSystems.Inventory.MAX_STACK
+                    || (data.offhandCount == 0 && data.offhandItemId != null)
+                    || (data.offhandCount > 0 && (data.offhandItemId == null
+                    || !data.offhandItemId.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")
+                    || data.offhandCount > ItemCatalog.standard().getMaxStack(data.offhandItemId)))) {
+                throw new IOException("Offhand data in world save is invalid.");
             }
         }
         if (data.version >= 2) {
