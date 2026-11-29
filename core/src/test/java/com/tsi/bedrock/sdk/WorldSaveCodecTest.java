@@ -103,6 +103,7 @@ public class WorldSaveCodecTest {
     @Test
     public void versionFourPersistsWorldSeedSparseEditsAndBedrockRules() throws Exception {
         WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.version = 4;
         data.worldSeed = 987654321L;
         data.playerX = -34.5f;
         data.playerY = 80f;
@@ -122,6 +123,34 @@ public class WorldSaveCodecTest {
         assertTrue(decoded.booleanGameRules.get("showcoordinates"));
         assertEquals(Integer.valueOf(12), decoded.integerGameRules.get("randomtickspeed"));
         assertEquals("off", decoded.playerWaypoints);
+        assertNull(decoded.offhandItemId);
+        assertEquals(0, decoded.offhandCount);
+    }
+
+    @Test
+    public void versionFivePersistsIndependentOffhandStack() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.worldSeed = 71L;
+        data.inventoryIds = new String[36];
+        data.inventoryCounts = new int[36];
+        data.offhandItemId = "tsi:shield";
+        data.offhandCount = 1;
+
+        WorldSaveCodec.SaveData decoded =
+                WorldSaveCodec.decode(WorldSaveCodec.encode(data));
+        assertEquals(5, decoded.version);
+        assertEquals("tsi:shield", decoded.offhandItemId);
+        assertEquals(1, decoded.offhandCount);
+    }
+
+    @Test(expected = java.io.IOException.class)
+    public void versionFiveRejectsOffhandStackBeyondItemLimit() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.inventoryIds = new String[36];
+        data.inventoryCounts = new int[36];
+        data.offhandItemId = "tsi:shield";
+        data.offhandCount = 2;
+        WorldSaveCodec.encode(data);
     }
 
     @Test(expected = java.io.IOException.class)
