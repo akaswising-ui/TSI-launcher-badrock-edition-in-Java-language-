@@ -16,6 +16,7 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
 import com.tsi.bedrock.sdk.SurvivalSystems;
+import com.tsi.bedrock.sdk.BedrockEngineProfile;
 import com.tsi.bedrock.sdk.BedrockGameRules;
 import com.tsi.bedrock.sdk.ChunkSystems;
 import com.tsi.bedrock.sdk.CraftingSystem;
@@ -2152,7 +2153,7 @@ public final class VoxelGame extends ApplicationAdapter {
                 }
                 if(x>width/2f-200&&x<width/2f+200&&y>height/2f-125&&y<height/2f+100) {
                     int col=MathUtils.clamp((int)((x-(width/2f-195))/65f),0,5);
-                    int row=MathUtils.clamp((int)((height/2f+55-y)/38f),0,5);
+                    int row=MathUtils.clamp(Math.round((height/2f+66f-y)/38f),0,5);
                     int slot=row*6+col;
                     if(gameMode.isCreative()) {
                         List<String> items=creativeItemIds();
@@ -2169,12 +2170,12 @@ public final class VoxelGame extends ApplicationAdapter {
                                 :"Equipped "+offhand.getItemId()+" x"+offhand.getCount()
                                         +" from inventory slot "+(slot+1);
                         saveWorld(false);
-                    } else if(slot<SurvivalSystems.Inventory.HOTBAR_SIZE) {
-                        inventory.selectSlot(slot);
                     } else {
-                        inventory.swapSlots(slot,inventory.getSelectedSlot());
-                    }
-                    if(!gameMode.isCreative() && !offhandSelectionMode) {
+                        if(slot<SurvivalSystems.Inventory.HOTBAR_SIZE) {
+                            inventory.selectSlot(slot);
+                        } else {
+                            inventory.swapSlots(slot,inventory.getSelectedSlot());
+                        }
                         status="Inventory slot "+(slot+1)+" selected / moved to hotbar";
                     }
                 } else {
