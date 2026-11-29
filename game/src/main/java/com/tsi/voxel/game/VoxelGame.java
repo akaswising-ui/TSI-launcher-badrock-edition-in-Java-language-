@@ -65,6 +65,11 @@ public final class VoxelGame extends ApplicationAdapter {
         menuActionListener = listener;
     }
 
+    public void setResourcePackStatus(String message) {
+        resourcePackStatus = message == null || message.trim().isEmpty()
+                ? "No external resource pack imported." : message.trim();
+    }
+
     public void setStartupListener(StartupListener listener) {
         startupListener = listener;
         if (listener == null || Gdx.app == null) return;
@@ -90,6 +95,35 @@ public final class VoxelGame extends ApplicationAdapter {
     private static final float[] MOB_LEG_Z = {-0.22f,-0.22f,0.22f,0.22f};
 
     private enum Screen { TITLE, MODE_SELECT, LAN, WORLD, INVENTORY, CRAFTING, PAUSE, SETTINGS, GAMERULES, SERVERS }
+
+    private enum SettingsPage {
+        MAIN, GENERAL, MUSIC_SOUNDS, VIDEO, CONTROLS, LANGUAGE, MORE,
+        RESOURCE_PACKS, ACCESSIBILITY, ACCOUNT, CREDITS, STORAGE
+    }
+
+    private static final SettingsPage[] SETTINGS_BUTTON_PAGES = {
+        SettingsPage.GENERAL, SettingsPage.MUSIC_SOUNDS,
+        SettingsPage.VIDEO, SettingsPage.CONTROLS,
+        SettingsPage.LANGUAGE, SettingsPage.MORE,
+        SettingsPage.RESOURCE_PACKS, SettingsPage.ACCESSIBILITY,
+        SettingsPage.ACCOUNT, SettingsPage.CREDITS
+    };
+
+    private static final String[] SETTINGS_BUTTON_LABELS = {
+        "General...", "Music & Sounds...",
+        "Video Settings...", "Controls...",
+        "Language...", "More Settings...",
+        "Resource Packs...", "Accessibility Settings...",
+        "Account...", "Credits & Attribution..."
+    };
+
+    private static final class OptionsLayout {
+        float scale, leftX, rightX, columnWidth, buttonHeight, rowStep;
+        float fovX, fovY, fovWidth, storageX, storageWidth;
+        float firstRowY, doneX, doneY, doneWidth, doneHeight;
+        boolean twoColumns;
+    }
+
 
     private static final class TitleMenuLayout {
         float scale;
@@ -166,6 +200,9 @@ public final class VoxelGame extends ApplicationAdapter {
     private boolean onGround;
     private float fallStartHeight;
     private boolean settingsFromTitle;
+    private SettingsPage settingsPage=SettingsPage.MAIN;
+    private boolean offhandSelectionMode;
+    private String resourcePackStatus="No external resource pack imported.";
     private float exhaustionTimer;
     private float autosaveTimer;
     private float worldTickAccumulator;
@@ -1132,6 +1169,10 @@ public final class VoxelGame extends ApplicationAdapter {
         float width=Gdx.graphics.getWidth(), height=Gdx.graphics.getHeight();
         hudCamera.setToOrtho(false,width,height);
         shapes.setProjectionMatrix(hudCamera.combined);
+        if (screen==Screen.SETTINGS) {
+            renderOptionsScreen(width,height);
+            return;
+        }
         shapes.begin(ShapeRenderer.ShapeType.Filled);
 
         if (screen==Screen.TITLE) {
@@ -1350,6 +1391,21 @@ public final class VoxelGame extends ApplicationAdapter {
 
         shapes.setColor(0f,0f,0f,0.72f); shapes.rect(0,0,width,height);
         panel(width/2f-225,height/2f-190,450,380,JavaEditionUiTheme.PANEL);
+        if (screen==Screen.INVENTORY) {
+            for (int slot=0;slot<SurvivalSystems.Inventory.SIZE;slot++) {
+                int col=slot%6, row=slot/6;
+                float slotX=width/2f-198f+col*65f;
+                float slotY=height/2f+55f-row*38f;
+                panel(slotX,slotY,58f,32f,0xFF151515);
+                panel(slotX+3f,slotY+3f,52f,26f,0xFF777777);
+            }
+            float offX=inventoryOffhandX(width);
+            float offY=inventoryOffhandY(height);
+            panel(offX-3f,offY-3f,54f,54f,0xFF151515);
+            panel(offX,offY,48f,48f,offhandSelectionMode
+                    ?JavaEditionUiTheme.BUTTON_SELECTED:JavaEditionUiTheme.SLOT_SELECTED);
+            panel(offX+4f,offY+4f,40f,40f,0xFF777777);
+        }
         shapes.end();
         batch.setProjectionMatrix(hudCamera.combined); batch.begin();
         font.setColor(Color.WHITE); font.getData().setScale(1.4f);
@@ -1369,6 +1425,10 @@ public final class VoxelGame extends ApplicationAdapter {
                 font.draw(batch,"Tap LEFT / RIGHT in the header to change pages",
                         width/2f-160,height/2f+101);
                 font.getData().setScale(0.9f);
+                font.draw(batch,offhandSelectionMode
+                        ?"SELECT A CREATIVE ITEM, THEN TAP OFFHAND"
+                        :"SELECT AN ITEM, THEN TAP OFFHAND TO EQUIP IT",
+                        width/2f-160,height/2f+101);
                 for(int i=0;i<36;i++) {
                     int index=creativeCatalogPage*36+i;
                     String id=index<creativeItems.size()?creativeItems.get(index):null;
@@ -1376,24 +1436,57 @@ public final class VoxelGame extends ApplicationAdapter {
                     if(label.length()>8) label=label.substring(0,8);
                     int col=i%6,row=i/6;
                     float x=width/2f-195f+col*65f;
-                    float y=height/2f+82f-row*38f;
-                    font.draw(batch,(i+1)+". "+label,x,y);
+                    float y=height/2f+50f-row*38f;
+                    if(id!=null) batch.draw(textureAtlas.region(textureForItem(id)),x+2f,y-24f,20f,20f);
+                    font.getData().setScale(0.68f);
+                    font.draw(batch,(i+1)+". "+label,x+23f,y-7f);
+                    font.getData().setScale(0.9f);
                 }
+                float ox=inventoryOffhandX(width), oy=inventoryOffhandY(height);
+                if(!offhand.isEmpty()) {
+                    batch.draw(textureAtlas.region(textureForItem(offhand.getItemId())),
+                            ox+10f,oy+10f,28f,28f);
+                }
+                font.getData().setScale(0.62f);
+                font.draw(batch,"OFFHAND",ox-2f,oy-7f);
+                font.getData().setScale(0.9f);
             } else {
-                String heldOffhand=offhand.getItemId()==null?"EMPTY":
+                String heldOffhand=offhand.isEmpty()?"EMPTY":
                         offhand.getItemId().substring(offhand.getItemId().indexOf(':')+1)
                                 +" x"+offhand.getCount();
-                font.draw(batch,"OFFHAND: "+heldOffhand+"  •  TAP TOP STRIP TO SWAP",
-                        width/2f-180,height/2f+118);
+                font.getData().setScale(0.76f);
+                font.draw(batch,"OFFHAND: "+heldOffhand,width/2f-180,height/2f+126);
+                font.draw(batch,offhandSelectionMode
+                        ?"SELECT ANY SLOT 1–36 TO EQUIP IT IN OFFHAND"
+                        :"TAP OFFHAND SLOT, THEN TAP ANY INVENTORY ITEM",
+                        width/2f-180,height/2f+108);
+                font.getData().setScale(0.9f);
                 for(int i=0;i<SurvivalSystems.Inventory.SIZE;i++) {
                     int col=i%6,row=i/6;
                     float x=width/2f-195f+col*65f;
-                    float y=height/2f+82f-row*38f;
+                    float y=height/2f+50f-row*38f;
                     String id=inventory.getItemId(i);
+                    if(id!=null) {
+                        batch.draw(textureAtlas.region(textureForItem(id)),x+2f,y-24f,20f,20f);
+                    }
                     String label=id==null?"Empty":id.substring(id.indexOf(':')+1);
                     if(label.length()>6) label=label.substring(0,6);
-                    font.draw(batch,(i+1)+". "+label+" x"+inventory.getCount(i),x,y);
+                    font.getData().setScale(0.68f);
+                    font.draw(batch,(i+1)+". "+label+" x"+inventory.getCount(i),x+23f,y-7f);
+                    font.getData().setScale(0.9f);
                 }
+                float ox=inventoryOffhandX(width);
+                float oy=inventoryOffhandY(height);
+                if(!offhand.isEmpty()) {
+                    batch.draw(textureAtlas.region(textureForItem(offhand.getItemId())),
+                            ox+10f,oy+10f,28f,28f);
+                    font.getData().setScale(0.68f);
+                    font.draw(batch,Integer.toString(offhand.getCount()),ox+28f,oy+9f);
+                    font.getData().setScale(0.9f);
+                }
+                font.getData().setScale(0.62f);
+                font.draw(batch,"OFFHAND",ox-2f,oy-7f);
+                font.getData().setScale(0.9f);
             }
         } else if (screen==Screen.CRAFTING) {
             int perPage=7;
@@ -1462,17 +1555,18 @@ public final class VoxelGame extends ApplicationAdapter {
                     width/2f-160,height/2f-158);
             font.getData().setScale(0.9f);
         } else if (screen==Screen.PAUSE) {
-            font.draw(batch,"RESUME",width/2f-45,height/2f+100);
-            font.draw(batch,"SAVE WORLD",width/2f-45,height/2f+55);
-            font.draw(batch,"LOAD WORLD",width/2f-45,height/2f+10);
-            font.draw(batch,"SETTINGS",width/2f-45,height/2f-35);
-            font.draw(batch,"WORLD RULES",width/2f-45,height/2f-80);
-            font.draw(batch,"TITLE MENU",width/2f-45,height/2f-125);
+            float buttonW=Math.min(360f,width*0.56f), buttonH=43f;
+            float buttonX=(width-buttonW)/2f;
+            float[] ys={height/2f+78f,height/2f+32f,height/2f-14f,
+                    height/2f-60f,height/2f-106f,height/2f-152f};
+            String[] labels={"Back to Game","Save World","Load World",
+                    "Options...","World Rules","Save and Quit to Title"};
+            for(int i=0;i<labels.length;i++) {
+                drawBeveledButton(buttonX,ys[i],buttonW,buttonH,false);
+                drawCenteredMenuText(labels[i],buttonX,ys[i],buttonW,buttonH,0.84f);
+            }
         } else if (screen==Screen.SETTINGS) {
-            font.draw(batch,"Field of view: "+Math.round(fov),width/2f-170,height/2f+65);
-            font.draw(batch,"Tap LEFT / RIGHT to adjust FOV",width/2f-170,height/2f+20);
-            font.draw(batch,"LEFT                 RIGHT",width/2f-170,height/2f-35);
-            font.draw(batch,"RETURN",width/2f-45,height/2f-115);
+            // Rendered by renderOptionsScreen() before the generic dialog pass.
         } else if (screen==Screen.SERVERS) {
             font.getData().setScale(0.78f);
             font.draw(batch,"CHECK SERVER: enter its HTTP(S) NetherNet signalling base URL.",
@@ -1485,6 +1579,318 @@ public final class VoxelGame extends ApplicationAdapter {
         font.setColor(0.78f,0.84f,0.78f,1f);
         font.draw(batch,"MODDING EDITION • Independent voxel game",width/2f-125,28);
         font.getData().setScale(1f); batch.end();
+    }
+
+    private float inventoryOffhandX(float width) {
+        return width/2f+153f;
+    }
+
+    private float inventoryOffhandY(float height) {
+        return height/2f-158f;
+    }
+
+    private OptionsLayout buildOptionsLayout(float width,float height) {
+        OptionsLayout layout=new OptionsLayout();
+        layout.scale=Math.min(1f,height/864f);
+        layout.twoColumns=width>=900f;
+        float contentWidth=Math.min(width*0.66f,990f*layout.scale);
+        float gap=24f*layout.scale;
+        layout.columnWidth=layout.twoColumns?(contentWidth-gap)/2f:contentWidth;
+        layout.leftX=(width-contentWidth)/2f;
+        layout.rightX=layout.leftX+layout.columnWidth+gap;
+        layout.buttonHeight=(layout.twoColumns?62f:44f)*layout.scale;
+        layout.rowStep=(layout.twoColumns?78f:49f)*layout.scale;
+        layout.fovX=layout.leftX;
+        layout.fovY=height-156f*layout.scale;
+        layout.fovWidth=layout.columnWidth;
+        layout.storageX=layout.rightX;
+        layout.storageWidth=layout.columnWidth;
+        layout.firstRowY=height-355f*layout.scale;
+        layout.doneWidth=Math.min(640f*layout.scale,width*0.62f);
+        layout.doneHeight=58f*layout.scale;
+        layout.doneX=(width-layout.doneWidth)/2f;
+        layout.doneY=14f*layout.scale;
+        return layout;
+    }
+
+    private float settingsOptionY(OptionsLayout layout,int index) {
+        int row=layout.twoColumns?index/2:index;
+        return layout.firstRowY-row*layout.rowStep;
+    }
+
+    private float settingsOptionX(OptionsLayout layout,int index) {
+        return layout.twoColumns && (index%2)==1?layout.rightX:layout.leftX;
+    }
+
+    private void updateFovFromTouch(float x,OptionsLayout layout) {
+        float fraction=MathUtils.clamp((x-layout.fovX)/Math.max(1f,layout.fovWidth),0f,1f);
+        fov=50f+fraction*50f;
+        if(camera!=null) {
+            camera.fieldOfView=fov;
+            camera.update();
+        }
+    }
+
+    private void closeSettings() {
+        settingsPage=SettingsPage.MAIN;
+        screen=settingsFromTitle?Screen.TITLE:Screen.PAUSE;
+    }
+
+    private void handleOptionsTouch(float x,float y,float width,float height) {
+        OptionsLayout layout=buildOptionsLayout(width,height);
+        if(hitMenuRect(x,y,layout.doneX,layout.doneY,layout.doneWidth,layout.doneHeight)) {
+            closeSettings();
+            return;
+        }
+        if(settingsPage==SettingsPage.MAIN) {
+            if(hitMenuRect(x,y,layout.fovX,layout.fovY,layout.fovWidth,layout.buttonHeight)) {
+                updateFovFromTouch(x,layout);
+                return;
+            }
+            if(layout.twoColumns && hitMenuRect(x,y,layout.storageX,layout.fovY,
+                    layout.storageWidth,layout.buttonHeight)) {
+                settingsPage=SettingsPage.STORAGE;
+                return;
+            }
+            for(int i=0;i<SETTINGS_BUTTON_PAGES.length;i++) {
+                float bx=settingsOptionX(layout,i), by=settingsOptionY(layout,i);
+                if(hitMenuRect(x,y,bx,by,layout.columnWidth,layout.buttonHeight)) {
+                    settingsPage=SETTINGS_BUTTON_PAGES[i];
+                    return;
+                }
+            }
+            if(!layout.twoColumns && hitMenuRect(x,y,layout.leftX,
+                    layout.fovY-layout.buttonHeight-layout.rowStep,
+                    layout.columnWidth,layout.buttonHeight)) {
+                settingsPage=SettingsPage.STORAGE;
+            }
+            return;
+        }
+
+        float actionWidth=Math.min(480f,width*0.62f);
+        float actionX=(width-actionWidth)/2f;
+        float actionY=height*0.30f;
+        if(hitMenuRect(x,y,actionX,actionY,actionWidth,layout.buttonHeight)) {
+            if(settingsPage==SettingsPage.ACCOUNT) {
+                MenuActionListener listener=menuActionListener;
+                if(listener!=null) listener.onAccount();
+            } else if(settingsPage==SettingsPage.RESOURCE_PACKS) {
+                MenuActionListener listener=menuActionListener;
+                if(listener!=null) listener.onImportPack();
+            } else if(settingsPage==SettingsPage.MORE && !settingsFromTitle) {
+                gamerulePage=0;
+                screen=Screen.GAMERULES;
+            } else {
+                settingsPage=SettingsPage.MAIN;
+            }
+            return;
+        }
+        float backY=height*0.19f;
+        if(hitMenuRect(x,y,actionX,backY,actionWidth,layout.buttonHeight)) {
+            settingsPage=SettingsPage.MAIN;
+        }
+    }
+
+    private void renderOptionsScreen(float width,float height) {
+        OptionsLayout layout=buildOptionsLayout(width,height);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0f,0f,0f,0.28f);
+        shapes.rect(0f,0f,width,height);
+        if(settingsPage==SettingsPage.MAIN) {
+            drawBeveledButton(layout.fovX,layout.fovY,layout.fovWidth,
+                    layout.buttonHeight,false);
+            if(layout.twoColumns) {
+                drawBeveledButton(layout.storageX,layout.fovY,layout.storageWidth,
+                        layout.buttonHeight,false);
+            } else {
+                drawBeveledButton(layout.leftX,
+                        layout.fovY-layout.buttonHeight-layout.rowStep,
+                        layout.columnWidth,layout.buttonHeight,false);
+            }
+            for(int i=0;i<SETTINGS_BUTTON_PAGES.length;i++) {
+                drawBeveledButton(settingsOptionX(layout,i),settingsOptionY(layout,i),
+                        layout.columnWidth,layout.buttonHeight,false);
+            }
+        } else {
+            float panelWidth=Math.min(900f*layout.scale,width*0.82f);
+            float panelHeight=Math.min(480f*layout.scale,height*0.66f);
+            panel((width-panelWidth)/2f,(height-panelHeight)/2f,
+                    panelWidth,panelHeight,0xFF202020);
+            drawBeveledButton((width-Math.min(480f,width*0.62f))/2f,
+                    height*0.30f,Math.min(480f,width*0.62f),
+                    layout.buttonHeight,false);
+            drawBeveledButton((width-Math.min(480f,width*0.62f))/2f,
+                    height*0.19f,Math.min(480f,width*0.62f),
+                    layout.buttonHeight,false);
+        }
+        drawBeveledButton(layout.doneX,layout.doneY,layout.doneWidth,
+                layout.doneHeight,false);
+        shapes.end();
+
+        batch.setProjectionMatrix(hudCamera.combined);
+        batch.begin();
+        font.setColor(Color.WHITE);
+        font.getData().setScale(1.35f*layout.scale+0.2f);
+        drawCenteredMenuText(settingsPage==SettingsPage.MAIN?"Options":
+                settingsPage==SettingsPage.STORAGE?"Storage":
+                settingsPage==SettingsPage.GENERAL?"General":
+                settingsPage==SettingsPage.MUSIC_SOUNDS?"Music & Sounds":
+                settingsPage==SettingsPage.VIDEO?"Video Settings":
+                settingsPage==SettingsPage.CONTROLS?"Controls":
+                settingsPage==SettingsPage.LANGUAGE?"Language":
+                settingsPage==SettingsPage.MORE?"More Settings":
+                settingsPage==SettingsPage.RESOURCE_PACKS?"Resource Packs":
+                settingsPage==SettingsPage.ACCESSIBILITY?"Accessibility Settings":
+                settingsPage==SettingsPage.ACCOUNT?"Account":"Credits & Attribution",
+                width*0.38f,height-74f*layout.scale,width*0.24f,45f*layout.scale,
+                Math.max(0.9f,1.15f*layout.scale));
+
+        if(settingsPage==SettingsPage.MAIN) {
+            drawCenteredMenuText("FOV: "+Math.round(fov),layout.fovX,layout.fovY,
+                    layout.fovWidth,layout.buttonHeight,Math.max(0.78f,0.96f*layout.scale));
+            float handleX=layout.fovX+(fov-50f)/50f*layout.fovWidth;
+            panelText("●",handleX-8f,layout.fovY+layout.buttonHeight*0.46f,
+                    Math.max(1f,1.2f*layout.scale));
+            if(layout.twoColumns) {
+                drawCenteredMenuText("Storage...",layout.storageX,layout.fovY,
+                        layout.storageWidth,layout.buttonHeight,0.96f*layout.scale);
+            } else {
+                drawCenteredMenuText("Storage...",layout.leftX,
+                        layout.fovY-layout.buttonHeight-layout.rowStep,
+                        layout.columnWidth,layout.buttonHeight,0.82f*layout.scale);
+            }
+            for(int i=0;i<SETTINGS_BUTTON_PAGES.length;i++) {
+                drawCenteredMenuText(SETTINGS_BUTTON_LABELS[i],
+                        settingsOptionX(layout,i),settingsOptionY(layout,i),
+                        layout.columnWidth,layout.buttonHeight,
+                        Math.max(0.68f,0.88f*layout.scale));
+            }
+        } else {
+            drawOptionsDetail(width,height,layout);
+            float actionWidth=Math.min(480f,width*0.62f);
+            float actionX=(width-actionWidth)/2f;
+            String action=settingsPage==SettingsPage.ACCOUNT?"Microsoft / Xbox Account...":
+                    settingsPage==SettingsPage.RESOURCE_PACKS?"Import .mcpack / .mcaddon...":
+                    settingsPage==SettingsPage.MORE?"World Rules...":"Back to Options";
+            drawCenteredMenuText(action,actionX,height*0.30f,actionWidth,
+                    layout.buttonHeight,0.82f*layout.scale);
+            drawCenteredMenuText("Back to Options",actionX,height*0.19f,
+                    actionWidth,layout.buttonHeight,0.82f*layout.scale);
+        }
+        drawCenteredMenuText("Done",layout.doneX,layout.doneY,
+                layout.doneWidth,layout.doneHeight,Math.max(0.84f,1.0f*layout.scale));
+        font.getData().setScale(1f);
+        font.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    private void panelText(String value,float x,float y,float scale) {
+        font.getData().setScale(scale);
+        font.setColor(Color.WHITE);
+        font.draw(batch,value,x,y);
+        font.getData().setScale(1f);
+    }
+
+    private void drawOptionsDetail(float width,float height,OptionsLayout layout) {
+        float x=width*0.20f;
+        float y=height*0.62f;
+        float line=30f*layout.scale;
+        font.getData().setScale(Math.max(0.64f,0.78f*layout.scale));
+        String[] lines;
+        switch(settingsPage) {
+            case STORAGE:
+                FileHandle saves=Gdx.files.local("saves");
+                FileHandle[] files=saves.exists()?saves.list():new FileHandle[0];
+                long total=0L;
+                for(FileHandle file:files) if(file.isFile()) total+=file.length();
+                lines=new String[]{
+                    "Local save files: "+files.length,
+                    "Approximate save folder size: "+(total/1024L)+" KiB",
+                    "Worlds are stored in the app's local saves directory.",
+                    "Deleting app data may remove local worlds."
+                };
+                break;
+            case GENERAL:
+                lines=new String[]{
+                    "Game mode: "+gameMode.getMode().name(),
+                    "Autosave interval: 90 seconds while playing.",
+                    "World rules are stored with the world save.",
+                    "Use the pause menu to open World Rules."
+                };
+                break;
+            case MUSIC_SOUNDS:
+                lines=new String[]{
+                    "Audio mixer controls are not connected in this build.",
+                    "World and gameplay sound playback is not yet implemented."
+                };
+                break;
+            case VIDEO:
+                lines=new String[]{
+                    "Field of View: "+Math.round(fov),
+                    "FOV can be changed on the main Options page.",
+                    "Chunk streaming radius: "+BedrockEngineProfile.DEFAULT_RENDER_CHUNK_RADIUS,
+                    "Advanced graphics controls are not yet exposed."
+                };
+                break;
+            case CONTROLS:
+                lines=new String[]{
+                    "WASD / Arrow keys: move",
+                    "Mouse drag: look around • Space: jump",
+                    "E: inventory • C: crafting • F: swap hands",
+                    "X: mine • G: place • H: attack • R: eat",
+                    "ESC: pause • Touch: on-screen controls"
+                };
+                break;
+            case LANGUAGE:
+                lines=new String[]{
+                    "Current language: English",
+                    "Additional translations are not yet included."
+                };
+                break;
+            case MORE:
+                lines=new String[]{
+                    "World rules, dimensions and local multiplayer",
+                    "are available from the pause and game menus.",
+                    "Microsoft/Xbox sign-in is available on Android."
+                };
+                break;
+            case RESOURCE_PACKS:
+                lines=new String[]{
+                    resourcePackStatus,
+                    "Imported .mcpack files are validated and stored.",
+                    "Bedrock-specific .uidx UI scripts are not executed",
+                    "by this LibGDX renderer yet."
+                };
+                break;
+            case ACCESSIBILITY:
+                lines=new String[]{
+                    "The menu layout scales to the screen size.",
+                    "Keyboard and touch input are supported.",
+                    "Text-size and screen-reader controls are not yet available."
+                };
+                break;
+            case ACCOUNT:
+                lines=new String[]{
+                    "Sign in with your Microsoft / Xbox account.",
+                    "TSI Voxel uses a device-code sign-in flow.",
+                    "Your Microsoft password is never requested by the game."
+                };
+                break;
+            case CREDITS:
+                lines=new String[]{
+                    "TSI Voxel is an independent voxel sandbox project.",
+                    "Not affiliated with Mojang or Microsoft.",
+                    "Game UI artwork and resources are original to TSI Voxel."
+                };
+                break;
+            default:
+                lines=new String[]{"Choose an Options category."};
+                break;
+        }
+        for(int i=0;i<lines.length;i++) {
+            font.draw(batch,lines[i],x,y-i*line);
+        }
+        font.getData().setScale(1f);
     }
 
     private List<String> creativeItemIds() {
@@ -1666,6 +2072,7 @@ public final class VoxelGame extends ApplicationAdapter {
                 } else if(hitMenuRect(x,y,layout.optionLeftX,layout.optionY,
                         layout.optionWidth,layout.buttonHeight)) {
                     settingsFromTitle=true;
+                    settingsPage=SettingsPage.MAIN;
                     screen=Screen.SETTINGS;
                 } else if(hitMenuRect(x,y,layout.optionRightX,layout.optionY,
                         layout.optionWidth,layout.buttonHeight)) {
@@ -1725,8 +2132,17 @@ public final class VoxelGame extends ApplicationAdapter {
                 lookPointer=pointer; lastLookX=x; lastLookY=screenY; return true;
             }
             if (screen==Screen.INVENTORY) {
-                if(!gameMode.isCreative() && y>height/2f+105 && y<height/2f+139) {
-                    swapHands();
+                float ox=inventoryOffhandX(width), oy=inventoryOffhandY(height);
+                if(hitMenuRect(x,y,ox-3f,oy-3f,54f,54f)) {
+                    if(gameMode.isCreative()) {
+                        swapHands();
+                        status="Creative selected item exchanged with offhand";
+                    } else {
+                        offhandSelectionMode=!offhandSelectionMode;
+                        status=offhandSelectionMode
+                                ?"Tap any of the 36 inventory slots to exchange it with offhand."
+                                :"Offhand selection cancelled.";
+                    }
                     return true;
                 }
                 if(gameMode.isCreative() && y>height/2f+94 && y<height/2f+135) {
@@ -1736,7 +2152,7 @@ public final class VoxelGame extends ApplicationAdapter {
                 }
                 if(x>width/2f-200&&x<width/2f+200&&y>height/2f-125&&y<height/2f+100) {
                     int col=MathUtils.clamp((int)((x-(width/2f-195))/65f),0,5);
-                    int row=MathUtils.clamp((int)((height/2f+82-y)/38f),0,5);
+                    int row=MathUtils.clamp((int)((height/2f+55-y)/38f),0,5);
                     int slot=row*6+col;
                     if(gameMode.isCreative()) {
                         List<String> items=creativeItemIds();
@@ -1745,13 +2161,26 @@ public final class VoxelGame extends ApplicationAdapter {
                             inventory.setSlot(inventory.getSelectedSlot(),items.get(index),1);
                             status="Creative item selected: "+items.get(index);
                         }
+                    } else if(offhandSelectionMode) {
+                        offhand.swapWithSlot(inventory,slot);
+                        offhandSelectionMode=false;
+                        shieldRaised=false;
+                        status=offhand.isEmpty()?"Offhand cleared from inventory slot "+(slot+1)
+                                :"Equipped "+offhand.getItemId()+" x"+offhand.getCount()
+                                        +" from inventory slot "+(slot+1);
+                        saveWorld(false);
                     } else if(slot<SurvivalSystems.Inventory.HOTBAR_SIZE) {
                         inventory.selectSlot(slot);
                     } else {
                         inventory.swapSlots(slot,inventory.getSelectedSlot());
                     }
-                    if(!gameMode.isCreative()) status="Inventory slot "+(slot+1)+" selected / moved to hotbar";
-                } else screen=Screen.WORLD;
+                    if(!gameMode.isCreative() && !offhandSelectionMode) {
+                        status="Inventory slot "+(slot+1)+" selected / moved to hotbar";
+                    }
+                } else {
+                    offhandSelectionMode=false;
+                    screen=Screen.WORLD;
+                }
                 return true;
             }
             if (screen==Screen.CRAFTING) {
@@ -1799,7 +2228,7 @@ public final class VoxelGame extends ApplicationAdapter {
                 if (y>cy+77) screen=Screen.WORLD;
                 else if (y>cy+32) { saveWorld(true); }
                 else if (y>cy-13) { loadWorld(); }
-                else if (y>cy-58) { settingsFromTitle=false; screen=Screen.SETTINGS; }
+                else if (y>cy-58) { settingsFromTitle=false; settingsPage=SettingsPage.MAIN; screen=Screen.SETTINGS; }
                 else if (y>cy-103) { gamerulePage=0; screen=Screen.GAMERULES; }
                 else if (y>cy-148) screen=Screen.TITLE;
                 else screen=Screen.WORLD;
@@ -1833,11 +2262,7 @@ public final class VoxelGame extends ApplicationAdapter {
                 return true;
             }
             if (screen==Screen.SETTINGS) {
-                if (y>height/2f-55&&y<height/2f+5) {
-                    fov=MathUtils.clamp(fov+(x<width/2f?-5f:5f),50f,100f);
-                    camera.fieldOfView=fov;
-                    camera.update();
-                } else screen=settingsFromTitle?Screen.TITLE:Screen.PAUSE;
+                handleOptionsTouch(x,y,width,height);
                 return true;
             }
             if(screen==Screen.LAN) {
