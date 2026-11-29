@@ -114,7 +114,6 @@ public final class MainActivity extends AndroidApplication {
         }
 
         setContentView(root);
-        clearAppOwnedScreenshotProtection(gameView);
     }
 
     /**
