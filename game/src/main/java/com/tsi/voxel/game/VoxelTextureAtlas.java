@@ -69,8 +69,8 @@ public final class VoxelTextureAtlas implements Disposable {
         Pixmap source = null;
         try {
             source = new Pixmap(file);
-            atlas.drawPixmap(source, tileX * TILE_SIZE, tileY * TILE_SIZE,
-                    TILE_SIZE, TILE_SIZE);
+            atlas.drawPixmap(source, 0, 0, source.getWidth(), source.getHeight(),
+                    tileX * TILE_SIZE, tileY * TILE_SIZE, TILE_SIZE, TILE_SIZE);
             return true;
         } catch (RuntimeException error) {
             Gdx.app.error("TSI Voxel", "Could not load HD block texture " + path, error);
