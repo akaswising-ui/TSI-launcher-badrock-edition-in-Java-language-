@@ -476,7 +476,7 @@ public final class NetherNetIdentityAssertions {
     private static int firstMediaLineOffset(String sdp) throws IOException {
         int lineStart = 0;
         while (lineStart <= sdp.length()) {
-            int lineEnd = sdp.indexOf('\\n', lineStart);
+            int lineEnd = sdp.indexOf('\n', lineStart);
             if (lineEnd < 0) lineEnd = sdp.length();
             if (sdp.regionMatches(lineStart, "m=", 0, 2)) return lineStart;
             if (lineEnd == sdp.length()) break;
