@@ -20,8 +20,9 @@ from PIL import Image, ImageDraw, ImageFilter
 
 PACK_ID = "tsi-hd-content-1.0"
 SIZE = 512
+ITEM_SIZE = 64
 SEED_SALT = "TSI-Voxel-HD-Original-Art-v1"
-NOISE_AMPLITUDE = 24
+NOISE_AMPLITUDE = 8
 SAFE_ID = re.compile(r"^[a-z0-9_.-]+(?::[a-z0-9_./-]+)?$")
 
 
@@ -77,18 +78,20 @@ def category_palette(namespace: str, identifier: str, supplied=None):
 
 
 def make_texture(namespace: str, identifier: str, name: str, category: str,
-                 supplied=None, alpha: int = 255) -> Image.Image:
+                 supplied=None, alpha: int = 255, size: int = SIZE) -> Image.Image:
     seed = stable_seed(namespace, identifier)
     rng = np.random.default_rng(seed)
     base = category_palette(namespace, identifier, supplied)
-    y, x = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32)
+    y, x = np.mgrid[0:size, 0:size].astype(np.float32)
 
     # Multi-scale coherent detail provides recognizable material grain and relief.
-    coarse = rng.integers(0, 256, size=(32, 32), dtype=np.uint8)
-    coarse_img = Image.fromarray(coarse, mode="L").resize((SIZE, SIZE), Image.Resampling.BICUBIC)
+    coarse_size = max(4, size // 16)
+    mid_size = max(4, size // 4)
+    coarse = rng.integers(0, 256, size=(coarse_size, coarse_size), dtype=np.uint8)
+    coarse_img = Image.fromarray(coarse, mode="L").resize((size, size), Image.Resampling.BICUBIC)
     coarse_field = (np.asarray(coarse_img, dtype=np.float32) - 127.5) / 127.5
-    mid = rng.integers(0, 256, size=(128, 128), dtype=np.uint8)
-    mid_img = Image.fromarray(mid, mode="L").resize((SIZE, SIZE), Image.Resampling.BICUBIC)
+    mid = rng.integers(0, 256, size=(mid_size, mid_size), dtype=np.uint8)
+    mid_img = Image.fromarray(mid, mode="L").resize((size, size), Image.Resampling.BICUBIC)
     mid_field = (np.asarray(mid_img, dtype=np.float32) - 127.5) / 127.5
 
     pattern = np.zeros((SIZE, SIZE), dtype=np.float32)
@@ -107,7 +110,7 @@ def make_texture(namespace: str, identifier: str, name: str, category: str,
         vein = np.sin((x + y * 0.73 + coarse_field * 40.0) * 0.045)
         pattern += np.where(vein > 0.78, 55.0, -4.0)
     elif any(v in key for v in ("grass", "leaf", "leaves", "moss", "crop", "fern")):
-        flecks = rng.random((SIZE, SIZE), dtype=np.float32)
+        flecks = rng.random((size, size), dtype=np.float32)
         pattern += np.where(flecks > 0.91, 36.0, np.where(flecks < 0.10, -28.0, 0.0))
         pattern += 10.0 * coarse_field
     elif any(v in key for v in ("sand", "gravel", "soil", "dirt", "snow", "ash")):
@@ -120,12 +123,12 @@ def make_texture(namespace: str, identifier: str, name: str, category: str,
     # Fine independent grain makes each 512px material texture carry real visual
     # detail instead of a flat colour tile; it is not blank padding or dummy data.
     grain = rng.integers(-NOISE_AMPLITUDE, NOISE_AMPLITUDE + 1,
-                         size=(SIZE, SIZE, 3), dtype=np.int16)
+                         size=(size, size, 3), dtype=np.int16)
     light = (pattern + coarse_field * 8.0)[..., None]
     channels = np.clip(base[None, None, :] + light + grain, 0, 255).astype(np.uint8)
 
     # A narrow edge treatment keeps tile boundaries legible in the voxel atlas.
-    edge = np.minimum(np.minimum(x, SIZE - 1 - x), np.minimum(y, SIZE - 1 - y))
+    edge = np.minimum(np.minimum(x, size - 1 - x), np.minimum(y, size - 1 - y))
     edge_shade = np.where(edge < 5, 0.82, 1.0)[..., None]
     channels = np.clip(channels.astype(np.float32) * edge_shade, 0, 255).astype(np.uint8)
 
@@ -153,20 +156,22 @@ def write_entry(root: Path, namespace: str, entry: dict, folder: str):
             alpha = 255
     if namespace == "biome":
         supplied = None
-    image = make_texture(namespace, identifier, name, category, supplied, alpha)
+    texture_size = ITEM_SIZE if namespace == "item" else SIZE
+    image = make_texture(namespace, identifier, name, category, supplied, alpha, texture_size)
     relative = Path(folder) / (safe_asset_name(identifier) + ".png")
     target = root / relative
     target.parent.mkdir(parents=True, exist_ok=True)
     image.save(target, format="PNG", optimize=False, compress_level=6)
     image.close()
-    return {"id": identifier, "path": relative.as_posix(), "bytes": target.stat().st_size}
+    return {"id": identifier, "path": relative.as_posix(), "bytes": target.stat().st_size,
+            "width": texture_size, "height": texture_size}
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--minimum-bytes", type=int, default=550_000_000)
+    parser.add_argument("--minimum-bytes", type=int, default=500_000_000)
     args = parser.parse_args()
 
     if not args.manifest.is_file():
@@ -204,6 +209,7 @@ def main():
         "generator": "TSI Voxel Original Procedural HD Materials",
         "textureWidth": SIZE,
         "textureHeight": SIZE,
+        "itemTextureWidth": ITEM_SIZE,
         "colorSpace": "sRGB",
         "imageFormat": "PNG RGB/RGBA",
         "seedSalt": SEED_SALT,
