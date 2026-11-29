@@ -4,7 +4,7 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 ## Development build
 
-- App version: **0.6.7**
+- App version: **0.6.8**
 - Java 17 + LibGDX renderer
 - Android debug APK and desktop developer JAR
 - Android ABIs: arm64-v8a and armeabi-v7a
@@ -67,6 +67,7 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 - UDP broadcast-based local network discovery and a bounded peer directory.
 - Versioned TSI packet messages for discover/advertise/join/welcome, player state, block change, chat, leave and heartbeat.
 - LAN screen can discover advertised peers and exchange a join/welcome handshake.
+- Android Microsoft device-code sign-in, Xbox XSTS identity (XUID/Gamertag), Xbox People friends-list reader and an official Xbox profile shortcut for Add Friend / Follow.
 - Resource-pack manifest and priority registry, safe asset-path validation and 64x32/64x64 skin metadata validation.
 - Existing .tmod data-defined block extensions remain supported.
 
@@ -84,7 +85,9 @@ This is an expanded prototype, not a complete Minecraft replacement.
 - Crafting/building is still a partial implementation. The live recipe screen auto-arranges ingredients from inventory into a matching 2×2 or 3×3 pattern; it does not yet expose manual drag-and-drop grid editing or recipe discovery progression. Furnace/smoker/blast-furnace processing, brewing, smithing, stonecutting, all recipes and every station UI remain incomplete.
 - Placement plans carry facing/half metadata, but VoxelWorld still stores block IDs only. Door/bed states are not fully persisted or rendered. Slabs, stairs, fence connections, open/closed doors, water flow and block entity interactions remain incomplete.
 - Farming, storage, furnace, brewing, enchanting and redstone are reusable core systems; not every component has a polished in-world UI or complete block update behavior.
-- LAN discovery and packet handshake are implemented, but authoritative world replication, synchronized inventories/entities (including offhand), encrypted channels, account authentication and internet multiplayer are not.
+- LAN discovery and packet handshake are implemented, but authoritative world replication, synchronized inventories/entities (including offhand), encrypted channels and internet multiplayer are not.
+- Microsoft/Xbox sign-in and friends-list access are client integrations that require a developer-owned Microsoft Entra app registration, a valid public Client ID, and Xbox account privacy/service permissions. The app does not store Microsoft/Xbox access tokens. Adding a Gamertag opens the official Xbox profile so the signed-in user can complete the Add Friend / Follow action; Xbox mutual-friend status may require the other player to accept.
+- Xbox friends-list integration does not itself join a Minecraft Bedrock world. Bedrock RakNet, Bedrock login/session join, Xbox multiplayer session discovery and authoritative gameplay replication are not implemented in this build.
 - The server check only reads NetherNet signalling metadata. It does not complete Bedrock login or prove compatibility with a Bedrock server.
 - This independent TSI packet protocol is **not** the Bedrock protocol. Xbox/Microsoft account authentication, Bedrock packet codecs and Java/Bedrock cross-play are not implemented.
 - Resource-pack and skin registries validate metadata; full ZIP import, texture replacement in the live renderer, skin-model rendering and Bedrock .mcpack/.mcaddon runtime compatibility are unfinished.
@@ -106,6 +109,10 @@ Run game module tests:
 
     gradle :game:test
 
+Run Android account unit tests:
+
+    gradle :app:testDebugUnitTest
+
 Generate the original HD content pack and export the live registry manifest:
 
     gradle :core:exportHdContentManifest
@@ -115,6 +122,8 @@ Generate the original HD content pack and export the live registry manifest:
 The Android build verifies that pack and stores PNG files without APK-level recompression. Verify the final package with:
 
     python tools/verify_hd_apk.py app/build/outputs/apk/debug/app-debug.apk
+
+Microsoft / Xbox: register a public-client app in Microsoft Entra with Personal Microsoft accounts enabled and Allow public client flows set to Yes. Copy its Application (client) ID into the app's Microsoft / Xbox button, then complete the device-code sign-in in the browser. The app keeps the Client ID and last displayed Gamertag only; Microsoft/Xbox access tokens remain in process memory. Use XBOX FRIENDS to read the Xbox People list. Add Gamertag opens that player's official Xbox profile so the account owner can complete Add Friend / Follow there. Xbox mutual-friend status requires the other player to accept the request.
 
 Offhand controls: press **F** on desktop or tap **SWAP** on Android to exchange the selected hotbar stack with the dedicated offhand slot. Tap **USE ITEM** to raise/lower a shield, read the map position, or use a placeable offhand block. A totem in offhand activates automatically on lethal damage. The current renderer draws the offhand item in the HUD; animated first-person arm models are not yet implemented.
 
