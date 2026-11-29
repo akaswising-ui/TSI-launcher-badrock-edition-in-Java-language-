@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 
 PACK_PREFIX = "assets/packs/tsi-hd-content-1.0/"
-MIN_APK_BYTES = 500_000_000
+MIN_APK_BYTES = 524_288_000
 MIN_PNG_BYTES = 500_000_000
 
 
