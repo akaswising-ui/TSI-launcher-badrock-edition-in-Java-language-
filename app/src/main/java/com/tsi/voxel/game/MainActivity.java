@@ -6,6 +6,8 @@ import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
@@ -17,6 +19,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.Toast;
+import android.widget.TextView;
 
 import com.badlogic.gdx.backends.android.AndroidApplication;
 import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration;
@@ -50,7 +53,8 @@ public final class MainActivity extends AndroidApplication {
         config.useAccelerometer = false;
         config.useCompass = false;
         config.useImmersiveMode = true;
-        config.numSamples = 2;
+        config.numSamples = 0;
+        config.useGL30 = false;
 
         accountPreferences = getSharedPreferences(ACCOUNT_PREFERENCES, MODE_PRIVATE);
         game = new VoxelGame();
@@ -107,6 +111,33 @@ public final class MainActivity extends AndroidApplication {
         friendsParams.rightMargin = dp(12);
         root.addView(xboxFriendsButton, friendsParams);
         xboxFriendsButton.setOnClickListener(view -> loadXboxFriends());
+
+        TextView rendererStatus = new TextView(this);
+        rendererStatus.setText("Starting TSI Voxel 3D renderer…");
+        rendererStatus.setTextColor(Color.WHITE);
+        rendererStatus.setTextSize(18f);
+        rendererStatus.setGravity(Gravity.CENTER);
+        rendererStatus.setPadding(dp(24), dp(24), dp(24), dp(24));
+        rendererStatus.setBackgroundColor(Color.argb(232, 10, 16, 12));
+        FrameLayout.LayoutParams rendererStatusParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT);
+        root.addView(rendererStatus, rendererStatusParams);
+        game.setStartupListener(new VoxelGame.StartupListener() {
+            @Override
+            public void onReady() {
+                runOnUiThread(() -> rendererStatus.setVisibility(View.GONE));
+            }
+
+            @Override
+            public void onFailure(String message) {
+                runOnUiThread(() -> {
+                    rendererStatus.setText("TSI VOXEL RENDERER FAILED\\n\\n"
+                            + message + "\\n\\nClose and reopen the app after reporting this error.");
+                    rendererStatus.setVisibility(View.VISIBLE);
+                });
+            }
+        });
 
         String lastGamertag = accountPreferences.getString(PREF_LAST_GAMERTAG, "");
         if (lastGamertag != null && !lastGamertag.trim().isEmpty()) {
@@ -318,7 +349,7 @@ public final class MainActivity extends AndroidApplication {
                 || data == null || data.getData() == null) return;
 
         Uri uri = data.getData();
-        String name = safeModName(uri.getLastPathSegment());
+        String name = safeModName(queryDisplayName(uri));
         if (!name.toLowerCase(Locale.ROOT).endsWith(".tmod")) {
             Toast.makeText(this, "Select a .tmod archive.", Toast.LENGTH_LONG).show();
             return;
@@ -354,6 +385,26 @@ public final class MainActivity extends AndroidApplication {
             Toast.makeText(this, "Mod import failed: " + error.getMessage(),
                     Toast.LENGTH_LONG).show();
         }
+    }
+
+    private String queryDisplayName(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(
+                uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int nameColumn = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (nameColumn >= 0) {
+                    String displayName = cursor.getString(nameColumn);
+                    if (displayName != null && !displayName.trim().isEmpty()) {
+                        return displayName;
+                    }
+                }
+            }
+        } catch (RuntimeException error) {
+            Toast.makeText(this, "Could not read mod file name: " + safeUiError(error),
+                    Toast.LENGTH_LONG).show();
+        }
+        String fallback = uri.getLastPathSegment();
+        return fallback == null ? "imported-mod.tmod" : Uri.decode(fallback);
     }
 
     private String safeModName(String name) {
