@@ -19,7 +19,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 PACK_ID = "tsi-hd-content-1.0"
-SIZE = 464
+SIZE = 512
 ITEM_SIZE = 64
 SEED_SALT = "TSI-Voxel-HD-Original-Art-v1"
 NOISE_AMPLITUDE = 7
