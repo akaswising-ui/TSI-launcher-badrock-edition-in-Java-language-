@@ -505,8 +505,8 @@ public final class MicrosoftXboxAccount {
         if (gamertag == null) throw new IOException("Enter a Gamertag.");
         String value = gamertag.trim();
         if (value.isEmpty() || value.length() > 32
-                || value.matches(".*[\\\\p{Cntrl}/?#].*")
-                || value.indexOf('\\\\') >= 0) {
+                || value.matches(".*[\\p{Cntrl}/?#].*")
+                || value.indexOf('\\') >= 0) {
             throw new IOException("Gamertag contains unsupported characters or is too long.");
         }
         return value;
