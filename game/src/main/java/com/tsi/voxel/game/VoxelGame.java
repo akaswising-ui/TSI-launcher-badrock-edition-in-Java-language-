@@ -45,6 +45,19 @@ import java.util.concurrent.Executors;
  * Original Java voxel sandbox with local survival, inventory, crafting, mobs and saves.
  */
 public final class VoxelGame extends ApplicationAdapter {
+    public interface StartupListener {
+        void onReady();
+        void onFailure(String message);
+    }
+
+    private StartupListener startupListener;
+    private volatile String startupFailure;
+    private boolean startupReady;
+
+    public void setStartupListener(StartupListener listener) {
+        this.startupListener = listener;
+    }
+
     private static final String VERTEX_SHADER =
             "attribute vec3 a_position;\nattribute vec4 a_color;\nattribute vec2 a_texCoord0;\n"
             + "uniform mat4 u_projTrans;\nvarying vec4 v_color;\nvarying vec2 v_texCoord;\n"
@@ -124,26 +137,34 @@ public final class VoxelGame extends ApplicationAdapter {
     private boolean networkBusy;
 
     @Override public void create() {
+        try {
+            createGame();
+        } catch (Throwable error) {
+            failStartup(error);
+        }
+    }
+
+    private void createGame() {
         ShaderProgram.pedantic=false;
-        worldShader=new ShaderProgram(VERTEX_SHADER,FRAGMENT_SHADER);
-        if (!worldShader.isCompiled()) throw new IllegalStateException("Voxel shader failed: "+worldShader.getLog());
-        shapes=new ShapeRenderer();
-        mobShapes=new ShapeRenderer();
-        batch=new SpriteBatch();
-        font=new BitmapFont();
-        font.setColor(Color.WHITE);
-
-        camera=new PerspectiveCamera(fov,Gdx.graphics.getWidth(),Gdx.graphics.getHeight());
-        camera.near=0.1f; camera.far=180f;
-        hudCamera=new OrthographicCamera();
-        hudCamera.setToOrtho(false,Gdx.graphics.getWidth(),Gdx.graphics.getHeight());
-
-        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);
-        Gdx.gl.glEnable(GL20.GL_CULL_FACE);
-        Gdx.gl.glEnable(GL20.GL_BLEND);
-        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA);
-        Gdx.input.setInputProcessor(new Controls());
-        loadModsAndWorld();
+                worldShader=new ShaderProgram(VERTEX_SHADER,FRAGMENT_SHADER);
+                if (!worldShader.isCompiled()) throw new IllegalStateException("Voxel shader failed: "+worldShader.getLog());
+                shapes=new ShapeRenderer();
+                mobShapes=new ShapeRenderer();
+                batch=new SpriteBatch();
+                font=new BitmapFont();
+                font.setColor(Color.WHITE);
+        
+                camera=new PerspectiveCamera(fov,Gdx.graphics.getWidth(),Gdx.graphics.getHeight());
+                camera.near=0.1f; camera.far=180f;
+                hudCamera=new OrthographicCamera();
+                hudCamera.setToOrtho(false,Gdx.graphics.getWidth(),Gdx.graphics.getHeight());
+        
+                Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);
+                Gdx.gl.glEnable(GL20.GL_CULL_FACE);
+                Gdx.gl.glEnable(GL20.GL_BLEND);
+                Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA);
+                Gdx.input.setInputProcessor(new Controls());
+                loadModsAndWorld();
     }
 
     public void reloadMods() {
@@ -239,6 +260,38 @@ public final class VoxelGame extends ApplicationAdapter {
     }
 
     @Override public void render() {
+        if (startupFailure != null) {
+            Gdx.gl.glClearColor(0.035f, 0.045f, 0.04f, 1f);
+            Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT | GL20.GL_DEPTH_BUFFER_BIT);
+            return;
+        }
+        try {
+            renderFrame();
+            if (!startupReady) {
+                startupReady = true;
+                StartupListener listener = startupListener;
+                if (listener != null) listener.onReady();
+            }
+        } catch (Throwable error) {
+            failStartup(error);
+            Gdx.gl.glClearColor(0.035f, 0.045f, 0.04f, 1f);
+            Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT | GL20.GL_DEPTH_BUFFER_BIT);
+        }
+    }
+
+    private void failStartup(Throwable error) {
+        String detail = error == null ? "Unknown renderer error" : error.getMessage();
+        if (detail == null || detail.trim().isEmpty()) {
+            detail = error == null ? "Unknown renderer error" : error.getClass().getSimpleName();
+        }
+        if (detail.length() > 420) detail = detail.substring(0, 420);
+        startupFailure = detail;
+        if (Gdx.app != null) Gdx.app.error("TSI Voxel", "3D renderer failed: " + detail, error);
+        StartupListener listener = startupListener;
+        if (listener != null) listener.onFailure(detail);
+    }
+
+    private void renderFrame() {
         float delta=Math.min(Gdx.graphics.getDeltaTime(),0.05f);
         if (screen==Screen.WORLD) {
             updatePlayer(delta);
@@ -266,7 +319,14 @@ public final class VoxelGame extends ApplicationAdapter {
         worldShader.setUniformi("u_texture",0);
         world.render(worldShader);
         renderMobs();
+
+        // This is a screen-space UI pass; do not depth-test it against world meshes.
+        Gdx.gl.glDisable(GL20.GL_DEPTH_TEST);
+        Gdx.gl.glDisable(GL20.GL_CULL_FACE);
+        Gdx.gl.glEnable(GL20.GL_BLEND);
         renderHud();
+        Gdx.gl.glEnable(GL20.GL_CULL_FACE);
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);
     }
 
     private void tickEnvironment(float delta) {
