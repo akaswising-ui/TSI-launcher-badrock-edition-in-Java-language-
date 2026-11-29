@@ -2,7 +2,7 @@ name: Java Voxel Game CI
 
 on:
   push:
-    branches: [main, feature/gameplay-modes-mobs-block-catalog, feature/shaped-crafting-audit-062, feature/offhand-runtime-apk, feature/microsoft-xbox-account-friends, fix/android-secure-surface-capture, fix/voxel-black-screen-and-android]
+    branches: [main, feature/gameplay-modes-mobs-block-catalog, feature/shaped-crafting-audit-062, feature/offhand-runtime-apk, feature/microsoft-xbox-account-friends, fix/android-secure-surface-capture, fix/voxel-black-screen-and-android, feature/bedrock-nethernet-transport]
   pull_request:
   workflow_dispatch:
 
@@ -12,7 +12,7 @@ permissions:
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -73,13 +73,13 @@ jobs:
           --minimum-apk-bytes 524288000
           --minimum-png-bytes 500000000
 
-      - name: Build desktop developer distribution
+      - name: Build desktop developer JAR
         run: gradle :desktop:jar
 
-      - name: Upload debug APK
+      - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
           name: tsi-voxel-android-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 14
