@@ -24,6 +24,7 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Implements the NetherNet a=identity assertion envelope, ES384 fingerprint
@@ -212,8 +213,12 @@ public final class NetherNetIdentityAssertions {
         } catch (java.security.GeneralSecurityException error) {
             throw new IOException("Could not verify the server identity JWT signature.", error);
         }
-        headerOut.addAll(header);
-        claimsOut.addAll(claims);
+        for (Map.Entry<String, JsonElement> entry : header.entrySet()) {
+            headerOut.add(entry.getKey(), entry.getValue().deepCopy());
+        }
+        for (Map.Entry<String, JsonElement> entry : claims.entrySet()) {
+            claimsOut.add(entry.getKey(), entry.getValue().deepCopy());
+        }
         return publicKey;
     }
 
