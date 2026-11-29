@@ -280,8 +280,8 @@ public final class VoxelWorld implements Disposable {
                         int worldX=originX+x, worldZ=originZ+z;
                         for (int face=0;face<FACE.length;face++) {
                             int[] normal=NORMAL[face];
-                            int neighborId=chunkManager.getBlockIfLoaded(
-                                    worldX+normal[0],y+normal[1],worldZ+normal[2]);
+                            int neighborId=neighborBlock(chunk, originX, originZ,
+                                    worldX + normal[0], y + normal[1], worldZ + normal[2]);
                             BlockRegistry.BlockType neighbor=registry.get(neighborId);
                             if (neighborId!=0) {
                                 if (block.isFluid()) continue;
@@ -303,6 +303,21 @@ public final class VoxelWorld implements Disposable {
             if (mesh!=null) result.add(mesh);
         }
         return result;
+    }
+
+    /**
+     * Avoid temporary ChunkPos allocations for the majority of face-neighbor reads.
+     * Cross-chunk lookups are needed only for blocks on the section's outer edges.
+     */
+    private int neighborBlock(ChunkSystems.Chunk chunk, int originX, int originZ,
+                              int worldX, int worldY, int worldZ) {
+        int localX = worldX - originX;
+        int localZ = worldZ - originZ;
+        if (localX >= 0 && localX < ChunkSystems.CHUNK_SIZE
+                && localZ >= 0 && localZ < ChunkSystems.CHUNK_SIZE) {
+            return chunk.getBlock(localX, worldY, localZ);
+        }
+        return chunkManager.getBlockIfLoaded(worldX, worldY, worldZ);
     }
 
     private static Mesh createMesh(FloatArray vertices,ShortArray indices) {
