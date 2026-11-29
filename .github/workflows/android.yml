@@ -67,7 +67,7 @@ jobs:
         run: >-
           python tools/verify_hd_apk.py
           app/build/outputs/apk/debug/app-debug.apk
-          --minimum-apk-bytes 500000000
+          --minimum-apk-bytes 524288000
           --minimum-png-bytes 500000000
 
       - name: Build desktop developer distribution
