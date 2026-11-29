@@ -1,6 +1,10 @@
 package com.tsi.voxel.game;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.GL20;
+import com.badlogic.gdx.utils.BufferUtils;
+
+import java.nio.IntBuffer;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Pixmap;
@@ -15,14 +19,16 @@ import com.badlogic.gdx.utils.Disposable;
  * This atlas is generated from TSI block metadata and contains no imported game assets.
  */
 public final class VoxelTextureAtlas implements Disposable {
-    public static final int TILE_SIZE = 64;
+    private static final int MIN_TILE_SIZE = 16;
+    private static final int MAX_TILE_SIZE = 64;
     private static final String HD_PACK_ROOT = "packs/tsi-hd-content-1.0/blocks/";
     public static final int TILES_PER_ROW = 32;
     public static final int TILE_ROWS = 64;
     public static final int TILE_COUNT = TILES_PER_ROW * TILE_ROWS;
-    public static final int ATLAS_WIDTH = TILE_SIZE * TILES_PER_ROW;
-    public static final int ATLAS_HEIGHT = TILE_SIZE * TILE_ROWS;
 
+    private final int tileSize;
+    private final int atlasWidth;
+    private final int atlasHeight;
     private final Texture texture;
     private final TextureRegion[] regions = new TextureRegion[TILE_COUNT];
     private int loadedHdTextureCount;
@@ -31,32 +37,66 @@ public final class VoxelTextureAtlas implements Disposable {
         if (registry == null || registry.getBlockCount() > TILE_COUNT) {
             throw new IllegalArgumentException("The texture atlas requires a registry with at most 2048 blocks.");
         }
-        Pixmap pixmap = new Pixmap(ATLAS_WIDTH, ATLAS_HEIGHT, Pixmap.Format.RGBA8888);
-        for (int tile = 0; tile < TILE_COUNT; tile++) {
-            BlockRegistry.BlockType block = tile < registry.getBlockCount() ? registry.get(tile + 1) : null;
-            int tileX = tile % TILES_PER_ROW;
-            int tileY = tile / TILES_PER_ROW;
-            if (block != null && drawHdTexture(pixmap, block, tileX, tileY)) {
-                loadedHdTextureCount++;
-            } else {
-                for (int y = 0; y < TILE_SIZE; y++) {
-                    for (int x = 0; x < TILE_SIZE; x++) {
-                        pixmap.drawPixel(tileX * TILE_SIZE + x, tileY * TILE_SIZE + y,
-                                pixel(block, tile, x, y));
+
+        IntBuffer maximumTextureSize = BufferUtils.newIntBuffer(1);
+        Gdx.gl.glGetIntegerv(GL20.GL_MAX_TEXTURE_SIZE, maximumTextureSize);
+        int maxTextureSize = maximumTextureSize.get(0);
+        if (maxTextureSize <= 0) maxTextureSize = 2048;
+
+        tileSize = chooseTileSize(maxTextureSize);
+        atlasWidth = tileSize * TILES_PER_ROW;
+        atlasHeight = tileSize * TILE_ROWS;
+        if (atlasWidth > maxTextureSize || atlasHeight > maxTextureSize) {
+            throw new IllegalStateException("GPU texture limit " + maxTextureSize
+                    + " is too small for the complete block atlas.");
+        }
+
+        Pixmap pixmap = new Pixmap(atlasWidth, atlasHeight, Pixmap.Format.RGBA8888);
+        try {
+            for (int tile = 0; tile < TILE_COUNT; tile++) {
+                BlockRegistry.BlockType block =
+                        tile < registry.getBlockCount() ? registry.get(tile + 1) : null;
+                int tileX = tile % TILES_PER_ROW;
+                int tileY = tile / TILES_PER_ROW;
+                if (block != null && drawHdTexture(pixmap, block, tileX, tileY)) {
+                    loadedHdTextureCount++;
+                } else {
+                    for (int y = 0; y < tileSize; y++) {
+                        for (int x = 0; x < tileSize; x++) {
+                            pixmap.drawPixel(tileX * tileSize + x, tileY * tileSize + y,
+                                    pixel(block, tile, x, y));
+                        }
                     }
                 }
             }
+            texture = new Texture(pixmap);
+        } finally {
+            pixmap.dispose();
         }
-        texture = new Texture(pixmap);
         texture.setFilter(TextureFilter.Nearest, TextureFilter.Nearest);
         texture.setWrap(TextureWrap.ClampToEdge, TextureWrap.ClampToEdge);
-        pixmap.dispose();
         for (int tile = 0; tile < TILE_COUNT; tile++) {
             regions[tile] = new TextureRegion(texture,
-                    (tile % TILES_PER_ROW) * TILE_SIZE,
-                    (tile / TILES_PER_ROW) * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                    (tile % TILES_PER_ROW) * tileSize,
+                    (tile / TILES_PER_ROW) * tileSize, tileSize, tileSize);
         }
     }
+
+    static int chooseTileSize(int maxTextureSize) {
+        if (maxTextureSize <= 0) maxTextureSize = 2048;
+        if (maxTextureSize < TILE_ROWS * MIN_TILE_SIZE) {
+            throw new IllegalArgumentException("GPU supports only " + maxTextureSize
+                    + "px textures; at least " + (TILE_ROWS * MIN_TILE_SIZE)
+                    + "px is required for the full block registry.");
+        }
+        int maximumSupportedTile = Math.min(MAX_TILE_SIZE, maxTextureSize / TILE_ROWS);
+        int selected = Integer.highestOneBit(maximumSupportedTile);
+        return Math.max(MIN_TILE_SIZE, selected);
+    }
+
+    public int getTileSize() { return tileSize; }
+    public int getAtlasWidth() { return atlasWidth; }
+    public int getAtlasHeight() { return atlasHeight; }
 
     private boolean drawHdTexture(Pixmap atlas, BlockRegistry.BlockType block,
                                   int tileX, int tileY) {
@@ -70,7 +110,7 @@ public final class VoxelTextureAtlas implements Disposable {
         try {
             source = new Pixmap(file);
             atlas.drawPixmap(source, 0, 0, source.getWidth(), source.getHeight(),
-                    tileX * TILE_SIZE, tileY * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                    tileX * tileSize, tileY * tileSize, tileSize, tileSize);
             return true;
         } catch (RuntimeException error) {
             Gdx.app.error("TSI Voxel", "Could not load HD block texture " + path, error);
@@ -111,7 +151,7 @@ public final class VoxelTextureAtlas implements Disposable {
             case 4: mark = x == 2 || x == 13 || y == 2 || y == 13; break;
             case 5: mark = (x + (y / 4) * 3 + (seed & 7)) % 9 < 2; break;
             case 6: mark = (noise & 63) < 7; break;
-            default: mark = (x == 0 || y == 0 || x == 15 || y == 15); break;
+            default: mark = (x == 0 || y == 0 || x == tileSize - 1 || y == tileSize - 1); break;
         }
         if (id.contains("grass") || id.contains("leaves") || id.contains("sapling")) {
             if (mark) { r *= 0.72f; g = Math.min(1f, g * 1.12f); b *= 0.72f; }
