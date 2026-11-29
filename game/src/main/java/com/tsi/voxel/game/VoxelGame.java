@@ -50,9 +50,20 @@ public final class VoxelGame extends ApplicationAdapter {
         void onFailure(String message);
     }
 
+    public interface MenuActionListener {
+        void onAccount();
+        void onFriends();
+        void onImportPack();
+    }
+
     private volatile StartupListener startupListener;
+    private volatile MenuActionListener menuActionListener;
     private volatile String startupFailure;
     private volatile boolean startupReady;
+
+    public void setMenuActionListener(MenuActionListener listener) {
+        menuActionListener = listener;
+    }
 
     public void setStartupListener(StartupListener listener) {
         startupListener = listener;
@@ -79,6 +90,26 @@ public final class VoxelGame extends ApplicationAdapter {
     private static final float[] MOB_LEG_Z = {-0.22f,-0.22f,0.22f,0.22f};
 
     private enum Screen { TITLE, MODE_SELECT, LAN, WORLD, INVENTORY, CRAFTING, PAUSE, SETTINGS, GAMERULES, SERVERS }
+
+    private static final class TitleMenuLayout {
+        float scale;
+        float buttonX;
+        float buttonWidth;
+        float buttonHeight;
+        float singleY;
+        float multiplayerY;
+        float serversY;
+        float iconSize;
+        float iconGap;
+        float iconStartX;
+        float iconY;
+        float optionY;
+        float optionGap;
+        float optionWidth;
+        float optionLeftX;
+        float optionRightX;
+    }
+
     private Screen screen=Screen.TITLE;
 
     private PerspectiveCamera camera;
@@ -1104,30 +1135,85 @@ public final class VoxelGame extends ApplicationAdapter {
         shapes.begin(ShapeRenderer.ShapeType.Filled);
 
         if (screen==Screen.TITLE) {
-            shapes.setColor(0f,0f,0f,0.68f); shapes.rect(0,0,width,height);
-            panel(width*0.5f-210,height*0.5f-214,420,428,JavaEditionUiTheme.PANEL);
-            panel(width*0.5f-110,height*0.5f+76,220,48,JavaEditionUiTheme.BUTTON_PRIMARY);
-            panel(width*0.5f-110,height*0.5f+10,220,48,JavaEditionUiTheme.BUTTON);
-            panel(width*0.5f-110,height*0.5f-56,220,48,JavaEditionUiTheme.BUTTON);
-            panel(width*0.5f-110,height*0.5f-122,220,48,JavaEditionUiTheme.BUTTON);
-            panel(width*0.5f-110,height*0.5f-188,220,48,JavaEditionUiTheme.BUTTON);
+            TitleMenuLayout layout=buildTitleMenuLayout(width,height);
+
+            // Keep the generated voxel panorama visible behind the menu.
+            shapes.setColor(0f,0f,0f,0.14f);
+            shapes.rect(0,0,width,height);
+
+            drawBeveledButton(layout.buttonX,layout.singleY,layout.buttonWidth,
+                    layout.buttonHeight,false);
+            drawBeveledButton(layout.buttonX,layout.multiplayerY,layout.buttonWidth,
+                    layout.buttonHeight,false);
+            drawBeveledButton(layout.buttonX,layout.serversY,layout.buttonWidth,
+                    layout.buttonHeight,false);
+
+            float iconStep=layout.iconSize+layout.iconGap;
+            for(int i=0;i<3;i++) {
+                float ix=layout.iconStartX+i*iconStep;
+                panel(ix,layout.iconY,layout.iconSize,layout.iconSize,0xFF101010);
+                panel(ix+4f,layout.iconY+4f,layout.iconSize-8f,layout.iconSize-8f,
+                        0xFF888888);
+                panel(ix+7f,layout.iconY+layout.iconSize-9f,layout.iconSize-14f,2f,
+                        0xFFBFBFBF);
+            }
+            drawBeveledButton(layout.optionLeftX,layout.optionY,layout.optionWidth,
+                    layout.buttonHeight,false);
+            drawBeveledButton(layout.optionRightX,layout.optionY,layout.optionWidth,
+                    layout.buttonHeight,false);
             shapes.end();
-            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
-            font.getData().setScale(2.2f);
-            font.setColor(0.78f,0.94f,0.70f,1f);
-            font.draw(batch,"TSI VOXEL",width*0.5f-110,height*0.5f+172);
-            font.getData().setScale(1f); font.setColor(Color.WHITE);
-            drawButtonText("PLAY / GAME MODES",width*0.5f-95,height*0.5f+93);
-            drawButtonText("LAN MULTIPLAYER",width*0.5f-95,height*0.5f+27);
-            drawButtonText("SERVER CHECK",width*0.5f-95,height*0.5f-39);
-            drawButtonText("SETTINGS",width*0.5f-95,height*0.5f-105);
-            drawButtonText("EXIT",width*0.5f-95,height*0.5f-171);
-            font.setColor(0.78f,0.83f,0.78f,1f);
-            font.draw(batch,"Current mode: "+selectedMode.name(),width*0.5f-74,height*0.5f-203);
-            font.getData().setScale(0.78f);
-            font.draw(batch,"Independent project • Not associated with Minecraft, Mojang or Microsoft",
-                    width*0.5f-198,22);
-            font.getData().setScale(1f); batch.end();
+
+            batch.setProjectionMatrix(hudCamera.combined);
+            batch.begin();
+            float titleScale=Math.max(1.7f,2.9f*layout.scale);
+            font.getData().setScale(titleScale);
+            String logo="TSI VOXEL";
+            com.badlogic.gdx.graphics.g2d.GlyphLayout logoLayout=
+                    new com.badlogic.gdx.graphics.g2d.GlyphLayout(font,logo);
+            float logoX=(width-logoLayout.width)/2f;
+            float logoY=height*0.905f;
+            font.setColor(0f,0f,0f,0.95f);
+            font.draw(batch,logo,logoX+4f,logoY-4f);
+            font.setColor(0.96f,0.96f,0.96f,1f);
+            font.draw(batch,logo,logoX,logoY);
+
+            font.getData().setScale(Math.max(0.78f,1.05f*layout.scale));
+            String subtitle="VOXEL SANDBOX EDITION";
+            com.badlogic.gdx.graphics.g2d.GlyphLayout subtitleLayout=
+                    new com.badlogic.gdx.graphics.g2d.GlyphLayout(font,subtitle);
+            font.setColor(0.08f,0.08f,0.08f,1f);
+            font.draw(batch,subtitle,(width-subtitleLayout.width)/2f+2f,height*0.82f-2f);
+            font.setColor(0.93f,0.93f,0.93f,1f);
+            font.draw(batch,subtitle,(width-subtitleLayout.width)/2f,height*0.82f);
+
+            float menuTextScale=Math.max(0.82f,0.98f*layout.scale);
+            drawCenteredMenuText("Singleplayer",layout.buttonX,layout.singleY,
+                    layout.buttonWidth,layout.buttonHeight,menuTextScale);
+            drawCenteredMenuText("Multiplayer",layout.buttonX,layout.multiplayerY,
+                    layout.buttonWidth,layout.buttonHeight,menuTextScale);
+            drawCenteredMenuText("Servers",layout.buttonX,layout.serversY,
+                    layout.buttonWidth,layout.buttonHeight,menuTextScale);
+            drawCenteredMenuText("A",layout.iconStartX,layout.iconY,
+                    layout.iconSize,layout.iconSize,Math.max(0.9f,1.25f*layout.scale));
+            drawCenteredMenuText("F",layout.iconStartX+iconStep,layout.iconY,
+                    layout.iconSize,layout.iconSize,Math.max(0.9f,1.25f*layout.scale));
+            drawCenteredMenuText("P",layout.iconStartX+2f*iconStep,layout.iconY,
+                    layout.iconSize,layout.iconSize,Math.max(0.9f,1.25f*layout.scale));
+            drawCenteredMenuText("Options...",layout.optionLeftX,layout.optionY,
+                    layout.optionWidth,layout.buttonHeight,menuTextScale);
+            drawCenteredMenuText("Quit Game",layout.optionRightX,layout.optionY,
+                    layout.optionWidth,layout.buttonHeight,menuTextScale);
+
+            font.getData().setScale(Math.max(0.55f,0.68f*layout.scale));
+            font.setColor(1f,1f,1f,0.95f);
+            font.draw(batch,"TSI Voxel • Independent voxel game",12f,20f);
+            String legal="Not affiliated with Mojang or Microsoft";
+            com.badlogic.gdx.graphics.g2d.GlyphLayout legalLayout=
+                    new com.badlogic.gdx.graphics.g2d.GlyphLayout(font,legal);
+            font.draw(batch,legal,width-legalLayout.width-12f,20f);
+            font.getData().setScale(1f);
+            font.setColor(Color.WHITE);
+            batch.end();
             return;
         }
 
@@ -1475,6 +1561,54 @@ public final class VoxelGame extends ApplicationAdapter {
         shapes.rect(x,y,w,h);
     }
 
+    private TitleMenuLayout buildTitleMenuLayout(float width,float height) {
+        TitleMenuLayout layout=new TitleMenuLayout();
+        layout.scale=Math.min(1f,height/864f);
+        layout.buttonWidth=Math.min(width*0.70f,640f*layout.scale);
+        layout.buttonHeight=Math.max(42f,58f*layout.scale);
+        float verticalGap=Math.max(10f,18f*layout.scale);
+        layout.buttonX=(width-layout.buttonWidth)/2f;
+        layout.singleY=height*0.525f;
+        layout.multiplayerY=layout.singleY-layout.buttonHeight-verticalGap;
+        layout.serversY=layout.multiplayerY-layout.buttonHeight-verticalGap;
+        layout.iconSize=Math.max(44f,64f*layout.scale);
+        layout.iconGap=16f*layout.scale;
+        float iconsWidth=layout.iconSize*3f+layout.iconGap*2f;
+        layout.iconStartX=(width-iconsWidth)/2f;
+        layout.iconY=layout.serversY-layout.iconSize-14f*layout.scale;
+        layout.optionY=layout.iconY-layout.buttonHeight-14f*layout.scale;
+        layout.optionGap=18f*layout.scale;
+        layout.optionWidth=(layout.buttonWidth-layout.optionGap)/2f;
+        layout.optionLeftX=width/2f-layout.optionGap/2f-layout.optionWidth;
+        layout.optionRightX=width/2f+layout.optionGap/2f;
+        return layout;
+    }
+
+    private boolean hitMenuRect(float px,float py,float x,float y,float w,float h) {
+        return px>=x && px<=x+w && py>=y && py<=y+h;
+    }
+
+    private void drawBeveledButton(float x,float y,float width,float height,boolean selected) {
+        panel(x,y,width,height,0xFF101010);
+        panel(x+4f,y+4f,width-8f,height-8f,
+                selected?0xFFAAAAAA:JavaEditionUiTheme.PANEL);
+        panel(x+7f,y+height-9f,width-14f,2f,0xFFD0D0D0);
+        panel(x+7f,y+6f,width-14f,2f,0xFF555555);
+    }
+
+    private void drawCenteredMenuText(String value,float x,float y,float width,
+                                      float height,float scale) {
+        font.getData().setScale(scale);
+        com.badlogic.gdx.graphics.g2d.GlyphLayout layout=
+                new com.badlogic.gdx.graphics.g2d.GlyphLayout(font,value);
+        float textX=x+(width-layout.width)/2f;
+        float textY=y+(height-layout.height)/2f+layout.height;
+        font.setColor(0.12f,0.12f,0.12f,1f);
+        font.draw(batch,value,textX+2f,textY-2f);
+        font.setColor(0.98f,0.98f,0.98f,1f);
+        font.draw(batch,value,textX,textY);
+    }
+
     private void drawButtonText(String label,float x,float y) {
         font.setColor(JavaEditionUiTheme.BUTTON_TEXT);
         font.draw(batch,label,x,y);
@@ -1519,13 +1653,38 @@ public final class VoxelGame extends ApplicationAdapter {
             float width=Gdx.graphics.getWidth(), height=Gdx.graphics.getHeight();
             float x=screenX, y=height-screenY;
             if (screen==Screen.TITLE) {
-                float center=height/2f;
-                if(x>width/2f-130&&x<width/2f+130) {
-                    if(y>center+55&&y<center+125) screen=Screen.MODE_SELECT;
-                    else if(y>center+2&&y<=center+65) openLanScreen();
-                    else if(y>center-65&&y<=center-2) screen=Screen.SERVERS;
-                    else if(y>center-132&&y<=center-68) { settingsFromTitle=true; screen=Screen.SETTINGS; }
-                    else if(y>center-198&&y<=center-133) Gdx.app.exit();
+                TitleMenuLayout layout=buildTitleMenuLayout(width,height);
+                if(hitMenuRect(x,y,layout.buttonX,layout.singleY,
+                        layout.buttonWidth,layout.buttonHeight)) {
+                    screen=Screen.MODE_SELECT;
+                } else if(hitMenuRect(x,y,layout.buttonX,layout.multiplayerY,
+                        layout.buttonWidth,layout.buttonHeight)) {
+                    openLanScreen();
+                } else if(hitMenuRect(x,y,layout.buttonX,layout.serversY,
+                        layout.buttonWidth,layout.buttonHeight)) {
+                    screen=Screen.SERVERS;
+                } else if(hitMenuRect(x,y,layout.optionLeftX,layout.optionY,
+                        layout.optionWidth,layout.buttonHeight)) {
+                    settingsFromTitle=true;
+                    screen=Screen.SETTINGS;
+                } else if(hitMenuRect(x,y,layout.optionRightX,layout.optionY,
+                        layout.optionWidth,layout.buttonHeight)) {
+                    Gdx.app.exit();
+                } else {
+                    float step=layout.iconSize+layout.iconGap;
+                    for(int i=0;i<3;i++) {
+                        float iconX=layout.iconStartX+i*step;
+                        if(hitMenuRect(x,y,iconX,layout.iconY,
+                                layout.iconSize,layout.iconSize)) {
+                            MenuActionListener listener=menuActionListener;
+                            if(listener!=null) {
+                                if(i==0) listener.onAccount();
+                                else if(i==1) listener.onFriends();
+                                else listener.onImportPack();
+                            }
+                            break;
+                        }
+                    }
                 }
                 return true;
             }
