@@ -19,7 +19,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 PACK_ID = "tsi-hd-content-1.0"
-SIZE = 512
+SIZE = 464
 ITEM_SIZE = 64
 SEED_SALT = "TSI-Voxel-HD-Original-Art-v1"
 NOISE_AMPLITUDE = 7
@@ -161,7 +161,7 @@ def write_entry(root: Path, namespace: str, entry: dict, folder: str):
     relative = Path(folder) / (safe_asset_name(identifier) + ".png")
     target = root / relative
     target.parent.mkdir(parents=True, exist_ok=True)
-    image.save(target, format="PNG", optimize=False, compress_level=6)
+    image.save(target, format="PNG", optimize=False, compress_level=9)
     image.close()
     return {"id": identifier, "path": relative.as_posix(), "bytes": target.stat().st_size,
             "width": texture_size, "height": texture_size}

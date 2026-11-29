@@ -4,9 +4,9 @@ The Android build generates an original offline content pack from the live Java 
 
 ## Generated content
 
-- One 512×512 PNG material texture for every registered TSI block.
+- One 464×464 PNG material texture for every registered TSI block.
 - 64×64 original item icons for non-block items; block items reuse their matching block image.
-- Separate 512×512 generated surface sheets for each registered creature and biome.
+- Separate 464×464 generated surface sheets for each registered creature and biome.
 - A versioned manifest records source IDs, texture paths, counts and exact PNG byte totals.
 - The voxel renderer loads block PNGs from the package and downsamples them into a 64×64-per-block GPU atlas to keep runtime GPU memory bounded.
 
