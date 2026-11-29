@@ -118,6 +118,12 @@ public final class VoxelGame extends ApplicationAdapter {
         "Account...", "Credits & Attribution..."
     };
 
+    private static final class InventoryLayout {
+        float scale, panelX, panelY, panelWidth, panelHeight;
+        float gridX, firstRowY, cellWidth, cellHeight, gapX, gapY;
+        float armorX, avatarX, avatarY, offhandX, offhandY, craftX, craftY;
+    }
+
     private static final class OptionsLayout {
         float scale, leftX, rightX, columnWidth, buttonHeight, rowStep;
         float fovX, fovY, fovWidth, storageX, storageWidth;
@@ -1402,109 +1408,93 @@ public final class VoxelGame extends ApplicationAdapter {
         }
 
         shapes.setColor(0f,0f,0f,0.72f); shapes.rect(0,0,width,height);
-        panel(width/2f-225,height/2f-190,450,380,JavaEditionUiTheme.PANEL);
         if (screen==Screen.INVENTORY) {
-            for (int slot=0;slot<SurvivalSystems.Inventory.SIZE;slot++) {
-                int col=slot%6, row=slot/6;
-                float slotX=width/2f-198f+col*65f;
-                float slotY=height/2f+55f-row*38f;
-                panel(slotX,slotY,58f,32f,0xFF151515);
-                panel(slotX+3f,slotY+3f,52f,26f,0xFF777777);
-            }
-            float offX=inventoryOffhandX(width);
-            float offY=inventoryOffhandY(height);
-            panel(offX-3f,offY-3f,54f,54f,0xFF151515);
-            panel(offX,offY,48f,48f,offhandSelectionMode
-                    ?JavaEditionUiTheme.BUTTON_SELECTED:JavaEditionUiTheme.SLOT_SELECTED);
-            panel(offX+4f,offY+4f,40f,40f,0xFF777777);
-        }
-        if (screen==Screen.PAUSE) {
-            float pauseButtonW=Math.min(360f,width*0.56f), pauseButtonH=43f;
-            float pauseButtonX=(width-pauseButtonW)/2f;
-            float[] pauseY={height/2f+78f,height/2f+32f,height/2f-14f,
-                    height/2f-60f,height/2f-106f,height/2f-152f};
-            for(float py:pauseY) drawBeveledButton(
-                    pauseButtonX,py,pauseButtonW,pauseButtonH,false);
-        }
-        shapes.end();
-        batch.setProjectionMatrix(hudCamera.combined); batch.begin();
-        font.setColor(Color.WHITE); font.getData().setScale(1.4f);
-        String title=screen==Screen.INVENTORY?"INVENTORY":screen==Screen.CRAFTING?"CRAFTING"
-                :screen==Screen.PAUSE?"PAUSED":screen==Screen.SETTINGS?"SETTINGS"
-                :screen==Screen.GAMERULES?"WORLD RULES":"BEDROCK SERVERS";
-        font.draw(batch,title,width/2f-105,height/2f+155);
-        font.getData().setScale(0.9f);
-        if (screen==Screen.INVENTORY) {
+            InventoryLayout layout=buildInventoryLayout(width,height);
+            String title=gameMode.isCreative()?"CREATIVE INVENTORY":"INVENTORY";
+            font.setColor(Color.WHITE);
+            font.getData().setScale(Math.max(0.78f,0.98f*layout.scale));
+            font.draw(batch,title,layout.panelX+22f*layout.scale,
+                    layout.panelY+layout.panelHeight-28f*layout.scale);
+            font.getData().setScale(Math.max(0.62f,0.72f*layout.scale));
             if(gameMode.isCreative()) {
                 List<String> creativeItems=creativeItemIds();
                 int pages=Math.max(1,(creativeItems.size()+35)/36);
                 creativeCatalogPage=MathUtils.clamp(creativeCatalogPage,0,pages-1);
-                font.draw(batch,"CREATIVE CATALOGUE • PAGE "+(creativeCatalogPage+1)+"/"+pages,
-                        width/2f-180,height/2f+118);
-                font.getData().setScale(0.9f);
-                font.draw(batch,offhandSelectionMode
-                        ?"SELECT A CREATIVE ITEM, THEN TAP OFFHAND"
-                        :"SELECT AN ITEM, THEN TAP OFFHAND TO EQUIP IT",
-                        width/2f-160,height/2f+101);
-                for(int i=0;i<36;i++) {
-                    int index=creativeCatalogPage*36+i;
-                    String id=index<creativeItems.size()?creativeItems.get(index):null;
-                    String label=id==null?"":id.substring(id.indexOf(':')+1);
-                    if(label.length()>8) label=label.substring(0,8);
-                    int col=i%6,row=i/6;
-                    float x=width/2f-195f+col*65f;
-                    float y=height/2f+50f-row*38f;
-                    if(id!=null) batch.draw(textureAtlas.region(textureForItem(id)),x+2f,y-24f,20f,20f);
-                    font.getData().setScale(0.68f);
-                    font.draw(batch,(i+1)+". "+label,x+23f,y-7f);
-                    font.getData().setScale(0.9f);
-                }
-                float ox=inventoryOffhandX(width), oy=inventoryOffhandY(height);
-                if(!offhand.isEmpty()) {
-                    batch.draw(textureAtlas.region(textureForItem(offhand.getItemId())),
-                            ox+10f,oy+10f,28f,28f);
-                }
-                font.getData().setScale(0.62f);
-                font.draw(batch,"OFFHAND",ox-2f,oy-7f);
-                font.getData().setScale(0.9f);
+                font.draw(batch,"ITEM CATALOGUE  •  PAGE "+(creativeCatalogPage+1)+"/"+pages,
+                        layout.gridX,layout.panelY+layout.panelHeight-78f*layout.scale);
             } else {
-                String heldOffhand=offhand.isEmpty()?"EMPTY":
-                        offhand.getItemId().substring(offhand.getItemId().indexOf(':')+1)
-                                +" x"+offhand.getCount();
-                font.getData().setScale(0.76f);
-                font.draw(batch,"OFFHAND: "+heldOffhand,width/2f-180,height/2f+126);
                 font.draw(batch,offhandSelectionMode
-                        ?"SELECT ANY SLOT 1–36 TO EQUIP IT IN OFFHAND"
-                        :"TAP OFFHAND SLOT, THEN TAP ANY INVENTORY ITEM",
-                        width/2f-180,height/2f+108);
-                font.getData().setScale(0.9f);
-                for(int i=0;i<SurvivalSystems.Inventory.SIZE;i++) {
-                    int col=i%6,row=i/6;
-                    float x=width/2f-195f+col*65f;
-                    float y=height/2f+50f-row*38f;
-                    String id=inventory.getItemId(i);
-                    if(id!=null) {
-                        batch.draw(textureAtlas.region(textureForItem(id)),x+2f,y-24f,20f,20f);
-                    }
-                    String label=id==null?"Empty":id.substring(id.indexOf(':')+1);
-                    if(label.length()>6) label=label.substring(0,6);
-                    font.getData().setScale(0.68f);
-                    font.draw(batch,(i+1)+". "+label+" x"+inventory.getCount(i),x+23f,y-7f);
-                    font.getData().setScale(0.9f);
-                }
-                float ox=inventoryOffhandX(width);
-                float oy=inventoryOffhandY(height);
-                if(!offhand.isEmpty()) {
-                    batch.draw(textureAtlas.region(textureForItem(offhand.getItemId())),
-                            ox+10f,oy+10f,28f,28f);
-                    font.getData().setScale(0.68f);
-                    font.draw(batch,Integer.toString(offhand.getCount()),ox+28f,oy+9f);
-                    font.getData().setScale(0.9f);
-                }
-                font.getData().setScale(0.62f);
-                font.draw(batch,"OFFHAND",ox-2f,oy-7f);
-                font.getData().setScale(0.9f);
+                        ?"SELECT ANY INVENTORY SLOT TO SWAP INTO OFFHAND"
+                        :"TAP OFFHAND SLOT, THEN TAP ANY OF THE 36 INVENTORY SLOTS",
+                        layout.gridX,layout.panelY+layout.panelHeight-78f*layout.scale);
             }
+
+            for(int visualIndex=0;visualIndex<36;visualIndex++) {
+                int visualRow=visualIndex/9;
+                int col=visualIndex%9;
+                int inventorySlot=(3-visualRow)*9+col;
+                String id;
+                int count;
+                if(gameMode.isCreative()) {
+                    List<String> creativeItems=creativeItemIds();
+                    int itemIndex=creativeCatalogPage*36+visualIndex;
+                    id=itemIndex<creativeItems.size()?creativeItems.get(itemIndex):null;
+                    count=id==null?0:1;
+                } else {
+                    id=inventory.getItemId(inventorySlot);
+                    count=inventory.getCount(inventorySlot);
+                }
+
+                float slotX=layout.gridX+col*(layout.cellWidth+layout.gapX);
+                float slotY=layout.firstRowY-visualRow*(layout.cellHeight+layout.gapY);
+                if(id!=null) {
+                    batch.draw(textureAtlas.region(textureForItem(id)),
+                            slotX+7f*layout.scale,slotY+8f*layout.scale,
+                            24f*layout.scale,24f*layout.scale);
+                    if(count>1) {
+                        font.getData().setScale(Math.max(0.55f,0.62f*layout.scale));
+                        font.draw(batch,Integer.toString(count),
+                                slotX+layout.cellWidth-14f*layout.scale,
+                                slotY+8f*layout.scale);
+                    }
+                }
+                font.getData().setScale(Math.max(0.5f,0.56f*layout.scale));
+                font.draw(batch,Integer.toString(visualIndex+1),
+                        slotX+2f*layout.scale,slotY+layout.cellHeight-4f*layout.scale);
+                font.getData().setScale(Math.max(0.62f,0.72f*layout.scale));
+            }
+
+            font.setColor(JavaEditionUiTheme.PANEL_TEXT);
+            font.draw(batch,"HEAD",layout.armorX,layout.avatarY+98f*layout.scale);
+            font.draw(batch,"CHEST",layout.armorX,layout.avatarY+54f*layout.scale);
+            font.draw(batch,"LEGS",layout.armorX,layout.avatarY+10f*layout.scale);
+            font.draw(batch,"FEET",layout.armorX,layout.avatarY-34f*layout.scale);
+            font.draw(batch,"PLAYER",layout.avatarX+7f*layout.scale,
+                    layout.avatarY+122f*layout.scale);
+            font.draw(batch,"OFFHAND",layout.offhandX-2f*layout.scale,
+                    layout.offhandY-10f*layout.scale);
+            if(!offhand.isEmpty()) {
+                batch.draw(textureAtlas.region(textureForItem(offhand.getItemId())),
+                        layout.offhandX+10f*layout.scale,layout.offhandY+10f*layout.scale,
+                        28f*layout.scale,28f*layout.scale);
+                font.getData().setScale(Math.max(0.56f,0.65f*layout.scale));
+                font.draw(batch,Integer.toString(offhand.getCount()),
+                        layout.offhandX+30f*layout.scale,layout.offhandY+9f*layout.scale);
+            } else {
+                font.getData().setScale(Math.max(0.5f,0.58f*layout.scale));
+                font.draw(batch,"EMPTY",layout.offhandX+5f*layout.scale,
+                        layout.offhandY+25f*layout.scale);
+            }
+            font.getData().setScale(Math.max(0.58f,0.68f*layout.scale));
+            font.draw(batch,"Crafting",layout.craftX,layout.craftY+78f*layout.scale);
+            font.draw(batch,"2 x 2",layout.craftX+3f*layout.scale,
+                    layout.craftY-12f*layout.scale);
+            font.draw(batch,offhandSelectionMode
+                    ?"OFFHAND PICK: ON"
+                    :"OFFHAND PICK: tap slot to start",
+                    layout.armorX,layout.panelY+24f*layout.scale);
+            font.getData().setScale(1f);
+            font.setColor(Color.WHITE);
         } else if (screen==Screen.CRAFTING) {
             int perPage=7;
             if(activeStation!=null && activeStationSession!=null) {
@@ -1597,12 +1587,28 @@ public final class VoxelGame extends ApplicationAdapter {
         font.getData().setScale(1f); batch.end();
     }
 
-    private float inventoryOffhandX(float width) {
-        return width/2f+153f;
-    }
-
-    private float inventoryOffhandY(float height) {
-        return height/2f-158f;
+    private InventoryLayout buildInventoryLayout(float width,float height) {
+        InventoryLayout layout=new InventoryLayout();
+        layout.scale=Math.min(1f,Math.min(width/1100f,height/720f));
+        layout.panelWidth=Math.min(width*0.92f,860f*layout.scale);
+        layout.panelHeight=Math.min(height*0.88f,560f*layout.scale);
+        layout.panelX=(width-layout.panelWidth)/2f;
+        layout.panelY=(height-layout.panelHeight)/2f;
+        layout.cellWidth=44f*layout.scale;
+        layout.cellHeight=42f*layout.scale;
+        layout.gapX=4f*layout.scale;
+        layout.gapY=6f*layout.scale;
+        layout.gridX=layout.panelX+20f*layout.scale;
+        layout.firstRowY=layout.panelY+layout.panelHeight-200f*layout.scale;
+        float gridWidth=9f*layout.cellWidth+8f*layout.gapX;
+        layout.armorX=layout.gridX+gridWidth+18f*layout.scale;
+        layout.avatarX=layout.armorX+42f*layout.scale;
+        layout.avatarY=layout.panelY+220f*layout.scale;
+        layout.offhandX=layout.avatarX+108f*layout.scale;
+        layout.offhandY=layout.avatarY+25f*layout.scale;
+        layout.craftX=layout.avatarX+20f*layout.scale;
+        layout.craftY=layout.panelY+35f*layout.scale;
+        return layout;
     }
 
     private OptionsLayout buildOptionsLayout(float width,float height) {
@@ -2147,52 +2153,68 @@ public final class VoxelGame extends ApplicationAdapter {
                 lookPointer=pointer; lastLookX=x; lastLookY=screenY; return true;
             }
             if (screen==Screen.INVENTORY) {
-                float ox=inventoryOffhandX(width), oy=inventoryOffhandY(height);
-                if(hitMenuRect(x,y,ox-3f,oy-3f,54f,54f)) {
+                InventoryLayout layout=buildInventoryLayout(width,height);
+                if(hitMenuRect(x,y,layout.offhandX-4f*layout.scale,
+                        layout.offhandY-4f*layout.scale,56f*layout.scale,56f*layout.scale)) {
                     if(gameMode.isCreative()) {
                         swapHands();
-                        status="Creative selected item exchanged with offhand";
+                        status="Selected creative item exchanged with offhand";
                     } else {
                         offhandSelectionMode=!offhandSelectionMode;
                         status=offhandSelectionMode
-                                ?"Tap any of the 36 inventory slots to exchange it with offhand."
+                                ?"Tap any one of the 36 inventory slots to exchange it with offhand."
                                 :"Offhand selection cancelled.";
                     }
                     return true;
                 }
-                if(gameMode.isCreative() && y>height/2f+94 && y<height/2f+135) {
+                if(gameMode.isCreative()
+                        &&y>layout.panelY+layout.panelHeight-112f*layout.scale) {
                     int pages=Math.max(1,(creativeItemIds().size()+35)/36);
-                    creativeCatalogPage=MathUtils.clamp(creativeCatalogPage+(x<width/2f?-1:1),0,pages-1);
+                    creativeCatalogPage=MathUtils.clamp(
+                            creativeCatalogPage+(x<width/2f?-1:1),0,pages-1);
                     return true;
                 }
-                if(x>width/2f-200&&x<width/2f+200&&y>height/2f-145&&y<height/2f+88) {
-                    int col=MathUtils.clamp((int)((x-(width/2f-195))/65f),0,5);
-                    int row=MathUtils.clamp(Math.round((height/2f+66f-y)/38f),0,5);
-                    int slot=row*6+col;
+
+                int visualIndex=-1;
+                int inventorySlot=-1;
+                for(int visualRow=0;visualRow<4 && visualIndex<0;visualRow++) {
+                    float slotY=layout.firstRowY-visualRow*(layout.cellHeight+layout.gapY);
+                    for(int col=0;col<9;col++) {
+                        float slotX=layout.gridX+col*(layout.cellWidth+layout.gapX);
+                        if(hitMenuRect(x,y,slotX,slotY,layout.cellWidth,layout.cellHeight)) {
+                            visualIndex=visualRow*9+col;
+                            inventorySlot=(3-visualRow)*9+col;
+                            break;
+                        }
+                    }
+                }
+                if(visualIndex>=0) {
                     if(gameMode.isCreative()) {
                         List<String> items=creativeItemIds();
-                        int index=creativeCatalogPage*36+slot;
+                        int index=creativeCatalogPage*36+visualIndex;
                         if(index<items.size()) {
                             inventory.setSlot(inventory.getSelectedSlot(),items.get(index),1);
                             status="Creative item selected: "+items.get(index);
                         }
                     } else if(offhandSelectionMode) {
-                        offhand.swapWithSlot(inventory,slot);
+                        offhand.swapWithSlot(inventory,inventorySlot);
                         offhandSelectionMode=false;
                         shieldRaised=false;
-                        status=offhand.isEmpty()?"Offhand cleared from inventory slot "+(slot+1)
+                        status=offhand.isEmpty()?"Offhand cleared from inventory slot "+(inventorySlot+1)
                                 :"Equipped "+offhand.getItemId()+" x"+offhand.getCount()
-                                        +" from inventory slot "+(slot+1);
+                                        +" from inventory slot "+(inventorySlot+1);
                         saveWorld(false);
+                    } else if(inventorySlot<SurvivalSystems.Inventory.HOTBAR_SIZE) {
+                        inventory.selectSlot(inventorySlot);
+                        status="Hotbar slot "+(inventorySlot+1)+" selected";
                     } else {
-                        if(slot<SurvivalSystems.Inventory.HOTBAR_SIZE) {
-                            inventory.selectSlot(slot);
-                        } else {
-                            inventory.swapSlots(slot,inventory.getSelectedSlot());
-                        }
-                        status="Inventory slot "+(slot+1)+" selected / moved to hotbar";
+                        inventory.swapSlots(inventorySlot,inventory.getSelectedSlot());
+                        status="Inventory slot "+(inventorySlot+1)+" moved to hotbar";
                     }
-                } else {
+                    return true;
+                }
+                if(!hitMenuRect(x,y,layout.panelX,layout.panelY,
+                        layout.panelWidth,layout.panelHeight)) {
                     offhandSelectionMode=false;
                     screen=Screen.WORLD;
                 }
