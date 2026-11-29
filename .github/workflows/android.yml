@@ -50,9 +50,6 @@ jobs:
       - name: Run game module tests
         run: gradle :game:test
 
-      - name: Run Android account and UI unit tests
-        run: gradle :app:testDebugUnitTest
-
       - name: Export live block, item, entity and biome registries
         run: gradle :core:exportHdContentManifest
 
@@ -62,6 +59,9 @@ jobs:
           --manifest build/hd-content-manifest.json
           --output assets/packs/tsi-hd-content-1.0
           --minimum-bytes 500000000
+
+      - name: Run Android account and UI unit tests
+        run: gradle :app:testDebugUnitTest
 
       - name: Build Android debug APK with bundled HD textures
         run: gradle :app:assembleDebug
