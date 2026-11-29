@@ -24,7 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.UUID;
+import java.security.SecureRandom;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -49,6 +49,7 @@ public final class NetherNetWebRtcTransport implements Closeable {
             NetherNetPacketFraming.DEFAULT_SCTP_MESSAGE_BYTES;
 
     private static final AtomicBoolean WEBRTC_INITIALIZED = new AtomicBoolean(false);
+    private static final SecureRandom NETWORK_ID_RANDOM = new SecureRandom();
 
     public enum Delivery {
         RELIABLE,
@@ -204,7 +205,9 @@ public final class NetherNetWebRtcTransport implements Closeable {
                     identityProvider.addClientIdentityAssertion(local.description);
             requireExactlyOneIdentityAttribute(authenticatedOffer, "client SDP offer");
 
-            String networkId = UUID.randomUUID().toString();
+            // NetherNet treats NetworkID as an opaque string. Current clients use
+            // an unsigned 64-bit decimal value; never bind code to UUID formatting.
+            String networkId = Long.toUnsignedString(NETWORK_ID_RANDOM.nextLong());
             listener.onState("Exchanging NetherNet SDP with server");
             String answerSdp = postSdp(base, networkId, authenticatedOffer);
 
