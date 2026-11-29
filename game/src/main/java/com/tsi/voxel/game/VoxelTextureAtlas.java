@@ -1,5 +1,7 @@
 package com.tsi.voxel.game;
 
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
@@ -13,7 +15,8 @@ import com.badlogic.gdx.utils.Disposable;
  * This atlas is generated from TSI block metadata and contains no imported game assets.
  */
 public final class VoxelTextureAtlas implements Disposable {
-    public static final int TILE_SIZE = 16;
+    public static final int TILE_SIZE = 64;
+    private static final String HD_PACK_ROOT = "packs/tsi-hd-content-1.0/blocks/";
     public static final int TILES_PER_ROW = 32;
     public static final int TILE_ROWS = 64;
     public static final int TILE_COUNT = TILES_PER_ROW * TILE_ROWS;
@@ -22,6 +25,7 @@ public final class VoxelTextureAtlas implements Disposable {
 
     private final Texture texture;
     private final TextureRegion[] regions = new TextureRegion[TILE_COUNT];
+    private int loadedHdTextureCount;
 
     public VoxelTextureAtlas(BlockRegistry registry) {
         if (registry == null || registry.getBlockCount() > TILE_COUNT) {
@@ -32,10 +36,14 @@ public final class VoxelTextureAtlas implements Disposable {
             BlockRegistry.BlockType block = tile < registry.getBlockCount() ? registry.get(tile + 1) : null;
             int tileX = tile % TILES_PER_ROW;
             int tileY = tile / TILES_PER_ROW;
-            for (int y = 0; y < TILE_SIZE; y++) {
-                for (int x = 0; x < TILE_SIZE; x++) {
-                    pixmap.drawPixel(tileX * TILE_SIZE + x, tileY * TILE_SIZE + y,
-                            pixel(block, tile, x, y));
+            if (block != null && drawHdTexture(pixmap, block, tileX, tileY)) {
+                loadedHdTextureCount++;
+            } else {
+                for (int y = 0; y < TILE_SIZE; y++) {
+                    for (int x = 0; x < TILE_SIZE; x++) {
+                        pixmap.drawPixel(tileX * TILE_SIZE + x, tileY * TILE_SIZE + y,
+                                pixel(block, tile, x, y));
+                    }
                 }
             }
         }
@@ -49,6 +57,30 @@ public final class VoxelTextureAtlas implements Disposable {
                     (tile / TILES_PER_ROW) * TILE_SIZE, TILE_SIZE, TILE_SIZE);
         }
     }
+
+    private boolean drawHdTexture(Pixmap atlas, BlockRegistry.BlockType block,
+                                  int tileX, int tileY) {
+        String id = block.getId();
+        int separator = id.indexOf(':');
+        String path = HD_PACK_ROOT + (separator >= 0 ? id.substring(separator + 1) : id) + ".png";
+        FileHandle file = Gdx.files.internal(path);
+        if (!file.exists()) return false;
+
+        Pixmap source = null;
+        try {
+            source = new Pixmap(file);
+            atlas.drawPixmap(source, tileX * TILE_SIZE, tileY * TILE_SIZE,
+                    TILE_SIZE, TILE_SIZE);
+            return true;
+        } catch (RuntimeException error) {
+            Gdx.app.error("TSI Voxel", "Could not load HD block texture " + path, error);
+            return false;
+        } finally {
+            if (source != null) source.dispose();
+        }
+    }
+
+    public int getLoadedHdTextureCount() { return loadedHdTextureCount; }
 
     public TextureRegion region(int tile) {
         int safe = Math.max(0, Math.min(TILE_COUNT - 1, tile));
