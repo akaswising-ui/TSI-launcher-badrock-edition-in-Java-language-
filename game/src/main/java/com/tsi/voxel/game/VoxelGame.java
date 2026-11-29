@@ -884,6 +884,17 @@ public final class VoxelGame extends ApplicationAdapter {
                     +"  Z "+MathUtils.floor(camera.position.z);
             return;
         }
+        ItemCatalog.ItemDefinition offhandDefinition=ItemCatalog.standard().get(itemId);
+        if(offhandDefinition!=null && offhandDefinition.isEdible() && gameMode.usesHunger()) {
+            if(stats.consumeFood(offhandDefinition.getFoodRestore())) {
+                offhand.removeOne();
+                status="Ate "+offhandDefinition.getDisplayName()+" from offhand";
+                saveWorld(false);
+            } else {
+                status="Hunger bar is already full";
+            }
+            return;
+        }
         if(blocks.getNumericId(itemId)>0) {
             placeBlock(true);
             return;
@@ -1407,6 +1418,14 @@ public final class VoxelGame extends ApplicationAdapter {
                     ?JavaEditionUiTheme.BUTTON_SELECTED:JavaEditionUiTheme.SLOT_SELECTED);
             panel(offX+4f,offY+4f,40f,40f,0xFF777777);
         }
+        if (screen==Screen.PAUSE) {
+            float pauseButtonW=Math.min(360f,width*0.56f), pauseButtonH=43f;
+            float pauseButtonX=(width-pauseButtonW)/2f;
+            float[] pauseY={height/2f+78f,height/2f+32f,height/2f-14f,
+                    height/2f-60f,height/2f-106f,height/2f-152f};
+            for(float py:pauseY) drawBeveledButton(
+                    pauseButtonX,py,pauseButtonW,pauseButtonH,false);
+        }
         shapes.end();
         batch.setProjectionMatrix(hudCamera.combined); batch.begin();
         font.setColor(Color.WHITE); font.getData().setScale(1.4f);
@@ -1422,9 +1441,6 @@ public final class VoxelGame extends ApplicationAdapter {
                 creativeCatalogPage=MathUtils.clamp(creativeCatalogPage,0,pages-1);
                 font.draw(batch,"CREATIVE CATALOGUE • PAGE "+(creativeCatalogPage+1)+"/"+pages,
                         width/2f-180,height/2f+118);
-                font.getData().setScale(0.68f);
-                font.draw(batch,"Tap LEFT / RIGHT in the header to change pages",
-                        width/2f-160,height/2f+101);
                 font.getData().setScale(0.9f);
                 font.draw(batch,offhandSelectionMode
                         ?"SELECT A CREATIVE ITEM, THEN TAP OFFHAND"
@@ -1563,7 +1579,6 @@ public final class VoxelGame extends ApplicationAdapter {
             String[] labels={"Back to Game","Save World","Load World",
                     "Options...","World Rules","Save and Quit to Title"};
             for(int i=0;i<labels.length;i++) {
-                drawBeveledButton(buttonX,ys[i],buttonW,buttonH,false);
                 drawCenteredMenuText(labels[i],buttonX,ys[i],buttonW,buttonH,0.84f);
             }
         } else if (screen==Screen.SETTINGS) {
@@ -1700,6 +1715,8 @@ public final class VoxelGame extends ApplicationAdapter {
         if(settingsPage==SettingsPage.MAIN) {
             drawBeveledButton(layout.fovX,layout.fovY,layout.fovWidth,
                     layout.buttonHeight,false);
+            float fovHandleX=layout.fovX+(fov-50f)/50f*layout.fovWidth;
+            panel(fovHandleX-5f,layout.fovY+7f,10f,layout.buttonHeight-14f,0xFFB8B8B8);
             if(layout.twoColumns) {
                 drawBeveledButton(layout.storageX,layout.fovY,layout.storageWidth,
                         layout.buttonHeight,false);
@@ -1749,9 +1766,6 @@ public final class VoxelGame extends ApplicationAdapter {
         if(settingsPage==SettingsPage.MAIN) {
             drawCenteredMenuText("FOV: "+Math.round(fov),layout.fovX,layout.fovY,
                     layout.fovWidth,layout.buttonHeight,Math.max(0.78f,0.96f*layout.scale));
-            float handleX=layout.fovX+(fov-50f)/50f*layout.fovWidth;
-            panelText("●",handleX-8f,layout.fovY+layout.buttonHeight*0.46f,
-                    Math.max(1f,1.2f*layout.scale));
             if(layout.twoColumns) {
                 drawCenteredMenuText("Storage...",layout.storageX,layout.fovY,
                         layout.storageWidth,layout.buttonHeight,0.96f*layout.scale);
@@ -2151,7 +2165,7 @@ public final class VoxelGame extends ApplicationAdapter {
                     creativeCatalogPage=MathUtils.clamp(creativeCatalogPage+(x<width/2f?-1:1),0,pages-1);
                     return true;
                 }
-                if(x>width/2f-200&&x<width/2f+200&&y>height/2f-125&&y<height/2f+100) {
+                if(x>width/2f-200&&x<width/2f+200&&y>height/2f-145&&y<height/2f+88) {
                     int col=MathUtils.clamp((int)((x-(width/2f-195))/65f),0,5);
                     int row=MathUtils.clamp(Math.round((height/2f+66f-y)/38f),0,5);
                     int slot=row*6+col;
