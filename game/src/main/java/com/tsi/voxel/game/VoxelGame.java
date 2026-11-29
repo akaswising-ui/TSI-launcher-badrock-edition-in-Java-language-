@@ -1340,18 +1340,21 @@ public final class VoxelGame extends ApplicationAdapter {
             shapes.setColor(0f,0f,0f,0.48f); shapes.rect(12,height-90,Math.min(width-24,310),78);
             shapes.setColor(0.68f,0.14f,0.12f,0.95f); shapes.rect(24,height-38,stats.getHealth()*12f,8);
             shapes.setColor(0.82f,0.58f,0.17f,0.95f); shapes.rect(24,height-58,stats.getHunger()*12f,8);
+            float hotbarX=worldHotbarX(width);
             panel(12,12,Math.min(width-24,430),56,JavaEditionUiTheme.HUD_PANEL);
-            panel(width-340,12,328,56,JavaEditionUiTheme.HUD_PANEL);
+            panel(hotbarX-58f,12f,402f,56f,JavaEditionUiTheme.HUD_PANEL);
             shapes.setColor(0.17f,0.39f,0.22f,0.95f);
             shapes.circle(72,88,43);
             shapes.setColor(0.65f,0.82f,0.62f,0.95f);
             shapes.circle(72+moveStrafe*22f,88+moveForward*22f,14);
             for (int i=0;i<9;i++) {
-                float x=width-330+i*35;
-                panel(x,19,32,42,i==inventory.getSelectedSlot()?JavaEditionUiTheme.SLOT_SELECTED:JavaEditionUiTheme.SLOT);
+                float x=hotbarX+i*38f;
+                panel(x,19,36,42,
+                        i==inventory.getSelectedSlot()?JavaEditionUiTheme.SLOT_SELECTED:
+                                JavaEditionUiTheme.SLOT);
             }
-            panel(width-380,19,44,42,JavaEditionUiTheme.OFFHAND_SLOT);
-            panel(width-386,78,56,34,JavaEditionUiTheme.CONTROL);
+            panel(hotbarX-50f,19f,44f,42f,JavaEditionUiTheme.OFFHAND_SLOT);
+            panel(hotbarX-53f,78f,50f,34f,JavaEditionUiTheme.CONTROL);
             panel(width-190,height-151,76,58,JavaEditionUiTheme.CONTROL);
             shapes.end();
 
@@ -1367,27 +1370,33 @@ public final class VoxelGame extends ApplicationAdapter {
             }
             font.getData().setScale(0.72f);
             font.draw(batch,environmentLabel(),24,height-76);
+            float hotbarX=worldHotbarX(width);
             for (int i=0;i<9;i++) {
+                float slotX=hotbarX+i*38f;
                 String id=inventory.getItemId(i);
                 if (id!=null) {
-                    String shortName=id.substring(id.indexOf(':')+1);
-                    if (shortName.length()>4) shortName=shortName.substring(0,4);
-                    int tile=textureForItem(id);
-                    batch.draw(textureAtlas.region(tile),width-326+i*35,24,18,18);
-                    font.draw(batch,shortName+" "+inventory.getCount(i),width-327+i*35,18);
-                } else font.draw(batch,Integer.toString(i+1),width-320+i*35,42);
+                    batch.draw(textureAtlas.region(textureForItem(id)),slotX+8f,28f,20f,20f);
+                    font.getData().setScale(0.62f);
+                    font.draw(batch,Integer.toString(inventory.getCount(i)),slotX+22f,25f);
+                    font.getData().setScale(0.9f);
+                } else font.draw(batch,Integer.toString(i+1),slotX+14f,42f);
             }
             String offhandId=offhand.getItemId();
             if(offhandId==null) {
-                font.draw(batch,"OFF",width-374,43);
+                font.getData().setScale(0.68f);
+                font.draw(batch,"OFF",hotbarX-45f,43f);
+                font.getData().setScale(0.9f);
             } else {
-                batch.draw(textureAtlas.region(textureForItem(offhandId)),width-370,29,22,22);
+                batch.draw(textureAtlas.region(textureForItem(offhandId)),
+                        hotbarX-42f,29f,22f,22f);
                 if(offhand.getCount()>1) {
-                    font.draw(batch,Integer.toString(offhand.getCount()),width-375,18);
+                    font.getData().setScale(0.62f);
+                    font.draw(batch,Integer.toString(offhand.getCount()),hotbarX-49f,18f);
+                    font.getData().setScale(0.9f);
                 }
             }
             font.getData().setScale(0.76f);
-            font.draw(batch,"SWAP",width-382,100);
+            font.draw(batch,"SWAP",hotbarX-49f,100f);
             font.draw(batch,"USE ITEM",width-183,height-117);
             font.getData().setScale(0.86f);
             font.draw(batch,"MODE: "+gameMode.getMode().name(),24,height-90);
@@ -1585,6 +1594,13 @@ public final class VoxelGame extends ApplicationAdapter {
         font.setColor(0.78f,0.84f,0.78f,1f);
         font.draw(batch,"MODDING EDITION • Independent voxel game",width/2f-125,28);
         font.getData().setScale(1f); batch.end();
+    }
+
+    private float worldHotbarX(float width) {
+        // Desktop layouts center the nine-slot bar; narrow phone layouts keep it
+        // on the right edge beside the touch action controls.
+        if(width>=1100f) return (width-342f)/2f;
+        return width-330f;
     }
 
     private InventoryLayout buildInventoryLayout(float width,float height) {
@@ -2127,6 +2143,20 @@ public final class VoxelGame extends ApplicationAdapter {
                 return true;
             }
             if (screen==Screen.WORLD) {
+                float hotbarX=worldHotbarX(width);
+                if(y>=16f&&y<=64f&&x>=hotbarX-50f&&x<=hotbarX-6f) {
+                    useOffhand();
+                    return true;
+                }
+                if(y>=16f&&y<=64f&&x>=hotbarX&&x<=hotbarX+342f) {
+                    int slot=MathUtils.clamp((int)((x-hotbarX)/38f),0,8);
+                    inventory.selectSlot(slot);
+                    return true;
+                }
+                if(x>=hotbarX-53f&&x<=hotbarX-3f&&y>78f&&y<112f) {
+                    swapHands();
+                    return true;
+                }
                 if (x>width-110 && y>height-215 && y<height-155) { switchDimension(); return true; }
                 if (x>width-100 && y>height-85 && y<height-20) {
                     if(gameMode.canFly()) camera.position.y=Math.min(VoxelWorld.MAX_Y+24,camera.position.y+1f);
@@ -2137,9 +2167,6 @@ public final class VoxelGame extends ApplicationAdapter {
                     useOffhand(); return true;
                 }
                 if (x>width-100 && y>height-150 && y<height-85) { eatSelected(); return true; }
-                if (x>width-386 && x<width-330 && y>78 && y<112) {
-                    swapHands(); return true;
-                }
                 if (y<75 && x>width-345 && x<width-275) { breakBlock(); return true; }
                 if (y<75 && x>width-275 && x<width-210) { placeBlock(); return true; }
                 if (y<75 && x>width-210 && x<width-145) { attackMob(); return true; }
