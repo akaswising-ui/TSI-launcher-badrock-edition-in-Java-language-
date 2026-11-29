@@ -171,7 +171,7 @@ public final class VoxelTextureAtlas implements Disposable {
         if (id.contains("water") || id.contains("ice") || id.contains("glass")) {
             a = Math.min(a, id.contains("glass") ? 0.72f : 0.90f);
         }
-        if (x == 0 || y == 0 || x == 15 || y == 15) shade *= 0.83f;
+        if (x == 0 || y == 0 || x == tileSize - 1 || y == tileSize - 1) shade *= 0.83f;
         float n = (noise & 7) / 190f;
         return Color.rgba8888(clamp(r * shade + n), clamp(g * shade + n),
                 clamp(b * shade + n), clamp(a));
