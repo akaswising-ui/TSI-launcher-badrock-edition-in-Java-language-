@@ -2,7 +2,7 @@ name: Java Voxel Game CI
 
 on:
   push:
-    branches: [main, feature/gameplay-modes-mobs-block-catalog, feature/shaped-crafting-audit-062]
+    branches: [main, feature/gameplay-modes-mobs-block-catalog, feature/shaped-crafting-audit-062, feature/offhand-runtime-apk]
   pull_request:
   workflow_dispatch:
 
