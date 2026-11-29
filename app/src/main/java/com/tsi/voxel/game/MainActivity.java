@@ -1,12 +1,18 @@
 package com.tsi.voxel.game;
 
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
@@ -17,10 +23,21 @@ import com.tsi.voxel.game.VoxelGame;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public final class MainActivity extends AndroidApplication {
     private static final int REQUEST_IMPORT_MOD = 704;
+    private static final String ACCOUNT_PREFERENCES = "tsi_xbox_account";
+    private static final String PREF_CLIENT_ID = "microsoft_client_id";
+    private static final String PREF_LAST_GAMERTAG = "last_gamertag";
+    private final ExecutorService accountExecutor = Executors.newSingleThreadExecutor();
+    private SharedPreferences accountPreferences;
+    private MicrosoftXboxAccount.Account xboxAccount;
+    private Button xboxAccountButton;
+    private Button xboxFriendsButton;
     private VoxelGame game;
 
     @Override
@@ -33,6 +50,7 @@ public final class MainActivity extends AndroidApplication {
         config.useImmersiveMode = true;
         config.numSamples = 2;
 
+        accountPreferences = getSharedPreferences(ACCOUNT_PREFERENCES, MODE_PRIVATE);
         game = new VoxelGame();
         View gameView = initializeForView(game, config);
 
@@ -57,6 +75,41 @@ public final class MainActivity extends AndroidApplication {
         root.addView(importMod, params);
         importMod.setOnClickListener(view -> chooseModArchive());
 
+        xboxAccountButton = new Button(this);
+        xboxAccountButton.setText("MICROSOFT / XBOX");
+        xboxAccountButton.setAllCaps(false);
+        xboxAccountButton.setTextColor(Color.WHITE);
+        xboxAccountButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                Color.rgb(44, 72, 112)));
+        FrameLayout.LayoutParams accountParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        accountParams.topMargin = dp(60);
+        accountParams.rightMargin = dp(12);
+        root.addView(xboxAccountButton, accountParams);
+        xboxAccountButton.setOnClickListener(view -> showMicrosoftAccountSetup());
+
+        xboxFriendsButton = new Button(this);
+        xboxFriendsButton.setText("XBOX FRIENDS");
+        xboxFriendsButton.setAllCaps(false);
+        xboxFriendsButton.setTextColor(Color.WHITE);
+        xboxFriendsButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                Color.rgb(48, 86, 64)));
+        FrameLayout.LayoutParams friendsParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        friendsParams.topMargin = dp(108);
+        friendsParams.rightMargin = dp(12);
+        root.addView(xboxFriendsButton, friendsParams);
+        xboxFriendsButton.setOnClickListener(view -> loadXboxFriends());
+
+        String lastGamertag = accountPreferences.getString(PREF_LAST_GAMERTAG, "");
+        if (lastGamertag != null && !lastGamertag.trim().isEmpty()) {
+            xboxAccountButton.setText("XBOX: " + lastGamertag);
+        }
+
         setContentView(root);
     }
 
@@ -70,6 +123,175 @@ public final class MainActivity extends AndroidApplication {
             Toast.makeText(this, "Could not open file picker: " + error.getMessage(),
                     Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void showMicrosoftAccountSetup() {
+        String savedClientId = accountPreferences.getString(PREF_CLIENT_ID, "");
+        EditText clientIdInput = new EditText(this);
+        clientIdInput.setSingleLine(true);
+        clientIdInput.setInputType(InputType.TYPE_CLASS_TEXT);
+        clientIdInput.setHint("Application (client) ID");
+        clientIdInput.setText(savedClientId == null ? "" : savedClientId);
+
+        String explanation = "Use your own Microsoft Entra app registration for personal Microsoft accounts. "
+                + "Select a public client/device-code flow and copy its Application (client) ID. "
+                + "TSI Voxel never asks for or stores your Microsoft password.";
+        new AlertDialog.Builder(this)
+                .setTitle("Microsoft / Xbox account")
+                .setMessage(explanation)
+                .setView(clientIdInput)
+                .setPositiveButton("SIGN IN", (dialog, which) -> {
+                    String clientId = clientIdInput.getText().toString().trim();
+                    if (clientId.isEmpty()) {
+                        Toast.makeText(this, "Microsoft Client ID is required.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    accountPreferences.edit().putString(PREF_CLIENT_ID, clientId).apply();
+                    beginMicrosoftSignIn(clientId);
+                })
+                .setNeutralButton("CANCEL", null)
+                .show();
+    }
+
+    private void beginMicrosoftSignIn(String clientId) {
+        Toast.makeText(this, "Starting Microsoft device-code sign-in...", Toast.LENGTH_SHORT).show();
+        accountExecutor.execute(() -> {
+            try {
+                MicrosoftXboxAccount.Account signedIn = MicrosoftXboxAccount.login(
+                        clientId,
+                        code -> runOnUiThread(() -> showMicrosoftDeviceCode(code)));
+                xboxAccount = signedIn;
+                accountPreferences.edit()
+                        .putString(PREF_LAST_GAMERTAG, signedIn.getGamertag())
+                        .apply();
+                runOnUiThread(() -> {
+                    if (xboxAccountButton != null) xboxAccountButton.setText("XBOX: " + signedIn.getGamertag());
+                    Toast.makeText(this, "Signed in to Xbox as " + signedIn.getGamertag(),
+                            Toast.LENGTH_LONG).show();
+                });
+            } catch (Exception error) {
+                String message = safeUiError(error);
+                runOnUiThread(() -> Toast.makeText(this, "Microsoft sign-in failed: " + message,
+                        Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+
+    private void showMicrosoftDeviceCode(MicrosoftXboxAccount.DeviceCode code) {
+        String message = "Open " + code.getVerificationUri() + " in a browser and enter this code:\n\n"
+                + code.getUserCode()
+                + "\n\nSign in with the Microsoft account linked to your Xbox / Minecraft profile.";
+        new AlertDialog.Builder(this)
+                .setTitle("Complete Microsoft sign-in")
+                .setMessage(message)
+                .setPositiveButton("OPEN SIGN-IN", (dialog, which) -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW,
+                                Uri.parse(code.getVerificationUri())));
+                    } catch (Exception error) {
+                        Toast.makeText(this, "Could not open the sign-in page: " + error.getMessage(),
+                                Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNeutralButton("COPY CODE", (dialog, which) -> {
+                    ClipboardManager clipboard =
+                            (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Microsoft device code",
+                                code.getUserCode()));
+                        Toast.makeText(this, "Device code copied.", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("CLOSE", null)
+                .show();
+    }
+
+    private void loadXboxFriends() {
+        MicrosoftXboxAccount.Account current = xboxAccount;
+        if (current == null) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Xbox friends")
+                    .setMessage("Sign in to your Microsoft / Xbox account first. Your last Gamertag is not an active login session.")
+                    .setPositiveButton("SIGN IN", (dialog, which) -> showMicrosoftAccountSetup())
+                    .setNegativeButton("CLOSE", null)
+                    .show();
+            return;
+        }
+        Toast.makeText(this, "Loading Xbox friends...", Toast.LENGTH_SHORT).show();
+        accountExecutor.execute(() -> {
+            try {
+                List<MicrosoftXboxAccount.Friend> friends =
+                        MicrosoftXboxAccount.getFriends(current);
+                runOnUiThread(() -> showXboxFriendsDialog(friends));
+            } catch (Exception error) {
+                String message = safeUiError(error);
+                runOnUiThread(() -> Toast.makeText(this, "Could not load Xbox friends: " + message,
+                        Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+
+    private void showXboxFriendsDialog(List<MicrosoftXboxAccount.Friend> friends) {
+        StringBuilder message = new StringBuilder();
+        if (friends.isEmpty()) {
+            message.append("No Xbox Live friends were returned for this account.");
+        } else {
+            for (MicrosoftXboxAccount.Friend friend : friends) {
+                message.append("• ").append(friend.getGamertag());
+                if (!friend.getDisplayName().equals(friend.getGamertag())) {
+                    message.append("  (").append(friend.getDisplayName()).append(')');
+                }
+                message.append('\n');
+            }
+        }
+        message.append("\nThese are Xbox Live relationships, not TSI LAN peers.");
+        new AlertDialog.Builder(this)
+                .setTitle("Xbox friends (" + friends.size() + ")")
+                .setMessage(message.toString())
+                .setPositiveButton("ADD GAMERTAG", (dialog, which) -> showAddXboxFriendDialog())
+                .setNegativeButton("CLOSE", null)
+                .show();
+    }
+
+    private void showAddXboxFriendDialog() {
+        EditText gamertagInput = new EditText(this);
+        gamertagInput.setSingleLine(true);
+        gamertagInput.setInputType(InputType.TYPE_CLASS_TEXT);
+        gamertagInput.setHint("Minecraft / Xbox Gamertag");
+        new AlertDialog.Builder(this)
+                .setTitle("Add Xbox friend")
+                .setMessage("Enter the friend's Xbox Gamertag. Xbox may treat this as a follow/request until the other player accepts.")
+                .setView(gamertagInput)
+                .setPositiveButton("SEND REQUEST", (dialog, which) -> {
+                    String gamertag = gamertagInput.getText().toString().trim();
+                    if (gamertag.isEmpty()) {
+                        Toast.makeText(this, "Enter a Gamertag.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    accountExecutor.execute(() -> {
+                        try {
+                            MicrosoftXboxAccount.addFriendByGamertag(xboxAccount, gamertag);
+                            runOnUiThread(() -> Toast.makeText(this,
+                                    "Xbox request sent to " + gamertag
+                                            + ". A mutual friendship may require their acceptance.",
+                                    Toast.LENGTH_LONG).show());
+                        } catch (Exception error) {
+                            String message = safeUiError(error);
+                            runOnUiThread(() -> Toast.makeText(this,
+                                    "Could not add " + gamertag + ": " + message,
+                                    Toast.LENGTH_LONG).show());
+                        }
+                    });
+                })
+                .setNegativeButton("CANCEL", null)
+                .show();
+    }
+
+    private String safeUiError(Exception error) {
+        String message = error == null ? "Unknown error" : error.getMessage();
+        if (message == null || message.trim().isEmpty()) message = "Unknown error";
+        if (message.length() > 180) message = message.substring(0, 180);
+        return message;
     }
 
     @Override
@@ -122,6 +344,12 @@ public final class MainActivity extends AndroidApplication {
         String clean = name.replaceAll("[^A-Za-z0-9._-]", "_");
         if (clean.length() > 80) clean = clean.substring(clean.length() - 80);
         return clean.isEmpty() ? "imported-mod.tmod" : clean;
+    }
+
+    @Override
+    protected void onDestroy() {
+        accountExecutor.shutdownNow();
+        super.onDestroy();
     }
 
     private int dp(int value) {
