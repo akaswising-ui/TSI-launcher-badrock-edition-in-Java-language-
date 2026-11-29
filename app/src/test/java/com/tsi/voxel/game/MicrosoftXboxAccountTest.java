@@ -37,6 +37,17 @@ public class MicrosoftXboxAccountTest {
         assertEquals("FriendOne", MicrosoftXboxAccount.parseGamertag(profile));
     }
 
+    @Test
+    public void buildsOfficialXboxProfileUrlForAddingAFriend() throws Exception {
+        assertEquals("https://www.xbox.com/en-US/play/user/Friend%20One",
+                MicrosoftXboxAccount.getOfficialProfileUrl("Friend One"));
+    }
+
+    @Test(expected = java.io.IOException.class)
+    public void rejectsProfileUrlPathInjection() throws Exception {
+        MicrosoftXboxAccount.getOfficialProfileUrl("../another-user");
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void rejectsMissingXstsUserHash() {
         MicrosoftXboxAccount.buildAuthorizationHeader("", "token");
