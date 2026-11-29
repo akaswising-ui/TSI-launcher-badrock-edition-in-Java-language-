@@ -260,28 +260,24 @@ public final class MainActivity extends AndroidApplication {
         gamertagInput.setHint("Minecraft / Xbox Gamertag");
         new AlertDialog.Builder(this)
                 .setTitle("Add Xbox friend")
-                .setMessage("Enter the friend's Xbox Gamertag. Xbox may treat this as a follow/request until the other player accepts.")
+                .setMessage("Enter the friend's Xbox Gamertag. Their official Xbox profile will open so you can send the Add Friend / Follow request there.")
                 .setView(gamertagInput)
-                .setPositiveButton("SEND REQUEST", (dialog, which) -> {
+                .setPositiveButton("OPEN XBOX PROFILE", (dialog, which) -> {
                     String gamertag = gamertagInput.getText().toString().trim();
                     if (gamertag.isEmpty()) {
                         Toast.makeText(this, "Enter a Gamertag.", Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    accountExecutor.execute(() -> {
-                        try {
-                            MicrosoftXboxAccount.addFriendByGamertag(xboxAccount, gamertag);
-                            runOnUiThread(() -> Toast.makeText(this,
-                                    "Xbox request sent to " + gamertag
-                                            + ". A mutual friendship may require their acceptance.",
-                                    Toast.LENGTH_LONG).show());
-                        } catch (Exception error) {
-                            String message = safeUiError(error);
-                            runOnUiThread(() -> Toast.makeText(this,
-                                    "Could not add " + gamertag + ": " + message,
-                                    Toast.LENGTH_LONG).show());
-                        }
-                    });
+                    try {
+                        String profileUrl = MicrosoftXboxAccount.getOfficialProfileUrl(gamertag);
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(profileUrl)));
+                        Toast.makeText(this,
+                                "On the Xbox profile, choose Add Friend or Follow.",
+                                Toast.LENGTH_LONG).show();
+                    } catch (Exception error) {
+                        Toast.makeText(this, "Could not open Xbox profile: " + safeUiError(error),
+                                Toast.LENGTH_LONG).show();
+                    }
                 })
                 .setNegativeButton("CANCEL", null)
                 .show();
