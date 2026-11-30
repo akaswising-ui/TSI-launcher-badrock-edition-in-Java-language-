@@ -1466,10 +1466,6 @@ public final class VoxelGame extends ApplicationAdapter {
             font.setColor(0.18f,0.18f,0.18f,1f);
             font.getData().setScale(0.67f);
             drawUiTextCentered(craftingSearch.isEmpty()?"Search Recipes":craftingSearch,cx+186f,cy+174f);
-            List<?> recipes=activeStation==null
-                    ?craftingRecipesForUi():stationRecipesForUi();
-            int pageSize=7,pages=Math.max(1,(recipes.size()+pageSize-1)/pageSize);
-            craftingPage=MathUtils.clamp(craftingPage,0,pages-1);
             for(int row=0;row<pageSize;row++) {
                 int index=craftingPage*pageSize+row;
                 if(index>=recipes.size()) break;
@@ -2294,6 +2290,11 @@ public final class VoxelGame extends ApplicationAdapter {
             }
 
             return true;
+        }
+
+        private void updateMovement(int screenX,int screenY) {
+            moveStrafe=MathUtils.clamp((screenX-moveStartX)/52f,-1f,1f);
+            moveForward=MathUtils.clamp((moveStartY-screenY)/52f,-1f,1f);
         }
 
         @Override public boolean mouseMoved(int screenX,int screenY) {
