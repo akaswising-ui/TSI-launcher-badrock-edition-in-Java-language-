@@ -29,6 +29,7 @@ import com.tsi.bedrock.sdk.LanMultiplayerSystems;
 import com.tsi.bedrock.sdk.VoxelModLoader;
 import com.tsi.bedrock.sdk.WorldSaveCodec;
 import com.tsi.bedrock.sdk.WorldSystems;
+import com.tsi.bedrock.sdk.WorldMechanics;
 
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -56,7 +57,7 @@ public final class VoxelGame extends ApplicationAdapter {
     private static final float[] MOB_LEG_X = {-0.25f,0.25f,-0.25f,0.25f};
     private static final float[] MOB_LEG_Z = {-0.22f,-0.22f,0.22f,0.22f};
 
-    private enum Screen { TITLE, MODE_SELECT, LAN, WORLD, INVENTORY, CRAFTING, PAUSE, SETTINGS, GAMERULES, SERVERS }
+    private enum Screen { TITLE, MODE_SELECT, LAN, WORLD, INVENTORY, CHEST, CRAFTING, PAUSE, SETTINGS, GAMERULES, SERVERS }
     private Screen screen=Screen.TITLE;
 
     private PerspectiveCamera camera;
@@ -80,6 +81,9 @@ public final class VoxelGame extends ApplicationAdapter {
     private final CraftingSystem crafting=CraftingSystem.standard();
     private final StationRecipeSystem stationRecipes=StationRecipeSystem.standard();
     private final Map<String,StationRecipeSystem.StationSession> stationSessions=new HashMap<>();
+    private final Map<String,WorldMechanics.Container> chestContainers=new HashMap<>();
+    private WorldMechanics.Container activeChest;
+    private String activeChestKey;
     private StationRecipeSystem.Station activeStation;
     private StationRecipeSystem.StationSession activeStationSession;
     private String activeStationKey;
@@ -615,9 +619,18 @@ public final class VoxelGame extends ApplicationAdapter {
         activeStation=null;
         activeStationSession=null;
         activeStationKey=null;
+        activeChest=null;
+        activeChestKey=null;
         VoxelWorld.RayHit target=world.raycast(camera.position,camera.direction,5.5f);
         if(target!=null) {
             BlockRegistry.BlockType selected=blocks.get(world.getBlock(target.x,target.y,target.z));
+            if(selected!=null && (selected.getId().contains("chest") || selected.getId().contains("barrel"))) {
+                activeChestKey=chestKey(target.x,target.y,target.z);
+                activeChest=chestContainers.computeIfAbsent(activeChestKey,
+                        ignored->new WorldMechanics.Container());
+                screen=Screen.CHEST;
+                return;
+            }
             if(selected!=null) {
                 for(StationRecipeSystem.Station station:StationRecipeSystem.Station.values()) {
                     if(station.getBlockId().equals(selected.getId())) {
@@ -690,6 +703,93 @@ public final class VoxelGame extends ApplicationAdapter {
         status="Respawned at world spawn";
     }
 
+    private String chestPrefix() {
+        return activeDimension.name()+"|"+gameMode.getMode().name()+"|"+worldSeed+"|";
+    }
+
+    private String chestKey(int x,int y,int z) {
+        return chestPrefix()+x+"|"+y+"|"+z;
+    }
+
+    private FileHandle chestSaveFile() {
+        return Gdx.files.local("saves/containers-"
+                +activeDimension.name().toLowerCase(java.util.Locale.ROOT)+"-"
+                +gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+"-"+worldSeed+".dat");
+    }
+
+    private void saveChestContainers() {
+        try {
+            String prefix=chestPrefix();
+            StringBuilder data=new StringBuilder();
+            for(Map.Entry<String,WorldMechanics.Container> entry:chestContainers.entrySet()) {
+                if(!entry.getKey().startsWith(prefix)) continue;
+                WorldMechanics.Container container=entry.getValue();
+                for(int slot=0;slot<container.size();slot++) {
+                    String id=container.getItemId(slot);
+                    int count=container.getCount(slot);
+                    if(id!=null && count>0) {
+                        data.append(entry.getKey()).append('|').append(slot).append('|')
+                                .append(id).append('|').append(count).append('\n');
+                    }
+                }
+            }
+            FileHandle file=chestSaveFile();
+            file.parent().mkdirs();
+            file.writeString(data.toString(),false,"UTF-8");
+        } catch(Exception error) {
+            Gdx.app.error("TSI Voxel","Container save failed",error);
+        }
+    }
+
+    private void loadChestContainers() {
+        String prefix=chestPrefix();
+        chestContainers.keySet().removeIf(key->key.startsWith(prefix));
+        try {
+            FileHandle file=chestSaveFile();
+            if(!file.exists()) return;
+            String[] lines=file.readString("UTF-8").split("\\r?\\n");
+            for(String line:lines) {
+                if(line.isEmpty()) continue;
+                String[] part=line.split("\\|",-1);
+                if(part.length!=9) continue;
+                String key=part[0]+"|"+part[1]+"|"+part[2]+"|"+part[3]+"|"+part[4]+"|"+part[5];
+                if(!key.startsWith(prefix)) continue;
+                int slot=Integer.parseInt(part[6]);
+                int count=Integer.parseInt(part[8]);
+                if(slot<0 || slot>=WorldMechanics.Container.CHEST_SLOTS || count<1 || count>64) continue;
+                WorldMechanics.Container container=chestContainers.computeIfAbsent(key,
+                        ignored->new WorldMechanics.Container());
+                if(container.getItemId(slot)==null) container.setSlot(slot,part[7],count);
+            }
+        } catch(Exception error) {
+            Gdx.app.error("TSI Voxel","Container load failed",error);
+        }
+    }
+
+    private void transferInventoryToChest(int inventorySlot) {
+        if(activeChest==null || inventorySlot<0 || inventorySlot>=SurvivalSystems.Inventory.SIZE) return;
+        String id=inventory.getItemId(inventorySlot);
+        int count=inventory.getCount(inventorySlot);
+        if(id==null || count<=0) return;
+        int moved=activeChest.add(id,count);
+        if(moved>0) inventory.setSlot(inventorySlot,id,count-moved);
+        status=moved>0?"Moved "+id+" x"+moved+" into chest":"Chest is full";
+        if(moved>0) saveChestContainers();
+    }
+
+    private void transferChestToInventory(int chestSlot) {
+        if(activeChest==null || chestSlot<0 || chestSlot>=activeChest.size()) return;
+        String id=activeChest.getItemId(chestSlot);
+        int count=activeChest.getCount(chestSlot);
+        if(id==null || count<=0) return;
+        int moved=inventory.add(id,count);
+        if(moved>0) {
+            activeChest.setSlot(chestSlot,id,count-moved);
+            status="Moved "+id+" x"+moved+" into inventory";
+            saveChestContainers();
+        } else status="Inventory is full";
+    }
+
     private void saveWorld(boolean announce) {
         try {
             WorldSaveCodec.SaveData data=new WorldSaveCodec.SaveData();
@@ -724,6 +824,7 @@ public final class VoxelGame extends ApplicationAdapter {
                     +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+".json");
             file.parent().mkdirs();
             file.writeString(WorldSaveCodec.encode(data),false,"UTF-8");
+            saveChestContainers();
             if (announce) status="World saved locally";
         } catch (Exception error) {
             status="Save failed: "+error.getMessage();
@@ -819,6 +920,7 @@ public final class VoxelGame extends ApplicationAdapter {
         mobs.clear();
         populateWorldMobs();
         loadWorld();
+        loadChestContainers();
         status="Entered "+activeDimension.name()+" dimension";
     }
 
@@ -1280,6 +1382,7 @@ public final class VoxelGame extends ApplicationAdapter {
         screen=Screen.WORLD;
         populateWorldMobs();
         loadWorld();
+        loadChestContainers();
         if(!gameMode.canEnterWorld()) {
             screen=Screen.TITLE;
             status="HARDCORE WORLD LOCKED • choose a different mode or create a separate save";
