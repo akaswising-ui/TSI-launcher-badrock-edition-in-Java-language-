@@ -281,6 +281,10 @@ public final class StationRecipeSystem {
         return 0f;
     }
 
+    public boolean canProcessSlots(StationSession session,String outputId) {
+        return session!=null && outputId!=null && findSlotRecipe(session,outputId)!=null;
+    }
+
     private Recipe findSlotRecipe(StationSession session,String requestedOutputId) {
         String selected=requestedOutputId!=null?requestedOutputId:session.activeRecipeId;
         for(Recipe recipe:recipes.get(session.station)) {
