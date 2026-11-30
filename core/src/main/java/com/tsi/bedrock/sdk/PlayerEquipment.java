@@ -30,6 +30,32 @@ public final class PlayerEquipment {
         return removed==null?null:removed.copy();
     }
 
+    public Map<String,ItemStackData.Snapshot> copySnapshots() {
+        Map<String,ItemStackData.Snapshot> copy=new java.util.LinkedHashMap<>();
+        for(Map.Entry<Slot,ItemStackData> entry:equipped.entrySet()) {
+            copy.put(entry.getKey().name(),entry.getValue().snapshot(entry.getKey().ordinal()));
+        }
+        return Collections.unmodifiableMap(copy);
+    }
+
+    public void restoreSnapshots(Map<String,ItemStackData.Snapshot> snapshots) {
+        equipped.clear();
+        if(snapshots==null) return;
+        if(snapshots.size()>Slot.values().length) {
+            throw new IllegalArgumentException("Saved equipment has too many slots.");
+        }
+        for(Map.Entry<String,ItemStackData.Snapshot> entry:snapshots.entrySet()) {
+            Slot slot;
+            try { slot=Slot.valueOf(entry.getKey()); }
+            catch(RuntimeException error) { throw new IllegalArgumentException("Unknown equipment slot.",error); }
+            ItemStackData.Snapshot snapshot=entry.getValue();
+            if(snapshot==null || snapshot.slot!=slot.ordinal()) {
+                throw new IllegalArgumentException("Equipment snapshot slot does not match its key.");
+            }
+            equip(slot,ItemStackData.fromSnapshot(snapshot));
+        }
+    }
+
     public Map<Slot,ItemStackData> copyAll() {
         EnumMap<Slot,ItemStackData> copy=new EnumMap<>(Slot.class);
         for(Map.Entry<Slot,ItemStackData> entry:equipped.entrySet()) copy.put(entry.getKey(),entry.getValue().copy());
