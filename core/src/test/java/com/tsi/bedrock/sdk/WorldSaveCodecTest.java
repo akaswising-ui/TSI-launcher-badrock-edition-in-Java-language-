@@ -103,6 +103,7 @@ public class WorldSaveCodecTest {
     @Test
     public void versionFourPersistsWorldSeedSparseEditsAndBedrockRules() throws Exception {
         WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.version = 4;
         data.worldSeed = 987654321L;
         data.playerX = -34.5f;
         data.playerY = 80f;
@@ -122,6 +123,35 @@ public class WorldSaveCodecTest {
         assertTrue(decoded.booleanGameRules.get("showcoordinates"));
         assertEquals(Integer.valueOf(12), decoded.integerGameRules.get("randomtickspeed"));
         assertEquals("off", decoded.playerWaypoints);
+    }
+
+    @Test
+    public void versionSevenPersistsBlockStatesEntitiesEquipmentAndStackMetadata() throws Exception {
+        WorldSaveCodec.SaveData data=new WorldSaveCodec.SaveData();
+        data.inventoryIds=new String[36];
+        data.inventoryCounts=new int[36];
+        data.inventoryIds[0]="tsi:diamond_pickaxe";
+        data.inventoryCounts[0]=1;
+        ItemStackSystems.ItemStack pickaxe=new ItemStackSystems.ItemStack("tsi:diamond_pickaxe",1);
+        pickaxe.setEnchantment(ItemStackSystems.Enchantment.EFFICIENCY,4);
+        pickaxe.setComponent("custom_name","Miner");
+        data.inventoryStackMetadata.put(0,pickaxe.toRecord());
+        data.blockStates.add(new BlockStateSystems.BlockState(1,
+                BlockStateSystems.Facing.EAST,BlockStateSystems.Half.SINGLE,
+                true,false,true,2,-1,false).toRecord(new BlockStateSystems.Position(2,64,3)));
+        BlockEntitySystems.Store entities=new BlockEntitySystems.Store();
+        BlockEntitySystems.BlockEntity chest=entities.createContainer("tsi:chest",4,64,4);
+        chest.setSlot(0,new ItemStackSystems.ItemStack("tsi:torch",5));
+        data.blockEntities=entities.exportRecords();
+        ItemStackSystems.EquipmentInventory equipment=new ItemStackSystems.EquipmentInventory();
+        equipment.equip(new ItemStackSystems.ItemStack("tsi:iron_helmet",1));
+        data.equipment=equipment.toRecords();
+        WorldSaveCodec.SaveData decoded=WorldSaveCodec.decode(WorldSaveCodec.encode(data));
+        assertEquals(7,decoded.version);
+        assertEquals(1,decoded.blockStates.size());
+        assertEquals(1,decoded.blockEntities.size());
+        assertEquals(1,decoded.equipment.size());
+        assertEquals(4,decoded.inventoryStackMetadata.get(0).enchantments.get("EFFICIENCY").intValue());
     }
 
     @Test(expected = java.io.IOException.class)

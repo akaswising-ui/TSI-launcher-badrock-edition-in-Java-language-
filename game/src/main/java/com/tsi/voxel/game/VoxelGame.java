@@ -18,10 +18,17 @@ import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
 import com.tsi.bedrock.sdk.SurvivalSystems;
 import com.tsi.bedrock.sdk.BedrockGameRules;
+import com.tsi.bedrock.sdk.ChunkEditRegionCodec;
+import com.tsi.bedrock.sdk.ChunkRegionStore;
 import com.tsi.bedrock.sdk.ChunkSystems;
 import com.tsi.bedrock.sdk.CraftingSystem;
 import com.tsi.bedrock.sdk.StationRecipeSystem;
 import com.tsi.bedrock.sdk.BlockBuildingSystem;
+import com.tsi.bedrock.sdk.BlockStateSystems;
+import com.tsi.bedrock.sdk.BlockEntitySystems;
+import com.tsi.bedrock.sdk.ItemStackSystems;
+import com.tsi.bedrock.sdk.MobPathfinder;
+import com.tsi.bedrock.sdk.MobVisualCatalog;
 import com.tsi.bedrock.sdk.CreatureSystems;
 import com.tsi.bedrock.sdk.GameplayModes;
 import com.tsi.bedrock.sdk.ItemCatalog;
@@ -92,10 +99,19 @@ public final class VoxelGame extends ApplicationAdapter {
     private final StationRecipeSystem stationRecipes=StationRecipeSystem.standard();
     private final Map<String,StationRecipeSystem.StationSession> stationSessions=new HashMap<>();
     private final Map<String,WorldMechanics.Container> chestContainers=new HashMap<>();
+    private final BlockStateSystems.Store blockStateStore=new BlockStateSystems.Store();
+    private final BlockEntitySystems.Store blockEntityStore=new BlockEntitySystems.Store();
+    private final ItemStackSystems.EquipmentInventory equipment=new ItemStackSystems.EquipmentInventory();
+    private final ItemStackSystems.InventoryMetadata inventoryMetadata=new ItemStackSystems.InventoryMetadata();
     private WorldMechanics.Container activeChest;
     private String activeChestKey;
     private StationRecipeSystem.Station activeStation;
     private StationRecipeSystem.StationSession activeStationSession;
+    private BlockEntitySystems.StationBlockEntity activeStationEntity;
+    private CraftingSystem.Grid manualCraftingGrid=new CraftingSystem.Grid(2);
+    private int manualGridSize=2;
+    private int selectedManualCraftingSlot=-1;
+    private int selectedStationSlot=-1;
     private String activeStationKey;
     private int craftingPage;
     private int gamerulePage;
@@ -103,6 +119,7 @@ public final class VoxelGame extends ApplicationAdapter {
     private final WorldSystems.WeatherCycle weatherCycle=
             new WorldSystems.WeatherCycle(VoxelWorld.DEFAULT_SEED);
     private final List<CreatureSystems.Creature> mobs=new ArrayList<>();
+    private final Map<CreatureSystems.Creature,MobPathState> mobPaths=new java.util.IdentityHashMap<>();
     private final UUID lanPlayerId=UUID.randomUUID();
     private final UUID lanSessionId=UUID.randomUUID();
     private final LanMultiplayerSystems.PeerDirectory lanPeers=new LanMultiplayerSystems.PeerDirectory(16);
@@ -110,6 +127,14 @@ public final class VoxelGame extends ApplicationAdapter {
     private UUID joiningLanSession;
     private volatile String lanStatus="Local network discovery is not running.";
     private final ExecutorService networkExecutor=Executors.newSingleThreadExecutor();
+
+    private static final class MobPathState {
+        int targetX;
+        int targetZ;
+        float elapsed=1f;
+        int nextNode;
+        List<MobPathfinder.Node> route=java.util.Collections.emptyList();
+    }
 
     private float yaw;
     private float pitch;
@@ -208,11 +233,12 @@ public final class VoxelGame extends ApplicationAdapter {
 
         if(textureAtlas!=null) textureAtlas.dispose();
         textureAtlas=new VoxelTextureAtlas(blocks);
-        world=new VoxelWorld(blocks,activeDimension,worldSeed);
+        world=new VoxelWorld(blocks,activeDimension,worldSeed,blockStateStore);
         inventory.add("tsi:grass",16);
         inventory.add("tsi:wood",8);
         inventory.add("tsi:stone",8);
         mobs.clear();
+        mobPaths.clear();
 
         int ground=world.getTopSolidY(VoxelWorld.DEFAULT_SPAWN_X,VoxelWorld.DEFAULT_SPAWN_Z);
         camera.position.set(VoxelWorld.DEFAULT_SPAWN_X,ground+2.62f,VoxelWorld.DEFAULT_SPAWN_Z+3f);
@@ -293,6 +319,8 @@ public final class VoxelGame extends ApplicationAdapter {
             if (gameMode.usesHunger()) stats.tick(delta,gameRules.getBoolean("naturalregeneration"));
             tickEnvironment(delta);
             world.streamAround(MathUtils.floor(camera.position.x),MathUtils.floor(camera.position.z));
+            world.tickFluids(24);
+            tickStationBlockEntities();
             autosaveTimer+=delta;
             if (autosaveTimer>=90f) {
                 autosaveTimer=saveWorld(false)?0f:85f;
@@ -312,6 +340,15 @@ public final class VoxelGame extends ApplicationAdapter {
         world.render(worldShader);
         renderMobs();
         renderHud();
+    }
+
+    private void tickStationBlockEntities() {
+        for(BlockEntitySystems.BlockEntityRecord record:blockEntityStore.exportRecords()) {
+            BlockEntitySystems.BlockEntity entity=blockEntityStore.get(record.x,record.y,record.z);
+            if(entity instanceof BlockEntitySystems.StationBlockEntity) {
+                ((BlockEntitySystems.StationBlockEntity)entity).tick();
+            }
+        }
     }
 
     private void tickEnvironment(float delta) {
@@ -486,16 +523,71 @@ public final class VoxelGame extends ApplicationAdapter {
         Iterator<CreatureSystems.Creature> iterator=mobs.iterator();
         while(iterator.hasNext()) {
             CreatureSystems.Creature mob=iterator.next();
-            if(!mob.isAlive()) { iterator.remove(); continue; }
-            mob.tick(delta,camera.position.x,camera.position.y,camera.position.z);
-            float x=mob.getX();
-            float z=mob.getZ();
-            mob.setPosition(x,world.getTopSolidY(MathUtils.floor(x),MathUtils.floor(z))+1f,z);
+            if(!mob.isAlive()) {
+                iterator.remove();
+                mobPaths.remove(mob);
+                continue;
+            }
+            boolean shouldNavigate=mob.getDefinition().isHostile() || mob.isTamed();
+            if(shouldNavigate) {
+                // Update timers, retaliation and attack cooldowns without using direct steering.
+                mob.tick(delta,mob.getX(),mob.getY(),mob.getZ());
+                followMobPath(mob,delta);
+            } else {
+                mob.tick(delta,camera.position.x,camera.position.y,camera.position.z);
+                float x=mob.getX();
+                float z=mob.getZ();
+                mob.setPosition(x,world.getTopSolidY(MathUtils.floor(x),MathUtils.floor(z))+1f,z);
+            }
             if(!gameMode.isInvulnerable() && mob.canAttackTarget(camera.position.x,camera.position.z)) {
-                stats.damage(mob.getAttackDamage());
+                float rawDamage=mob.getAttackDamage();
+                float mitigation=Math.min(20,equipment.getArmorPoints())*0.04f;
+                float appliedDamage=rawDamage*(1f-mitigation);
+                stats.damage(appliedDamage);
+                equipment.damageArmor(Math.max(1,MathUtils.ceil(appliedDamage/4f)));
                 status=mob.getKind().name()+" attacked you!";
             }
         }
+    }
+
+    private void followMobPath(CreatureSystems.Creature mob,float delta) {
+        int goalX=MathUtils.floor(camera.position.x);
+        int goalZ=MathUtils.floor(camera.position.z);
+        int goalY=world.getTopSolidY(goalX,goalZ)+1;
+        MobPathState state=mobPaths.computeIfAbsent(mob,ignored->new MobPathState());
+        state.elapsed+=delta;
+        boolean newTarget=state.targetX!=goalX || state.targetZ!=goalZ;
+        if(newTarget || state.elapsed>=0.35f
+                || state.nextNode>=state.route.size()) {
+            int startX=MathUtils.floor(mob.getX());
+            int startY=Math.max(VoxelWorld.MIN_Y+1,MathUtils.floor(mob.getY()));
+            int startZ=MathUtils.floor(mob.getZ());
+            state.route=MobPathfinder.findPath((x,feetY,z)->
+                    !world.isSolid(x,feetY,z)
+                    && !world.isSolid(x,feetY+1,z)
+                    && world.isSolid(x,feetY-1,z),
+                    startX,startY,startZ,goalX,goalY,goalZ,512,20);
+            state.targetX=goalX;
+            state.targetZ=goalZ;
+            state.nextNode=0;
+            state.elapsed=0f;
+        }
+        if(state.route.isEmpty() || state.nextNode>=state.route.size()) return;
+        MobPathfinder.Node next=state.route.get(state.nextNode);
+        float targetX=next.x+0.5f;
+        float targetZ=next.z+0.5f;
+        float dx=targetX-mob.getX();
+        float dz=targetZ-mob.getZ();
+        float distance=(float)Math.sqrt(dx*dx+dz*dz);
+        if(distance<0.12f) {
+            state.nextNode++;
+            return;
+        }
+        float step=Math.min(distance,mob.getDefinition().getMovementSpeed()*delta);
+        float x=mob.getX()+dx/Math.max(0.001f,distance)*step;
+        float z=mob.getZ()+dz/Math.max(0.001f,distance)*step;
+        float y=mob.getY()+(next.y-mob.getY())*Math.min(1f,delta*8f);
+        mob.setPosition(x,y,z);
     }
 
     private void renderMobs() {
@@ -503,42 +595,154 @@ public final class VoxelGame extends ApplicationAdapter {
         mobShapes.begin(ShapeRenderer.ShapeType.Filled);
         for(CreatureSystems.Creature mob:mobs) {
             if(!mob.isAlive()) continue;
-            CreatureSystems.Temperament temperament=mob.getDefinition().getTemperament();
-            if(temperament==CreatureSystems.Temperament.HOSTILE) mobShapes.setColor(0.55f,0.22f,0.18f,1f);
-            else if(temperament==CreatureSystems.Temperament.BOSS) mobShapes.setColor(0.31f,0.14f,0.42f,1f);
-            else if(temperament==CreatureSystems.Temperament.UTILITY) mobShapes.setColor(0.58f,0.64f,0.68f,1f);
-            else if(temperament==CreatureSystems.Temperament.NEUTRAL) mobShapes.setColor(0.68f,0.52f,0.26f,1f);
-            else mobShapes.setColor(0.83f,0.83f,0.77f,1f);
-            float height=mob.getDefinition().isBoss()?2.8f:
-                    (temperament==CreatureSystems.Temperament.HOSTILE?1.65f:1.05f);
-            float width=mob.getDefinition().isBoss()?1.5f:
-                    (temperament==CreatureSystems.Temperament.HOSTILE?0.58f:0.82f);
-            float x=mob.getX(), y=mob.getY(), z=mob.getZ();
-            float phase=worldClock.getTotalTicks()*0.42f+(x+z)*0.8f+mob.getKind().ordinal();
+            MobVisualCatalog.Model model=MobVisualCatalog.modelFor(mob.getKind());
+            MobVisualCatalog.BodyType type=model.getBodyType();
+            int primary=model.getPrimaryRgb(),secondary=model.getSecondaryRgb();
+            float r=((primary>>16)&255)/255f,g=((primary>>8)&255)/255f,b=(primary&255)/255f;
+            float sr=((secondary>>16)&255)/255f,sg=((secondary>>8)&255)/255f,sb=(secondary&255)/255f;
+            float x=mob.getX(),y=mob.getY(),z=mob.getZ();
+            float phase=worldClock.getTotalTicks()*0.42f+(x+z)*0.8f+mob.getKind().ordinal()*0.71f;
             float gait=MathUtils.sin(phase)*0.20f;
-            float bodyY=y+height*0.34f;
-            float bodyH=height*0.43f;
-            float bodyW=width*0.72f;
-            mobShapes.box(x-bodyW/2f,bodyY,z-width*0.36f,bodyW,bodyH,width*0.72f);
-            mobShapes.setColor(0.78f,0.70f,0.59f,1f);
-            float head=width*(mob.getDefinition().isBoss()?0.58f:0.46f);
-            mobShapes.box(x-head/2f,y+height*0.70f,z-head/2f,head,height*0.25f,head);
-            mobShapes.setColor(0.24f,0.22f,0.20f,1f);
-            float legW=width*0.20f, legH=height*0.34f;
-            for(int leg=0;leg<4;leg++) {
+            float bob=model.getAnimation()==MobVisualCatalog.Animation.FLOAT
+                    ?MathUtils.sin(phase*0.55f)*0.11f
+                    :model.getAnimation()==MobVisualCatalog.Animation.HOP
+                    ?Math.abs(MathUtils.sin(phase*0.7f))*0.14f:0f;
+            float height=model.getHeight(),width=model.getWidth(),length=model.getBodyLength();
+            float bodyY=y+height*0.32f+bob,bodyH=height*0.42f,bodyW=width*0.72f;
+            mobShapes.setColor(r,g,b,1f);
+            mobShapes.box(x-bodyW*0.5f,bodyY,z-length*0.36f,bodyW,bodyH,length*0.72f);
+            float head=model.getHeadScale(),headY=y+height*0.69f+bob;
+            float headZ=z+length*0.34f;
+            mobShapes.setColor(sr,sg,sb,1f);
+            if(type==MobVisualCatalog.BodyType.SLIME) {
+                mobShapes.box(x-width*0.45f,y+0.08f+bob,z-length*0.42f,
+                        width*0.90f,height*0.80f,length*0.84f);
+            } else {
+                mobShapes.box(x-head*0.5f,headY-head*0.5f,headZ-head*0.5f,head,head,head);
+            }
+
+            if(type==MobVisualCatalog.BodyType.ARACHNID) {
+                for(int leg=0;leg<8;leg++) {
+                    float side=leg<4?-1f:1f,forward=(leg%4-1.5f)*0.28f;
+                    float swing=MathUtils.sin(phase+(leg%2)*MathUtils.PI)*0.12f;
+                    float lx=x+side*(width*0.34f+Math.abs(forward)*0.25f);
+                    float lz=z+forward+swing;
+                    mobShapes.setColor(r*0.72f,g*0.72f,b*0.72f,1f);
+                    mobShapes.box(lx-0.055f,y+height*0.18f,lz-0.055f,0.11f,height*0.10f,0.11f);
+                    mobShapes.box(lx-side*0.09f,y+height*0.10f,lz+(forward>0?0.10f:-0.10f),
+                            0.10f,height*0.09f,0.10f);
+                }
+            } else if(type==MobVisualCatalog.BodyType.BIRD) {
+                float flap=MathUtils.sin(phase*2.8f)*model.getWingSpan()*0.24f;
+                mobShapes.setColor(r*0.82f,g*0.82f,b*0.82f,1f);
+                mobShapes.box(x-model.getWingSpan()*0.5f,y+height*0.40f+flap,z,
+                        model.getWingSpan()*0.40f,0.10f,length*0.55f);
+                mobShapes.box(x+model.getWingSpan()*0.10f,y+height*0.40f-flap,z,
+                        model.getWingSpan()*0.40f,0.10f,length*0.55f);
+                mobShapes.setColor(0.92f,0.66f,0.22f,1f);
+                mobShapes.box(x-head*0.14f,headY-head*0.12f,headZ+head*0.38f,
+                        head*0.28f,head*0.16f,head*0.42f);
+            } else if(type==MobVisualCatalog.BodyType.AQUATIC) {
+                float tail=MathUtils.sin(phase*1.7f)*0.13f;
+                mobShapes.setColor(sr,sg,sb,1f);
+                mobShapes.box(x-width*0.18f,bodyY,z-length*0.92f+tail,
+                        width*0.36f,bodyH*0.62f,length*0.28f);
+                mobShapes.box(x-width*0.55f,bodyY+bodyH*0.20f,z+length*0.02f,
+                        width*0.28f,0.07f,length*0.25f);
+            } else if(type==MobVisualCatalog.BodyType.FLOATING) {
+                for(int limb=0;limb<4;limb++) {
+                    float angle=limb*MathUtils.PI/2f+phase*0.15f;
+                    float lx=x+MathUtils.cos(angle)*width*0.34f;
+                    float lz=z+MathUtils.sin(angle)*length*0.28f;
+                    mobShapes.setColor(sr,sg,sb,1f);
+                    mobShapes.box(lx-0.06f,y+height*0.08f+bob,lz-0.06f,
+                            0.12f,height*0.26f,0.12f);
+                }
+                if(model.getWingSpan()>0.5f) {
+                    mobShapes.setColor(r*0.8f,g*0.8f,b*0.8f,1f);
+                    mobShapes.box(x-model.getWingSpan()*0.5f,y+height*0.48f+bob,z,
+                            model.getWingSpan()*0.35f,0.12f,length*0.34f);
+                    mobShapes.box(x+model.getWingSpan()*0.15f,y+height*0.48f+bob,z,
+                            model.getWingSpan()*0.35f,0.12f,length*0.34f);
+                }
+            } else if(type==MobVisualCatalog.BodyType.BOSS) {
+                mobShapes.setColor(r*0.66f,g*0.66f,b*0.66f,1f);
+                mobShapes.box(x-width*0.68f,y+height*0.60f,z-length*0.24f,
+                        width*1.36f,height*0.13f,length*0.48f);
+                mobShapes.box(x-width*0.12f,y+height*0.28f,z-length*0.76f,
+                        width*0.24f,height*0.20f,length*0.60f);
+            }
+
+            if(type==MobVisualCatalog.BodyType.BIPED || type==MobVisualCatalog.BodyType.BOSS) {
+                mobShapes.setColor(r*0.68f,g*0.68f,b*0.68f,1f);
+                for(int arm=0;arm<2;arm++) {
+                    float side=arm==0?-1f:1f;
+                    float swing=(arm==0?gait:-gait)*0.45f;
+                    mobShapes.box(x+side*width*0.42f-0.07f,y+height*0.34f+swing,z-0.06f,
+                            0.14f,height*0.38f,0.14f);
+                }
+            }
+
+            for(int leg=0;leg<model.getLegCount();leg++) {
+                float lx,lz;
+                if(model.getLegCount()==2) {
+                    lx=(leg==0?-0.22f:0.22f)*width; lz=0f;
+                } else {
+                    lx=(leg%2==0?-0.28f:0.28f)*width;
+                    lz=(leg<2?-0.24f:0.24f)*length;
+                }
                 float swing=(leg%2==0)?gait:-gait;
-                float legY=y+0.08f+swing*0.35f;
-                mobShapes.box(x+MOB_LEG_X[leg]*width-legW/2f,legY,
-                        z+MOB_LEG_Z[leg]*width-legW/2f,
-                        legW,legH-Math.abs(swing)*0.25f,legW);
+                mobShapes.setColor(r*0.62f,g*0.62f,b*0.62f,1f);
+                mobShapes.box(x+lx-0.07f,y+0.04f+bob+swing*0.30f,z+lz-0.07f,
+                        0.14f,height*0.31f,0.14f);
             }
-            if(temperament==CreatureSystems.Temperament.HOSTILE) {
-                mobShapes.setColor(0.92f,0.24f,0.18f,1f);
-                mobShapes.box(x-width*0.20f,y+height*0.78f,z+width*0.34f,width*0.12f,height*0.07f,width*0.10f);
-                mobShapes.box(x+width*0.08f,y+height*0.78f,z+width*0.34f,width*0.12f,height*0.07f,width*0.10f);
-            }
+
+            boolean hostile=mob.getDefinition().isHostile();
+            mobShapes.setColor(hostile?0.98f:0.08f,hostile?0.20f:0.08f,hostile?0.14f:0.08f,1f);
+            float eye=head*0.08f;
+            mobShapes.box(x-head*0.23f,headY+head*0.05f,headZ+head*0.46f,eye,eye,eye);
+            mobShapes.box(x+head*0.13f,headY+head*0.05f,headZ+head*0.46f,eye,eye,eye);
         }
         mobShapes.end();
+    }
+
+    private void equipSelectedArmor(ItemCatalog.ArmorSlot armorSlot) {
+        int inventorySlot=inventory.getSelectedSlot();
+        ItemStackSystems.ItemStack selected=inventoryMetadata.get(inventory,inventorySlot);
+        if(selected==null || selected.getCount()!=1) {
+            status="Select one armor item in the hotbar first";
+            return;
+        }
+        ItemCatalog.ItemDefinition definition=ItemCatalog.standard().get(selected.getItemId());
+        if(definition==null || definition.getArmorSlot()!=armorSlot) {
+            status="This item does not fit the selected armor slot";
+            return;
+        }
+        ItemStackSystems.ItemStack previous=equipment.getArmor(armorSlot);
+        SurvivalSystems.Inventory simulation=new SurvivalSystems.Inventory();
+        simulation.restore(inventory.copyItemIds(),inventory.copyCounts(),inventory.getSelectedSlot());
+        if(!simulation.remove(selected.getItemId(),1)
+                || previous!=null && simulation.add(previous.getItemId(),previous.getCount())
+                        !=previous.getCount()) {
+            status="Not enough inventory space to swap armor";
+            return;
+        }
+        ItemStackSystems.ItemStack replaced=equipment.equip(selected);
+        inventory.remove(selected.getItemId(),1);
+        inventoryMetadata.clearSlot(inventorySlot);
+        if(replaced!=null) {
+            int inserted=inventory.add(replaced.getItemId(),replaced.getCount());
+            if(inserted==replaced.getCount()) {
+                for(int slotIndex=0;slotIndex<SurvivalSystems.Inventory.SIZE;slotIndex++) {
+                    if(replaced.getItemId().equals(inventory.getItemId(slotIndex))
+                            && inventory.getCount(slotIndex)==replaced.getCount()) {
+                        inventoryMetadata.set(inventory,slotIndex,replaced);
+                        break;
+                    }
+                }
+            }
+        }
+        status="Equipped "+definition.getDisplayName();
     }
 
     private void breakBlock() {
@@ -555,6 +759,7 @@ public final class VoxelGame extends ApplicationAdapter {
         }
         removePairedBlock(hit.x,hit.y,hit.z,type.getId());
         world.setBlock(hit.x,hit.y,hit.z,0);
+        if(!gameMode.isCreative()) inventoryMetadata.damage(inventory,inventory.getSelectedSlot(),1);
         if(!gameMode.isCreative() && gameRules.getBoolean("dotiledrops")) {
             String dropId=blockDropId(type.getId());
             int amount=blockDropCount(type.getId());
@@ -658,9 +863,106 @@ public final class VoxelGame extends ApplicationAdapter {
         status=plan.getParts().size()>1?"Multi-block structure placed":"Block placed";
     }
 
+    private void moveInventoryToManualGrid(int inventorySlot) {
+        if(selectedManualCraftingSlot<0 || selectedManualCraftingSlot>=manualGridSize*manualGridSize) {
+            status="Select a crafting slot first";
+            return;
+        }
+        String incomingId=inventory.getItemId(inventorySlot);
+        int incomingCount=inventory.getCount(inventorySlot);
+        if(incomingId==null || incomingCount<=0) return;
+        CraftingSystem.Stack existing=manualCraftingGrid.get(selectedManualCraftingSlot);
+        if(existing==null) {
+            manualCraftingGrid.set(selectedManualCraftingSlot,incomingId,incomingCount);
+            inventory.setSlot(inventorySlot,null,0);
+            status="Placed "+formatItemName(incomingId)+" in crafting grid";
+            return;
+        }
+        SurvivalSystems.Inventory simulation=new SurvivalSystems.Inventory();
+        simulation.restore(inventory.copyItemIds(),inventory.copyCounts(),inventory.getSelectedSlot());
+        simulation.setSlot(inventorySlot,existing.getItemId(),existing.getCount());
+        if(!incomingId.equals(existing.getItemId())
+                && simulation.count(existing.getItemId())<existing.getCount()) {
+            // The replaced grid stack occupies exactly this inventory slot after the swap.
+            simulation.setSlot(inventorySlot,existing.getItemId(),existing.getCount());
+        }
+        inventory.setSlot(inventorySlot,existing.getItemId(),existing.getCount());
+        manualCraftingGrid.set(selectedManualCraftingSlot,incomingId,incomingCount);
+        status="Swapped crafting grid ingredient";
+    }
+
+    private void returnManualGridStack(int gridSlot) {
+        if(gridSlot<0 || gridSlot>=manualGridSize*manualGridSize) return;
+        CraftingSystem.Stack stack=manualCraftingGrid.get(gridSlot);
+        if(stack==null) return;
+        int moved=inventory.add(stack.getItemId(),stack.getCount());
+        if(moved>0) {
+            manualCraftingGrid.set(gridSlot,stack.getItemId(),stack.getCount()-moved);
+            if(manualCraftingGrid.get(gridSlot)!=null
+                    && manualCraftingGrid.get(gridSlot).getCount()==0) {
+                manualCraftingGrid.set(gridSlot,null,0);
+            }
+            status="Returned "+formatItemName(stack.getItemId())+" to inventory";
+        } else status="Inventory is full";
+    }
+
+    private void craftManualGrid() {
+        String stationTag=manualGridSize==2
+                ?CraftingSystem.INVENTORY_STATION:CraftingSystem.TABLE_STATION;
+        CraftingSystem.Match match=crafting.findMatch(manualCraftingGrid,stationTag);
+        if(match==null) { status="No matching recipe in the manual grid"; return; }
+        CraftingSystem.Recipe recipe=match.getRecipe();
+        SurvivalSystems.Inventory simulation=new SurvivalSystems.Inventory();
+        simulation.restore(inventory.copyItemIds(),inventory.copyCounts(),inventory.getSelectedSlot());
+        if(simulation.add(recipe.getOutputId(),recipe.getOutputCount())!=recipe.getOutputCount()) {
+            status="Inventory is full; crafting output was not consumed";
+            return;
+        }
+        CraftingSystem.CraftResult result=crafting.craft(manualCraftingGrid,stationTag);
+        if(result==null) { status="Crafting pattern changed"; return; }
+        inventory.add(result.getItemId(),result.getCount());
+        for(int slot=0;slot<manualGridSize*manualGridSize;slot++) {
+            CraftingSystem.Stack remaining=manualCraftingGrid.get(slot);
+            if(remaining==null || remaining.getCount()<=0) continue;
+            int moved=inventory.add(remaining.getItemId(),remaining.getCount());
+            if(moved>0) manualCraftingGrid.set(slot,remaining.getItemId(),remaining.getCount()-moved);
+        }
+        status="Crafted "+formatItemName(result.getItemId())+" ×"+result.getCount();
+    }
+
+    private void moveInventoryToStation(int inventorySlot) {
+        if(activeStationEntity==null || selectedStationSlot<0 || selectedStationSlot>6) {
+            status="Select a station input or fuel slot first";
+            return;
+        }
+        String id=inventory.getItemId(inventorySlot);
+        int count=inventory.getCount(inventorySlot);
+        if(id==null || count<=0) return;
+        ItemStackSystems.ItemStack stack=new ItemStackSystems.ItemStack(id,count);
+        int moved=activeStationEntity.insert(selectedStationSlot,stack);
+        if(moved>0) {
+            inventory.setSlot(inventorySlot,id,count-moved);
+            status="Moved "+formatItemName(id)+" ×"+moved+" into station";
+        } else status="Station slot cannot accept that item";
+    }
+
+    private void extractStationSlot(int stationSlot) {
+        if(activeStationEntity==null || stationSlot<0 || stationSlot>8) return;
+        ItemStackSystems.ItemStack stack=activeStationEntity.getSlot(stationSlot);
+        if(stack==null) { status="Station slot is empty"; return; }
+        SurvivalSystems.Inventory simulation=new SurvivalSystems.Inventory();
+        simulation.restore(inventory.copyItemIds(),inventory.copyCounts(),inventory.getSelectedSlot());
+        int accepted=simulation.add(stack.getItemId(),stack.getCount());
+        if(accepted<=0) { status="Inventory is full"; return; }
+        ItemStackSystems.ItemStack result=activeStationEntity.extract(stationSlot,accepted);
+        inventory.add(result.getItemId(),result.getCount());
+        status="Collected "+formatItemName(result.getItemId())+" ×"+result.getCount();
+    }
+
     private void openCraftingScreen() {
         activeStation=null;
         activeStationSession=null;
+        activeStationEntity=null;
         activeStationKey=null;
         activeChest=null;
         activeChestKey=null;
@@ -681,11 +983,21 @@ public final class VoxelGame extends ApplicationAdapter {
                         activeStationKey=station.name()+":"+target.x+":"+target.y+":"+target.z;
                         activeStationSession=stationSessions.computeIfAbsent(activeStationKey,
                                 ignored->new StationRecipeSystem.StationSession(station));
+                        BlockEntitySystems.BlockEntity existing=blockEntityStore.get(target.x,target.y,target.z);
+                        if(existing instanceof BlockEntitySystems.StationBlockEntity) {
+                            activeStationEntity=(BlockEntitySystems.StationBlockEntity)existing;
+                        } else {
+                            activeStationEntity=blockEntityStore.createStation(station,target.x,target.y,target.z);
+                        }
                         break;
                     }
                 }
             }
         }
+        manualGridSize=activeStation==null?craftingGridSize():3;
+        manualCraftingGrid=new CraftingSystem.Grid(manualGridSize);
+        selectedManualCraftingSlot=-1;
+        selectedStationSlot=-1;
         craftingPage=0;
         screen=Screen.CRAFTING;
     }
@@ -714,6 +1026,11 @@ public final class VoxelGame extends ApplicationAdapter {
         if(target==null) { status="No mob in reach"; return; }
         float weaponDamage=gameMode.isCreative()?20f:
                 (inventory.getSelectedItemId()!=null&&inventory.getSelectedItemId().contains("sword")?8f:5f);
+        ItemStackSystems.ItemStack weapon=inventoryMetadata.get(inventory,inventory.getSelectedSlot());
+        if(weapon!=null) {
+            weaponDamage+=weapon.getEnchantmentLevel(ItemStackSystems.Enchantment.SHARPNESS)*0.5f;
+            inventoryMetadata.damage(inventory,inventory.getSelectedSlot(),1);
+        }
         target.damage(weaponDamage);
         if(gameMode.usesHunger()) stats.addExhaustion(0.3f);
         if(!target.isAlive()) {
@@ -972,13 +1289,61 @@ public final class VoxelGame extends ApplicationAdapter {
         } else status="Inventory is full";
     }
 
+    private FileHandle chunkRegionDirectory() {
+        String folder="saves/regions-"
+                +activeDimension.name().toLowerCase(java.util.Locale.ROOT)+"-"
+                +gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+"-"+worldSeed;
+        FileHandle handle=Gdx.files.local(folder);
+        handle.mkdirs();
+        return handle;
+    }
+
+    /** Writes the current sparse edit set into independent compressed 32x32 region files. */
+    private void saveChunkRegions(List<ChunkSystems.BlockEdit> edits) throws IOException {
+        if(edits==null) throw new IOException("World chunk edit data is missing.");
+        Map<ChunkSystems.ChunkPos,List<ChunkSystems.BlockEdit>> grouped=new java.util.LinkedHashMap<>();
+        for(ChunkSystems.BlockEdit edit:edits) {
+            ChunkSystems.ChunkPos position=ChunkSystems.ChunkPos.fromBlock(edit.x,edit.z);
+            grouped.computeIfAbsent(position,ignored->new ArrayList<>()).add(edit);
+        }
+        try(ChunkRegionStore store=new ChunkRegionStore(chunkRegionDirectory().file().toPath())) {
+            java.util.Set<ChunkSystems.ChunkPos> currentChunks=grouped.keySet();
+            for(ChunkRegionStore.ChunkCoordinate stored:store.listStoredChunks()) {
+                ChunkSystems.ChunkPos position=new ChunkSystems.ChunkPos(stored.x,stored.z);
+                if(!currentChunks.contains(position)) store.removeChunk(stored.x,stored.z);
+            }
+            for(Map.Entry<ChunkSystems.ChunkPos,List<ChunkSystems.BlockEdit>> entry:grouped.entrySet()) {
+                ChunkSystems.ChunkPos position=entry.getKey();
+                byte[] encoded=ChunkEditRegionCodec.encode(position.x,position.z,entry.getValue());
+                store.writeChunk(position.x,position.z,encoded);
+            }
+        }
+    }
+
+    /** Restores sparse edits from region files; corrupt chunks are reported and skipped individually. */
+    private List<ChunkSystems.BlockEdit> loadChunkRegions() throws IOException {
+        List<ChunkSystems.BlockEdit> restored=new ArrayList<>();
+        FileHandle directory=chunkRegionDirectory();
+        try(ChunkRegionStore store=new ChunkRegionStore(directory.file().toPath())) {
+            for(ChunkRegionStore.StoredChunk record:store.readAllChunks()) {
+                ChunkRegionStore.ChunkCoordinate coordinate=record.getCoordinate();
+                try {
+                    restored.addAll(ChunkEditRegionCodec.decode(coordinate.x,coordinate.z,record.getData()));
+                } catch(IOException corruptChunk) {
+                    Gdx.app.error("TSI Voxel","Skipping corrupt chunk region "
+                            +coordinate+": "+corruptChunk.getMessage());
+                }
+            }
+        }
+        return restored;
+    }
+
     private boolean saveWorld(boolean announce) {
         try {
             WorldSaveCodec.SaveData data=new WorldSaveCodec.SaveData();
             data.worldSeed=worldSeed;
-            for(ChunkSystems.BlockEdit edit:world.exportChunkEdits()) {
-                data.chunkEdits.add(new WorldSaveCodec.ChunkEditRecord(edit.x,edit.y,edit.z,edit.blockId));
-            }
+            saveChunkRegions(world.exportChunkEdits());
+            data.chunkStorage="REGION_V1";
             data.booleanGameRules=new HashMap<>(gameRules.copyBooleanValues());
             data.integerGameRules=new HashMap<>(gameRules.copyIntegerValues());
             data.playerWaypoints=gameRules.getPlayerWaypoints();
@@ -997,6 +1362,10 @@ public final class VoxelGame extends ApplicationAdapter {
             data.weatherTransition=weatherCycle.getTransitionCount();
             data.gameMode=gameMode.getMode().name();
             data.hardcoreWorldLocked=gameMode.isHardcoreWorldLocked();
+            data.blockStates=world.getBlockStateStore().exportRecords();
+            data.blockEntities=blockEntityStore.exportRecords();
+            data.equipment=equipment.toRecords();
+            data.inventoryStackMetadata=inventoryMetadata.toRecords(inventory);
             for(CreatureSystems.Creature mob:mobs) {
                 if(mob.isAlive()) data.mobs.add(new WorldSaveCodec.MobRecord(
                         mob.getKind().name().toLowerCase(java.util.Locale.ROOT),
@@ -1080,6 +1449,10 @@ public final class VoxelGame extends ApplicationAdapter {
 
     private void loadWorld() {
         try {
+            blockStateStore.restoreRecords(java.util.Collections.emptyList());
+            blockEntityStore.restoreRecords(java.util.Collections.emptyList(),stationRecipes);
+            equipment.restore(java.util.Collections.emptyMap());
+            inventoryMetadata.clear();
             FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)
                     +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+".json");
             if(!file.exists() && gameMode.getMode()==GameplayModes.Mode.SURVIVAL) {
@@ -1111,10 +1484,31 @@ public final class VoxelGame extends ApplicationAdapter {
             if (data.version>=4) {
                 if(world!=null) world.dispose();
                 worldSeed=data.worldSeed;
-                world=new VoxelWorld(blocks,activeDimension,worldSeed);
-                List<ChunkSystems.BlockEdit> edits=new ArrayList<>();
-                for(WorldSaveCodec.ChunkEditRecord edit:data.chunkEdits) {
-                    edits.add(new ChunkSystems.BlockEdit(edit.x,edit.y,edit.z,edit.blockId));
+                world=new VoxelWorld(blocks,activeDimension,worldSeed,blockStateStore);
+                if(data.version>=6) {
+                    blockStateStore.restoreRecords(data.blockStates);
+                    blockEntityStore.restoreRecords(data.blockEntities,stationRecipes);
+                    equipment.restore(data.equipment);
+                } else {
+                    blockStateStore.restoreRecords(java.util.Collections.emptyList());
+                    blockEntityStore.restoreRecords(java.util.Collections.emptyList(),stationRecipes);
+                    equipment.restore(java.util.Collections.emptyMap());
+                }
+                List<ChunkSystems.BlockEdit> edits;
+                if(data.version>=5 && "REGION_V1".equals(data.chunkStorage)) {
+                    edits=loadChunkRegions();
+                    // Preserve a recovery path for a hand-authored/early v5 save with inline edits.
+                    if(edits.isEmpty() && data.chunkEdits!=null && !data.chunkEdits.isEmpty()) {
+                        edits=new ArrayList<>();
+                        for(WorldSaveCodec.ChunkEditRecord edit:data.chunkEdits) {
+                            edits.add(new ChunkSystems.BlockEdit(edit.x,edit.y,edit.z,edit.blockId));
+                        }
+                    }
+                } else {
+                    edits=new ArrayList<>();
+                    for(WorldSaveCodec.ChunkEditRecord edit:data.chunkEdits) {
+                        edits.add(new ChunkSystems.BlockEdit(edit.x,edit.y,edit.z,edit.blockId));
+                    }
                 }
                 world.restoreChunkEdits(edits);
                 gameRules.restore(data.booleanGameRules,data.integerGameRules,data.playerWaypoints);
@@ -1132,6 +1526,8 @@ public final class VoxelGame extends ApplicationAdapter {
             world.streamAround(MathUtils.floor(camera.position.x),MathUtils.floor(camera.position.z));
             stats.restore(data.health,data.hunger);
             inventory.restore(data.inventoryIds,data.inventoryCounts,data.selectedSlot);
+            if(data.version>=7) inventoryMetadata.restore(inventory,data.inventoryStackMetadata);
+            else inventoryMetadata.clear();
             if (data.version>=2) {
                 worldClock.setTotalTicks(data.totalWorldTicks);
                 weatherCycle.restore(WorldSystems.Weather.valueOf(data.weather),
@@ -1179,13 +1575,14 @@ public final class VoxelGame extends ApplicationAdapter {
         if (world!=null) world.dispose();
         activeDimension=dimensions[next];
         worldSeed=VoxelWorld.DEFAULT_SEED;
-        world=new VoxelWorld(blocks,activeDimension,worldSeed);
+        world=new VoxelWorld(blocks,activeDimension,worldSeed,blockStateStore);
         int ground=world.getTopSolidY(VoxelWorld.DEFAULT_SPAWN_X,VoxelWorld.DEFAULT_SPAWN_Z);
         camera.position.set(VoxelWorld.DEFAULT_SPAWN_X,ground+2.62f,VoxelWorld.DEFAULT_SPAWN_Z+2f);
         verticalVelocity=0f;
         onGround=true;
         fallStartHeight=camera.position.y;
         mobs.clear();
+        mobPaths.clear();
         populateWorldMobs();
         loadWorld();
         loadChestContainers();
@@ -1606,6 +2003,9 @@ public final class VoxelGame extends ApplicationAdapter {
                 }
             } else {
                 JavaUiTheme.drawWindow(shapes,cx-330f,cy-205f,660f,410f);
+                for(int row=0;row<4;row++) {
+                    JavaUiTheme.drawSlot(shapes,cx-300f,cy+52f-row*46f,36f,false);
+                }
                 for(int row=0;row<4;row++) for(int col=0;col<9;col++) {
                     int display=row*9+col;
                     int model=inventoryModelSlot(display);
@@ -1660,6 +2060,16 @@ public final class VoxelGame extends ApplicationAdapter {
                     if(id!=null) drawUiItem(id,inventory.getCount(model),
                             cx-188f+col*42f,cy+91f-row*42f,36f);
                 }
+                font.draw(batch,"Armor",cx-310f,cy+120f);
+                ItemCatalog.ArmorSlot[] armorSlots=ItemCatalog.ArmorSlot.values();
+                for(int row=0;row<armorSlots.length;row++) {
+                    ItemStackSystems.ItemStack armorStack=equipment.getArmor(armorSlots[row]);
+                    if(armorStack!=null) drawUiItem(armorStack.getItemId(),armorStack.getCount(),
+                            cx-300f,cy+52f-row*46f,36f);
+                }
+                font.getData().setScale(0.68f);
+                font.draw(batch,"Armor points: "+equipment.getArmorPoints(),cx-310f,cy-142f);
+                font.getData().setScale(0.75f);
                 font.draw(batch,"Offhand  [F]",cx+190f,cy+18f);
                 if(offhandItemId!=null) drawUiItem(offhandItemId,offhandCount,cx+218f,cy-35f,36f);
                 font.getData().setScale(0.68f);
@@ -1671,26 +2081,40 @@ public final class VoxelGame extends ApplicationAdapter {
         }
 
         if(screen==Screen.CRAFTING) {
-            shapes.setColor(0f,0f,0f,0.48f); shapes.rect(0f,0f,width,height);
+            shapes.setColor(0f,0f,0f,0.48f);
+            shapes.rect(0f,0f,width,height);
             JavaUiTheme.drawWindow(shapes,cx-390f,cy-240f,780f,480f);
+
             if(activeStation==null) {
-                int grid=craftingGridSize();
-                for(int row=0;row<grid;row++) for(int col=0;col<grid;col++) {
-                    JavaUiTheme.drawSlot(shapes,cx-330f+col*42f,cy+76f-row*42f,36f,false);
+                for(int row=0;row<manualGridSize;row++) for(int col=0;col<manualGridSize;col++) {
+                    int slot=row*manualGridSize+col;
+                    JavaUiTheme.drawSlot(shapes,cx-330f+col*42f,cy+76f-row*42f,36f,
+                            slot==selectedManualCraftingSlot);
                 }
                 JavaUiTheme.drawSlot(shapes,cx-188f,cy+34f,36f,false);
                 shapes.setColor(0.20f,0.20f,0.20f,1f);
                 shapes.rect(cx-235f,cy+49f,26f,2f);
                 shapes.rect(cx-214f,cy+38f,2f,24f);
             } else {
-                JavaUiTheme.drawSlot(shapes,cx-320f,cy+58f,40f,false);
-                JavaUiTheme.drawSlot(shapes,cx-320f,cy-10f,40f,false);
-                JavaUiTheme.drawSlot(shapes,cx-205f,cy+24f,40f,false);
-                JavaUiTheme.drawSeparator(shapes,cx-350f,cy-48f,280f);
+                for(int row=0;row<2;row++) for(int col=0;col<3;col++) {
+                    int slot=row*3+col;
+                    JavaUiTheme.drawSlot(shapes,cx-340f+col*42f,cy+58f-row*42f,36f,
+                            slot==selectedStationSlot);
+                }
+                JavaUiTheme.drawSlot(shapes,cx-340f,cy-36f,36f,selectedStationSlot==6);
+                JavaUiTheme.drawSlot(shapes,cx-220f,cy+24f,40f,false);
+                JavaUiTheme.drawSlot(shapes,cx-220f,cy-28f,40f,false);
+                JavaUiTheme.drawSeparator(shapes,cx-350f,cy-50f,250f);
             }
+
+            JavaUiTheme.drawSeparator(shapes,cx-350f,cy-60f,345f);
+            for(int row=0;row<4;row++) for(int col=0;col<9;col++) {
+                JavaUiTheme.drawSlot(shapes,cx-350f+col*38f,cy-72f-row*38f,32f,
+                        row==3 && col==inventory.getSelectedSlot());
+            }
+
             JavaUiTheme.drawButton(shapes,cx+36f,cy+155f,300f,28f,false);
-            List<?> recipes=activeStation==null
-                    ?craftingRecipesForUi():stationRecipesForUi();
+            List<?> recipes=activeStation==null?craftingRecipesForUi():stationRecipesForUi();
             int pageSize=7;
             int pages=Math.max(1,(recipes.size()+pageSize-1)/pageSize);
             craftingPage=MathUtils.clamp(craftingPage,0,pages-1);
@@ -1700,10 +2124,10 @@ public final class VoxelGame extends ApplicationAdapter {
                 boolean ready;
                 if(activeStation==null) {
                     CraftingSystem.Recipe recipe=(CraftingSystem.Recipe)recipes.get(index);
-                    ready=crafting.canCraft(inventory,recipe.getOutputId(),craftingGridSize());
+                    ready=crafting.canCraft(inventory,recipe.getOutputId(),manualGridSize);
                 } else {
                     StationRecipeSystem.Recipe recipe=(StationRecipeSystem.Recipe)recipes.get(index);
-                    ready=stationRecipes.canProcess(activeStationSession,inventory,recipe.getOutputId());
+                    ready=activeStationEntity!=null && activeStationEntity.canStart(recipe);
                 }
                 JavaUiTheme.drawButton(shapes,cx+36f,cy+107f-row*39f,300f,31f,ready);
             }
@@ -1711,23 +2135,62 @@ public final class VoxelGame extends ApplicationAdapter {
             JavaUiTheme.drawButton(shapes,cx+210f,cy-195f,120f,30f,false);
             shapes.end();
 
-            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
-            font.setColor(0.12f,0.12f,0.12f,1f); font.getData().setScale(1.10f);
+            batch.setProjectionMatrix(hudCamera.combined);
+            batch.begin();
+            font.setColor(0.12f,0.12f,0.12f,1f);
+            font.getData().setScale(1.10f);
             String craftingTitle=activeStation==null
-                    ?(craftingGridSize()==3?"Crafting Table":"Crafting")
+                    ?(manualGridSize==3?"Crafting Table":"Crafting")
                     :activeStation.name().replace('_',' ');
             drawUiTextCentered(craftingTitle,cx,cy+205f);
             font.getData().setScale(0.73f);
             if(activeStation==null) {
-                drawUiTextCentered(craftingGridSize()==3?"3 × 3 Crafting Grid":"2 × 2 Crafting Grid",
+                drawUiTextCentered(manualGridSize==3?"3 × 3 Manual Crafting Grid":"2 × 2 Manual Crafting Grid",
                         cx-265f,cy+118f);
+                drawUiTextCentered("Tap a grid slot, then an inventory stack",cx-170f,cy-56f);
+                for(int row=0;row<manualGridSize;row++) for(int col=0;col<manualGridSize;col++) {
+                    CraftingSystem.Stack stack=manualCraftingGrid.get(row*manualGridSize+col);
+                    if(stack!=null) drawUiItem(stack.getItemId(),stack.getCount(),
+                            cx-330f+col*42f,cy+76f-row*42f,36f);
+                }
+                CraftingSystem.Match match=crafting.findMatch(manualCraftingGrid,
+                        manualGridSize==2?CraftingSystem.INVENTORY_STATION:CraftingSystem.TABLE_STATION);
+                if(match!=null) drawUiItem(match.getRecipe().getOutputId(),
+                        match.getRecipe().getOutputCount(),cx-188f,cy+34f,36f);
             } else {
-                drawUiTextCentered("Auto-input from your inventory",cx-205f,cy+113f);
-                font.draw(batch,"Fuel ticks: "+activeStationSession.getRemainingFuelTicks(),
-                        cx-350f,cy-65f);
-                font.draw(batch,"Brew charges: "+activeStationSession.getBrewingCharges(),
-                        cx-350f,cy-86f);
+                drawUiTextCentered("Block-entity inputs • fuel • output",cx-220f,cy+113f);
+                if(activeStationEntity!=null) {
+                    for(int slot=0;slot<6;slot++) {
+                        int row=slot/3,col=slot%3;
+                        ItemStackSystems.ItemStack stack=activeStationEntity.getSlot(slot);
+                        if(stack!=null) drawUiItem(stack.getItemId(),stack.getCount(),
+                                cx-340f+col*42f,cy+58f-row*42f,36f);
+                    }
+                    ItemStackSystems.ItemStack fuel=activeStationEntity.getSlot(6);
+                    ItemStackSystems.ItemStack output=activeStationEntity.getSlot(7);
+                    ItemStackSystems.ItemStack byproduct=activeStationEntity.getSlot(8);
+                    if(fuel!=null) drawUiItem(fuel.getItemId(),fuel.getCount(),cx-340f,cy-36f,36f);
+                    if(output!=null) drawUiItem(output.getItemId(),output.getCount(),cx-220f,cy+24f,40f);
+                    if(byproduct!=null) drawUiItem(byproduct.getItemId(),byproduct.getCount(),cx-220f,cy-28f,40f);
+                    font.getData().setScale(0.66f);
+                    font.draw(batch,"Progress "+activeStationEntity.getProgressTicks()
+                            +" / "+activeStationEntity.getTotalProgressTicks(),cx-350f,cy-62f);
+                    font.draw(batch,"Fuel "+activeStationEntity.getRemainingFuelTicks()
+                            +"  Charges "+activeStationEntity.getBrewingCharges(),cx-350f,cy-82f);
+                }
             }
+
+            font.setColor(0.12f,0.12f,0.12f,1f);
+            font.getData().setScale(0.68f);
+            drawUiTextCentered("Player Inventory",cx-175f,cy-62f);
+            for(int display=0;display<36;display++) {
+                int col=display%9,row=display/9;
+                int model=inventoryModelSlot(display);
+                String id=inventory.getItemId(model);
+                if(id!=null) drawUiItem(id,inventory.getCount(model),
+                        cx-350f+col*38f,cy-72f-row*38f,32f);
+            }
+
             drawUiTextCentered("Recipe Book",cx+185f,cy+190f);
             font.setColor(0.18f,0.18f,0.18f,1f);
             font.getData().setScale(0.67f);
@@ -1741,11 +2204,11 @@ public final class VoxelGame extends ApplicationAdapter {
                 if(activeStation==null) {
                     CraftingSystem.Recipe recipe=(CraftingSystem.Recipe)recipes.get(index);
                     output=recipe.getOutputId(); count=recipe.getOutputCount();
-                    ready=crafting.canCraft(inventory,output,craftingGridSize());
+                    ready=crafting.canCraft(inventory,output,manualGridSize);
                 } else {
                     StationRecipeSystem.Recipe recipe=(StationRecipeSystem.Recipe)recipes.get(index);
                     output=recipe.getOutputId(); count=recipe.getOutputCount();
-                    ready=stationRecipes.canProcess(activeStationSession,inventory,output);
+                    ready=activeStationEntity!=null && activeStationEntity.canStart(recipe);
                 }
                 float rowY=cy+119f-row*39f;
                 font.setColor(ready?0.12f:0.42f,ready?0.20f:0.16f,ready?0.12f:0.16f,1f);
@@ -1760,7 +2223,6 @@ public final class VoxelGame extends ApplicationAdapter {
             batch.end();
             return;
         }
-
         shapes.setColor(0f,0f,0f,0.48f); shapes.rect(0f,0f,width,height);
         if(screen==Screen.PAUSE) {
             JavaUiTheme.drawWindow(shapes,cx-275f,cy-190f,550f,380f);
@@ -2413,6 +2875,11 @@ public final class VoxelGame extends ApplicationAdapter {
                         return true;
                     }
                 } else {
+                    if(x>=cx-322f && x<=cx-278f && y>=cy-94f && y<=cy+88f) {
+                        int row=MathUtils.clamp((int)((cy+88f-y)/46f),0,3);
+                        equipSelectedArmor(ItemCatalog.ArmorSlot.values()[row]);
+                        return true;
+                    }
                     float gridX=cx-188f;
                     if(x>=gridX && x<gridX+9f*42f && y>=cy-38f && y<=cy+130f) {
                         int col=MathUtils.clamp((int)((x-gridX)/42f),0,8);
@@ -2469,19 +2936,65 @@ public final class VoxelGame extends ApplicationAdapter {
                         return true;
                     }
                 }
+                if(activeStation==null) {
+                    float gridX=cx-330f, gridY=cy+76f;
+                    if(x>=gridX && x<=gridX+manualGridSize*42f
+                            && y>=gridY-(manualGridSize-1)*42f
+                            && y<=gridY+36f) {
+                        int col=(int)((x-gridX)/42f);
+                        int row=(int)((gridY+36f-y)/42f);
+                        if(col>=0 && col<manualGridSize && row>=0 && row<manualGridSize) {
+                            selectedManualCraftingSlot=row*manualGridSize+col;
+                            if(button==Input.Buttons.RIGHT) returnManualGridStack(selectedManualCraftingSlot);
+                            return true;
+                        }
+                    }
+                    if(x>=cx-208f && x<=cx-168f && y>=cy+25f && y<=cy+65f) {
+                        craftManualGrid();
+                        return true;
+                    }
+                } else if(activeStationEntity!=null) {
+                    float inputX=cx-340f;
+                    if(x>=inputX && x<inputX+3f*42f && y>=cy+16f && y<=cy+94f) {
+                        int col=MathUtils.clamp((int)((x-inputX)/42f),0,2);
+                        int row=y>=cy+58f?0:1;
+                        selectedStationSlot=row*3+col;
+                        if(button==Input.Buttons.RIGHT) extractStationSlot(selectedStationSlot);
+                        return true;
+                    }
+                    if(x>=cx-340f && x<=cx-300f && y>=cy-40f && y<=cy) {
+                        selectedStationSlot=6;
+                        if(button==Input.Buttons.RIGHT) extractStationSlot(6);
+                        return true;
+                    }
+                    if(x>=cx-225f && x<=cx-185f && y>=cy+20f && y<=cy+60f) {
+                        extractStationSlot(7);
+                        return true;
+                    }
+                    if(x>=cx-225f && x<=cx-185f && y>=cy-30f && y<=cy+10f) {
+                        extractStationSlot(8);
+                        return true;
+                    }
+                }
+                float inventoryX=cx-350f;
+                if(x>=inventoryX && x<inventoryX+9f*38f && y>=cy-190f && y<=cy-40f) {
+                    int col=MathUtils.clamp((int)((x-inventoryX)/38f),0,8);
+                    int row=MathUtils.clamp((int)((cy-40f-y)/38f),0,3);
+                    int inventorySlot=inventoryModelSlot(row*9+col);
+                    if(activeStation!=null) moveInventoryToStation(inventorySlot);
+                    else moveInventoryToManualGrid(inventorySlot);
+                    return true;
+                }
                 if(x>=cx+32f && x<=cx+340f && y>=cy-132f && y<=cy+139f) {
                     int row=MathUtils.clamp((int)Math.floor((cy+138f-y)/39f),0,6);
                     int index=craftingPage*7+row;
-                    if(activeStation!=null && activeStationSession!=null) {
+                    if(activeStation!=null && activeStationEntity!=null) {
                         List<StationRecipeSystem.Recipe> recipes=stationRecipesForUi();
                         if(index<recipes.size()) {
                             StationRecipeSystem.Recipe recipe=recipes.get(index);
-                            StationRecipeSystem.ProcessResult result=stationRecipes.processOne(
-                                    activeStationSession,inventory,recipe.getOutputId());
-                            status=result==null
-                                    ?"Missing ingredients, fuel or output space"
-                                    :"Processed "+formatItemName(result.getOutputId())
-                                            +" ×"+result.getOutputCount();
+                            status=activeStationEntity.start(recipe)
+                                    ?"Station started "+formatItemName(recipe.getOutputId())
+                                    :"Insert the correct ingredients/fuel and clear output space";
                         }
                     } else {
                         List<CraftingSystem.Recipe> recipes=craftingRecipesForUi();

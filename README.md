@@ -1,137 +1,113 @@
 # TSI Voxel
 
-TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses original game code, namespaced content IDs and runtime-generated pixel artwork. It is not affiliated with, endorsed by, or associated with Minecraft, Mojang Studios or Microsoft. It does not include their source code or proprietary assets.
+TSI Voxel is an independent Java voxel sandbox for Android and desktop JVM. It uses original code, namespaced content IDs and procedural artwork. It is not affiliated with, endorsed by, or associated with Minecraft, Mojang Studios or Microsoft. Minecraft source code and proprietary assets are not included.
 
 ## Development build
 
 - App version: **0.6.5**
-- Java 17 + LibGDX renderer
-- Android debug APK and desktop developer JAR
-- Android ABIs: arm64-v8a and armeabi-v7a
-- Runtime-generated 2048-slot atlas; each registered block receives its own 16×16 procedural texture
+- Java 17, LibGDX renderer and LWJGL3 desktop backend
+- Android debug APK for arm64-v8a and armeabi-v7a
+- Desktop JVM install distribution, runnable on a supported desktop OS with JDK 17
+- Runtime-generated block texture atlas with capacity for 2,048 registered texture tiles
 
-## Java-style interface
+## Java-inspired interface
 
-- The previous prototype-style screen layout has been replaced with an original Java-inspired GUI theme: raised grey buttons, inset item slots, framed windows, a centered 9-slot hotbar, and a world panorama behind the title menu. It uses TSI artwork and does not copy Minecraft's proprietary textures, logo, or font.
-- Main menu, singleplayer mode selection, multiplayer/LAN tools, options, pause menu, world rules, death/respawn, survival inventory, creative inventory, chest, crafting, and workstation screens use the same interface system.
-- Android exposes `.tmod` import from the title screen instead of placing a native button over gameplay. Imports are staged, size-limited, parsed before replacement, and committed without deleting the existing working archive on validation failure.
-- Import-triggered registry rebuilds save the active world first. World JSON saves are written to a verified temporary file and retain a previous valid `.bak` for recovery after an interrupted or corrupt save.
-- Survival inventory presents 27 storage slots, 9 hotbar slots, and a separate saved offhand slot. Press **F** to swap the selected hotbar stack with the offhand.
-- Creative inventory includes category tabs, text search, paged item results, and hotbar selection.
-- Chest screens show 27 container slots and the player's 36 inventory slots. Tapping a slot transfers its full stack; container contents are saved separately per world/dimension/mode.
-- Crafting and workstation screens use a recipe-book layout with recipe search and paging. Station recipes currently consume required ingredients and fuel from the player's inventory; these are not yet independent input/fuel/output block-entity slots.
-- Desktop controls: **WASD** move, **Space** jump, left mouse button mine, right mouse button use/place, **E** inventory, **Esc** pause/close, **1–9** select hotbar slot, **F** offhand swap, mouse wheel change hotbar slot.
-- Android keeps a touch movement/look overlay and touch action buttons; this is an adaptation for mobile input rather than a copy of Java Edition's desktop mouse controls.
-- Inventory, chest, and crafting screens keep the singleplayer world simulation ticking. The Game Menu pauses the world.
+The old prototype Bedrock-style screen layout has been replaced with an original Java-inspired GUI theme: raised grey buttons, inset slots, framed windows, a centered nine-slot hotbar and a title-screen world panorama. TSI-generated artwork is used; Minecraft logos, proprietary textures and proprietary fonts are not copied.
 
-## Game modes
+Current screens include the title menu, singleplayer mode selection, LAN tools, options, pause menu, world rules, death/respawn, survival and creative inventory, chest, manual crafting and workstation interfaces. Android retains touch movement/look and action controls; it does not use desktop mouse controls.
 
-- **Survival:** health, hunger, starter inventory, resource gathering, block placement, crafting, hostile mobs, damage and respawn.
-- **Creative:** invulnerability, flight, free block placement and a paged catalogue containing the registered blocks and items.
-- **Hardcore:** Survival rules with a saved permanent world lock after player death.
-- **Adventure:** block breaking checks tool category; placement is restricted to an explicit allowlist.
-- **Spectator:** noclip flight without mining, placing or attacking.
+Survival inventory shows 27 storage slots, 9 hotbar slots, four armor equipment slots and a separate offhand. Press **F** on desktop to swap the selected hotbar stack with the offhand. Creative inventory has category tabs, search and paged results. Chest contents are stored per world and location.
 
-## World and dimensions
+## Gameplay systems
 
-- Seeded Overworld biomes: plains, forest, desert, savanna, snowy plains/taiga, taiga, jungle, bamboo jungle, swamp, mangrove swamp, mountains, meadow, grove, cherry grove, badlands, ocean variants and mushroom fields.
-- Cave biome selection data for normal, dripstone, lush-cave and deep-dark regions.
-- Terrain height variation, water fill, cave pockets, ore layers and tree generation.
-- Small template structures: villages, desert ruins, igloos, witch huts, shipwrecks, ocean monuments, mansions, coral reefs, stronghold rooms, trial chambers and ruined portals.
-- Separate Nether terrain with generated fortress and bastion templates.
-- End islands, obsidian pillars and End City templates.
-- Persistent day/night clock and seeded clear/rain/thunder weather.
-- Chunk-backed world at 16×16 blocks per chunk and Y=-64..319, generated deterministically from a saved world seed across positive and negative coordinates.
-- Player movement streams a 5×5 chunk area around the player; chunk meshes are created and disposed as the player explores.
-- Version 4 saves store the seed and sparse block edits rather than serializing every generated terrain block. Legacy version 1-3 finite-world saves are imported into the new chunk world.
-- Separate saves by dimension and game mode, including player position, inventory, environment, mobs and gamerule settings.
-- Java-style World Rules screen exposing the TSI gamerule catalogue with 32 boolean rules, 5 integer rules and the player-waypoint setting.
+- **Modes:** Survival, Creative, Hardcore, Adventure and Spectator have distinct movement, damage, block interaction and inventory rules.
+- **Player:** health, hunger, exhaustion, regeneration, starvation, fall damage, respawn and invulnerability.
+- **Inventory:** 36 player slots, 9 hotbar slots, stack limits, armor equipment, offhand and per-stack item metadata.
+- **Items:** the item model stores damage, enchantment levels and bounded custom components. Tool durability is applied when mining; weapon durability and Sharpness are applied in mob combat. Armor points reduce incoming damage and armor pieces lose durability. Not every enchantment effect is wired into gameplay.
+- **Blocks:** the generated registry includes 800+ independently addressable block IDs and procedural texture tiles. Block state values include facing, multipart half, open/powered flags, waterlogging, age and fluid level. These properties are persisted, but every block does not yet have its complete behavior, collision shape or state-specific renderer.
+- **Fluids:** water and lava use a bounded queued update simulation with level/falling state. This is not yet exact game fluid behavior, source regeneration or water/lava interaction parity.
+- **Crafting:** manual 2×2 player and 3×3 crafting grids support shaped and shapeless recipes, offsets, mirroring, tags and transactional inventory changes. The recipe book also supports paged quick-craft results. The catalogue is expanded but not complete.
+- **Stations:** furnace, blast furnace, smoker, campfire, stonecutter, brewing stand and smithing table recipes are registered in a data-driven system. The station block-entity interface has separate input slots (0–5), fuel slot (6), output slot (7) and byproduct slot (8). Processing ticks, fuel, brewing charges, active recipe and progress are saved with the world. Full recipe coverage and every station-specific rule are still incomplete.
+- **Containers:** chest-like block entities have persistent slot inventories and item-stack metadata.
+- **World rules:** the editable rule catalogue is persisted; only rules with corresponding live simulation hooks affect gameplay. A displayed rule is not automatically a fully implemented rule.
 
-## Blocks, items and crafting
+## World generation and storage
 
-- A generated registry with **800+ independently addressable block IDs**: natural blocks, ores, wood species/forms, 16 colour families, stone/building variants, functional blocks, crops, redstone components, Nether and End materials.
-- Namespaced item catalogue with stack limits, wood/stone/iron/diamond/netherite tools, swords, armor, food, fuel, materials and brewing ingredients.
-- Java crafting engine with 2×2 player and 3×3 crafting-table grids, shaped and shapeless matching, recipe offsets/mirroring, item tags, station tags, recipe priorities and atomic inventory transactions.
-- Recipe set covers basic materials, 12 wood families, slabs, stairs, doors, trapdoors, fences, gates, signs, tools, armor, furnaces, chests, rails, minecarts, redstone, paper, books, beds and building-material blocks.
-- Separate Java station recipe engine for furnace, blast furnace, smoker, campfire, stonecutter, brewing stand and smithing table, including fuel ticks, brew charges and output-capacity checks.
-- Aiming at a processing station before opening the recipe screen opens that station's own paginated recipe list; aiming at a crafting table enables 3×3 crafting.
-- Mining common ores converts them to raw iron/gold/copper, coal, redstone dust, lapis, diamond, emerald and quartz drops.
-- Block placement validates empty/replaceable cells, player collision and basic support; placement plans include two-part doors, beds and tall plants.
-- 36-slot inventory, 9-slot hotbar, item-aware stack limits and block drops/placement.
+The world uses 16×16 horizontal chunks, vertical range Y=-64..319 and a safety border of ±30,000,000 blocks. Generation is deterministic from the world seed and includes terrain height, biome selection, cave pockets, ore layers, trees, dimension-specific terrain and structure templates. This is an independent generator, not Bedrock-exact world generation. Exact terrain distributions, lighting propagation, cross-region decoration, structure placement parity and other advanced generation rules remain unfinished.
+
+Chunk generation runs on two bounded background workers. The game/render thread installs completed chunk data and builds OpenGL meshes; worker threads do not issue graphics calls. The world streams a 5×5 chunk area around the player and discards distant loaded meshes.
+
+### Save format version 7
+
+New worlds use two storage layers:
+
+1. A small validated JSON metadata save for player state, inventory, time/weather, rules, mobs, block states, block entities and equipment.
+2. Compressed binary region files for sparse chunk edits. Each region indexes 32×32 chunks; each changed chunk has a compact binary edit record. Region indexes use two generations, payload/index checksums and tombstones, with explicit compaction support.
+
+This moves the large terrain edit list out of the JSON file, removing the old one-million-edit JSON-array ceiling from the normal world save path. JSON metadata still has a 64 MiB decoder safety limit. A single raw chunk edit payload is limited to 4 MiB, and total world size is ultimately limited by RAM, disk capacity and world-border bounds; storage is not literally unlimited.
+
+The loader retains migration support for earlier finite-world and sparse-JSON save formats. Region files are stored under the local `saves/regions-...` directory, separated by dimension, game mode and seed. Keep that folder alongside the matching JSON metadata save when copying or backing up a world.
 
 ## Creatures
 
-- **80+ creature definitions** across passive, neutral, hostile, boss and utility categories, including the commonly known Overworld, Nether and End creature families.
-- Definitions contain temperament, health, movement and attack attributes, dimension classification, spawn eligibility, drops, breeding foods and tame foods.
-- Core AI includes passive wandering, hostile chase/attack, neutral retaliation and tame follow/sit behavior.
-- The current renderer uses simple coloured primitive shapes. It does not yet have a unique model, animation or complete pathfinding system for every creature.
+The catalogue contains passive, neutral, hostile, boss and utility creature definitions. Hostile and tamed creatures use bounded A* navigation over four-direction voxel paths, with one-block step-up, limited drops, a search budget and a target range. Passive creatures still use simpler wandering behavior.
 
-## Automation and survival systems
+Each creature kind has a procedural visual profile with species-dependent body proportions, palette, silhouette family and animation family (walking, running, flapping, swimming, crawling, hopping, floating or boss motion). The current renderer draws primitive articulated shapes; it is not a set of hand-authored rigged, textured models. Detailed species meshes, skeletal animation, complete pathfinding for every AI state, boss abilities and full behavior parity remain unfinished.
 
-- Health, hunger, exhaustion, starvation, healing, respawn and fall damage; natural regeneration and fall damage can be controlled by world rules.
-- Implemented live rule hooks include daylight/weather cycle, mob spawning and drops, tile drops, coordinates/day display and natural regeneration. Other catalogued rules are saved and editable but need their matching simulation subsystems before they affect gameplay.
-- Core armor mitigation, item durability, XP levels, enchanting, smelting/fuel and brewing systems.
-- Crop growth/harvest, storage containers, doors and fishing loot tables.
-- Redstone circuit API for wire attenuation, repeaters, comparators, observers, target pulses, lamps, doors, pistons, hoppers, dispensers, droppers and automation triggers.
+## Modding and multiplayer
 
-## Multiplayer and community foundations
+- The independent **.tmod** data-defined block extension format remains supported.
+- Full Forge and Fabric loader/runtime compatibility is not implemented. Their binary mods expect the Minecraft runtime and APIs.
+- Full `.mcpack` and `.mcaddon` import, behavior/resource pack runtime, Bedrock Script API and JavaScript scripting compatibility are not implemented.
+- LAN discovery uses UDP broadcast and a bounded peer directory. Discovery/join/welcome messaging exists, but authoritative world replication, synchronized inventories/entities, account authentication, encrypted multiplayer and internet play are not complete.
+- TSI's packet format is independent. It is not the Bedrock RakNet protocol and does not provide authenticated Bedrock server login or Java/Bedrock cross-play.
 
-- UDP broadcast-based local network discovery and a bounded peer directory.
-- Versioned TSI packet messages for discover/advertise/join/welcome, player state, block change, chat, leave and heartbeat.
-- LAN screen can discover advertised peers and exchange a join/welcome handshake.
-- Resource-pack manifest and priority registry, safe asset-path validation and 64x32/64x64 skin metadata validation.
-- Existing .tmod data-defined block extensions remain supported.
+## Desktop JVM
 
-## Important limits
+Requirements: 64-bit JDK 17, supported desktop OS and an OpenGL-capable GPU/driver.
 
-This is an expanded prototype, not a complete Minecraft replacement.
+Run directly from the repository root:
 
-- The active game now uses the chunk generator for rendering, collision, raycasting, block edits, movement streaming and version 4 sparse saves. The generated coordinate range is bounded by the game's ±30,000,000 block safety limit; this is not a claim of exact Bedrock world-generation parity.
-- Chunk generation uses deterministic local terrain and structure templates. Cross-chunk structure placement, lighting propagation, full biome decoration, fluid simulation and Bedrock-exact terrain/structure distributions remain unfinished.
-- Version 4 save files keep a sparse list of up to 1,000,000 changed blocks in one JSON save (64 MiB safety ceiling). This is persistent chunk editing, not yet a separate region-file database or an unlimited-size storage backend.
-- The in-game world-rules screen exposes the public Bedrock-style gamerule catalogue (32 booleans, 5 integer rules and playerwaypoints). Only the rules listed above with live hooks affect current gameplay; rules for absent systems such as command blocks, full fire/fluid, TNT, PvP, projectiles and mob griefing are stored but do not yet have complete behavior.
-- The renderer now generates one distinct 16×16 procedural tile for each registered block ID (atlas capacity 2048). These are unique generated pixel-art variations, not 800 hand-painted production textures or full block-state coverage.
-- The creature catalogue remains 80+ definitions. Rendering now uses basic articulated multi-part primitive models and a procedural leg gait; these are not unique species-specific models. Detailed geometry, textures, rigged animation, navigation, boss fights and full AI remain unfinished.
-- Station sessions currently retain fuel/brewing charges only in the active app process; block-entity station data is not yet included in world saves.
-- Crafting/building is still a partial implementation. The live recipe screen auto-arranges ingredients from inventory into a matching 2×2 or 3×3 pattern; it does not yet expose manual drag-and-drop grid editing or recipe discovery progression. Furnace/smoker/blast-furnace processing, brewing, smithing, stonecutting, all recipes and every station UI remain incomplete.
-- Placement plans carry facing/half metadata, but VoxelWorld still stores block IDs only. Door/bed states are not fully persisted or rendered. Slabs, stairs, fence connections, open/closed doors, water flow and block entity interactions remain incomplete.
-- Farming, storage, furnace, brewing, enchanting and redstone are reusable core systems; not every component has a polished in-world UI or complete block update behavior.
-- LAN discovery and packet handshake are implemented, but authoritative world replication, synchronized inventories/entities, encrypted channels, account authentication and internet multiplayer are not.
-- The server check only reads NetherNet signalling metadata. It does not complete Bedrock login or prove compatibility with a Bedrock server.
-- This independent TSI packet protocol is **not** the Bedrock protocol. Xbox/Microsoft account authentication, Bedrock packet codecs and Java/Bedrock cross-play are not implemented.
-- Resource-pack and skin registries validate metadata; full ZIP import, texture replacement in the live renderer, skin-model rendering and Bedrock .mcpack/.mcaddon runtime compatibility are unfinished.
-- .tmod is an independent format, not Forge/Fabric compatibility.
-- CI build success does not replace real-device QA across Android versions and chipsets.
+    gradle :desktop:run
 
-## Build
+Build a runnable desktop distribution:
 
-Requirements:
-- JDK 17
-- Android SDK Platform 36 and Build Tools 36.0.0
-- Gradle 9.6.0
+    gradle :desktop:installDist
 
-Run core tests:
+The install directory is:
+
+    desktop/build/install/tsi-voxel/
+
+Launch it with:
+
+- Linux/macOS: `desktop/build/install/tsi-voxel/bin/tsi-voxel`
+- Windows: `desktop/build/install/tsi-voxel/bin/tsi-voxel.bat`
+
+Create a portable ZIP:
+
+    gradle :desktop:distZip
+
+The packaged application includes its JAR dependencies, but the target PC still needs JDK 17. Desktop launch is separate from Android; it does not mean an Android APK runs inside the desktop JVM.
+
+## Android build and tests
+
+Requirements: JDK 17, Android SDK Platform 36, Build Tools 36.0.0 and Gradle 9.6.0.
+
+Run tests:
 
     gradle :core:test
-
-Run game module tests:
-
     gradle :game:test
 
 Build Android debug APK:
 
     gradle :app:assembleDebug
 
-Build desktop developer JAR:
-
-    gradle :desktop:jar
-
 APK output:
 
     app/build/outputs/apk/debug/app-debug.apk
 
-GitHub Actions runs both test suites, builds the Android debug APK and desktop JAR, and uploads an artifact named tsi-voxel-android-debug.
+GitHub Actions runs both test suites, builds the Android debug APK, builds the desktop JAR and JVM install distribution, and uploads artifacts named `tsi-voxel-android-debug` and `tsi-voxel-desktop-jvm`.
 
-## Identity
+## Verification limits
 
-TSI Voxel has its own code, naming, runtime-generated artwork and independent visual identity. Minecraft source code and proprietary assets are not included.
+CI tests and builds do not replace physical Android QA. Touch behavior, pause/resume lifecycle, storage permissions, thermal throttling, memory pressure and sustained performance still require testing on real devices across Android versions and GPU drivers. The current code should be treated as an expanding independent voxel-game prototype, not complete parity with Minecraft Bedrock or Java Edition.

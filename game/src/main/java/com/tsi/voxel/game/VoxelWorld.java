@@ -10,6 +10,8 @@ import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.Disposable;
 import com.badlogic.gdx.utils.FloatArray;
 import com.badlogic.gdx.utils.ShortArray;
+import com.tsi.bedrock.sdk.AsyncChunkPipeline;
+import com.tsi.bedrock.sdk.BlockStateSystems;
 import com.tsi.bedrock.sdk.ChunkSystems;
 import com.tsi.bedrock.sdk.WorldSystems;
 
@@ -26,7 +28,7 @@ import java.util.Set;
  * Chunk-backed voxel world. Terrain is generated from a stable seed; only player
  * edits are persisted, so exploring does not require serializing every terrain block.
  */
-public final class VoxelWorld implements Disposable {
+public final class VoxelWorld implements Disposable, BlockStateSystems.FluidWorld {
     /** Legacy dimensions used only when importing save versions 1-3. */
     public static final int WIDTH = 32;
     public static final int HEIGHT = 32;
@@ -68,6 +70,9 @@ public final class VoxelWorld implements Disposable {
     private final long seed;
     private final ChunkSystems.Generator generator;
     private final ChunkSystems.ChunkManager chunkManager;
+    private final AsyncChunkPipeline chunkPipeline;
+    private final BlockStateSystems.Store blockStates;
+    private final BlockStateSystems.FluidSimulator fluids;
     private final Map<ChunkSystems.ChunkPos, List<Mesh>> meshes = new LinkedHashMap<>();
     private final Set<ChunkSystems.ChunkPos> dirtyChunks = new HashSet<>();
     private int streamedChunkX = Integer.MIN_VALUE;
@@ -82,32 +87,63 @@ public final class VoxelWorld implements Disposable {
     }
 
     public VoxelWorld(BlockRegistry registry, WorldSystems.Dimension dimension, long seed) {
-        if (registry == null || dimension == null) {
-            throw new IllegalArgumentException("Registry and dimension are required.");
+        this(registry,dimension,seed,new BlockStateSystems.Store());
+    }
+
+    public VoxelWorld(BlockRegistry registry,WorldSystems.Dimension dimension,long seed,
+                      BlockStateSystems.Store blockStates) {
+        if (registry == null || dimension == null || blockStates==null) {
+            throw new IllegalArgumentException("Registry, dimension and block states are required.");
         }
         this.registry = registry;
         this.dimension = dimension;
         this.seed = seed;
+        this.blockStates=blockStates;
         this.generator = new ChunkSystems.Generator(seed, dimension, registry::getNumericId);
         this.chunkManager = new ChunkSystems.ChunkManager(generator, STREAM_RADIUS);
+        this.chunkPipeline = new AsyncChunkPipeline(generator,chunkManager,STREAM_RADIUS,2);
+        this.fluids=new BlockStateSystems.FluidSimulator(0,
+                registry.getNumericId("tsi:water"),registry.getNumericId("tsi:lava"),blockStates);
+        // Keep the spawn chunk ready synchronously; neighboring terrain streams on workers.
+        chunkManager.getChunk(ChunkSystems.ChunkPos.fromBlock(DEFAULT_SPAWN_X,DEFAULT_SPAWN_Z));
         streamAround(DEFAULT_SPAWN_X, DEFAULT_SPAWN_Z);
     }
 
     public WorldSystems.Dimension getDimension() { return dimension; }
     public long getSeed() { return seed; }
     public int getLoadedChunkCount() { return chunkManager.getLoadedChunkCount(); }
+    public BlockStateSystems.Store getBlockStateStore() { return blockStates; }
+    public BlockStateSystems.BlockState getBlockState(int x,int y,int z) {
+        int id=getBlock(x,y,z);
+        BlockStateSystems.BlockState state=blockStates.get(x,y,z);
+        return state==null || state.getBlockId()!=id
+                ?BlockStateSystems.BlockState.defaults(id):state;
+    }
+    public void setBlockState(int x,int y,int z,BlockStateSystems.BlockState state) {
+        if(state==null) throw new IllegalArgumentException("Block state is required.");
+        setBlock(x,y,z,state.getBlockId());
+        blockStates.set(x,y,z,state);
+    }
+    public void tickFluids(int updateBudget) { fluids.tick(this,updateBudget); }
+    public void scheduleFluidUpdates(int x,int y,int z) { fluids.scheduleNeighborhood(x,y,z); }
 
-    /** Loads chunks around the player and disposes meshes that leave the stream window. */
+    /**
+     * Schedules terrain generation on two bounded daemon workers. Only completed chunk
+     * data is installed and meshed on the render thread.
+     */
     public void streamAround(int blockX, int blockZ) {
         ChunkSystems.ChunkPos center = ChunkSystems.ChunkPos.fromBlock(blockX, blockZ);
-        if (center.x == streamedChunkX && center.z == streamedChunkZ) return;
-        streamedChunkX = center.x;
-        streamedChunkZ = center.z;
+        boolean centerChanged=center.x!=streamedChunkX || center.z!=streamedChunkZ;
+        if(centerChanged) {
+            streamedChunkX=center.x;
+            streamedChunkZ=center.z;
+        }
         Set<ChunkSystems.ChunkPos> previouslyLoaded = new HashSet<>();
         for (ChunkSystems.Chunk chunk : chunkManager.getLoadedChunks()) {
             previouslyLoaded.add(chunk.getPosition());
         }
-        chunkManager.streamAround(blockX, blockZ);
+        int installed=chunkPipeline.updateAround(blockX,blockZ,8);
+        if(!centerChanged && installed==0) return;
         for (ChunkSystems.Chunk chunk : chunkManager.getLoadedChunks()) {
             ChunkSystems.ChunkPos position = chunk.getPosition();
             if (previouslyLoaded.contains(position)) continue;
@@ -127,7 +163,12 @@ public final class VoxelWorld implements Disposable {
     public int getBlock(int x,int y,int z) {
         if (y < MIN_Y || y > MAX_Y || Math.abs((long)x) > 30_000_000L
                 || Math.abs((long)z) > 30_000_000L) return 0;
-        return chunkManager.getBlock(x,y,z);
+        ChunkSystems.ChunkPos position=ChunkSystems.ChunkPos.fromBlock(x,z);
+        if(!chunkManager.isChunkLoaded(position)) {
+            chunkPipeline.requestChunk(position);
+            return 0;
+        }
+        return chunkManager.getBlockIfLoaded(x,y,z);
     }
 
     public BlockRegistry.BlockType getBlockType(int x,int y,int z) {
@@ -150,7 +191,12 @@ public final class VoxelWorld implements Disposable {
     }
 
     public WorldSystems.Biome getBiome(int x,int z) {
-        ChunkSystems.Chunk chunk = chunkManager.getChunk(ChunkSystems.ChunkPos.fromBlock(x,z));
+        ChunkSystems.ChunkPos position=ChunkSystems.ChunkPos.fromBlock(x,z);
+        if(!chunkManager.isChunkLoaded(position)) {
+            chunkPipeline.requestChunk(position);
+            return WorldSystems.Biome.PLAINS;
+        }
+        ChunkSystems.Chunk chunk = chunkManager.getChunk(position);
         return chunk.getBiome(Math.floorMod(x,ChunkSystems.CHUNK_SIZE),
                 Math.floorMod(z,ChunkSystems.CHUNK_SIZE));
     }
@@ -160,6 +206,10 @@ public final class VoxelWorld implements Disposable {
                 || Math.abs((long)x) > 30_000_000L || Math.abs((long)z) > 30_000_000L) return;
         if (blockId != 0 && registry.get(blockId) == null) return;
         chunkManager.setBlock(x,y,z,blockId);
+        blockStates.remove(x,y,z);
+        if(blockId==registry.getNumericId("tsi:water")
+                || blockId==registry.getNumericId("tsi:lava")) fluids.scheduleNeighborhood(x,y,z);
+        else fluids.scheduleNeighborhood(x,y,z);
         int chunkX = Math.floorDiv(x,ChunkSystems.CHUNK_SIZE);
         int chunkZ = Math.floorDiv(z,ChunkSystems.CHUNK_SIZE);
         markDirty(chunkX,chunkZ);
@@ -215,6 +265,17 @@ public final class VoxelWorld implements Disposable {
         }
         return null;
     }
+
+    @Override public int getBlockId(int x,int y,int z) { return getBlock(x,y,z); }
+
+    @Override public boolean isReplaceable(int x,int y,int z) {
+        int id=getBlock(x,y,z);
+        if(id==0) return true;
+        BlockRegistry.BlockType type=registry.get(id);
+        return type!=null && (type.isFluid() || type.isTransparent());
+    }
+
+    @Override public void setBlockId(int x,int y,int z,int blockId) { setBlock(x,y,z,blockId); }
 
     public void render(ShaderProgram shader) {
         for (List<Mesh> chunkMeshes : meshes.values()) {
@@ -345,5 +406,6 @@ public final class VoxelWorld implements Disposable {
         for (List<Mesh> list:meshes.values()) disposeMeshes(list);
         meshes.clear();
         dirtyChunks.clear();
+        chunkPipeline.close();
     }
 }

@@ -15,5 +15,11 @@ dependencies {
 }
 
 application {
+    applicationName = 'tsi-voxel'
     mainClass = 'com.tsi.voxel.desktop.DesktopLauncher'
+    applicationDefaultJvmArgs = [
+            '-Xms256m',
+            '-Xmx2048m',
+            '-Dfile.encoding=UTF-8'
+    ]
 }
