@@ -27,6 +27,7 @@ import com.tsi.bedrock.sdk.BlockBuildingSystem;
 import com.tsi.bedrock.sdk.BlockStateSystems;
 import com.tsi.bedrock.sdk.BlockEntitySystems;
 import com.tsi.bedrock.sdk.ItemStackSystems;
+import com.tsi.bedrock.sdk.MobPathfinder;
 import com.tsi.bedrock.sdk.CreatureSystems;
 import com.tsi.bedrock.sdk.GameplayModes;
 import com.tsi.bedrock.sdk.ItemCatalog;
@@ -116,6 +117,7 @@ public final class VoxelGame extends ApplicationAdapter {
     private final WorldSystems.WeatherCycle weatherCycle=
             new WorldSystems.WeatherCycle(VoxelWorld.DEFAULT_SEED);
     private final List<CreatureSystems.Creature> mobs=new ArrayList<>();
+    private final Map<CreatureSystems.Creature,MobPathState> mobPaths=new java.util.IdentityHashMap<>();
     private final UUID lanPlayerId=UUID.randomUUID();
     private final UUID lanSessionId=UUID.randomUUID();
     private final LanMultiplayerSystems.PeerDirectory lanPeers=new LanMultiplayerSystems.PeerDirectory(16);
@@ -123,6 +125,14 @@ public final class VoxelGame extends ApplicationAdapter {
     private UUID joiningLanSession;
     private volatile String lanStatus="Local network discovery is not running.";
     private final ExecutorService networkExecutor=Executors.newSingleThreadExecutor();
+
+    private static final class MobPathState {
+        int targetX;
+        int targetZ;
+        float elapsed=1f;
+        int nextNode;
+        List<MobPathfinder.Node> route=java.util.Collections.emptyList();
+    }
 
     private float yaw;
     private float pitch;
@@ -226,6 +236,7 @@ public final class VoxelGame extends ApplicationAdapter {
         inventory.add("tsi:wood",8);
         inventory.add("tsi:stone",8);
         mobs.clear();
+        mobPaths.clear();
 
         int ground=world.getTopSolidY(VoxelWorld.DEFAULT_SPAWN_X,VoxelWorld.DEFAULT_SPAWN_Z);
         camera.position.set(VoxelWorld.DEFAULT_SPAWN_X,ground+2.62f,VoxelWorld.DEFAULT_SPAWN_Z+3f);
@@ -510,16 +521,71 @@ public final class VoxelGame extends ApplicationAdapter {
         Iterator<CreatureSystems.Creature> iterator=mobs.iterator();
         while(iterator.hasNext()) {
             CreatureSystems.Creature mob=iterator.next();
-            if(!mob.isAlive()) { iterator.remove(); continue; }
-            mob.tick(delta,camera.position.x,camera.position.y,camera.position.z);
-            float x=mob.getX();
-            float z=mob.getZ();
-            mob.setPosition(x,world.getTopSolidY(MathUtils.floor(x),MathUtils.floor(z))+1f,z);
+            if(!mob.isAlive()) {
+                iterator.remove();
+                mobPaths.remove(mob);
+                continue;
+            }
+            boolean shouldNavigate=mob.getDefinition().isHostile() || mob.isTamed();
+            if(shouldNavigate) {
+                // Update timers, retaliation and attack cooldowns without using direct steering.
+                mob.tick(delta,mob.getX(),mob.getY(),mob.getZ());
+                followMobPath(mob,delta);
+            } else {
+                mob.tick(delta,camera.position.x,camera.position.y,camera.position.z);
+                float x=mob.getX();
+                float z=mob.getZ();
+                mob.setPosition(x,world.getTopSolidY(MathUtils.floor(x),MathUtils.floor(z))+1f,z);
+            }
             if(!gameMode.isInvulnerable() && mob.canAttackTarget(camera.position.x,camera.position.z)) {
-                stats.damage(mob.getAttackDamage());
+                float rawDamage=mob.getAttackDamage();
+                float mitigation=Math.min(20,equipment.getArmorPoints())*0.04f;
+                float appliedDamage=rawDamage*(1f-mitigation);
+                stats.damage(appliedDamage);
+                equipment.damageArmor(Math.max(1,MathUtils.ceil(appliedDamage/4f)));
                 status=mob.getKind().name()+" attacked you!";
             }
         }
+    }
+
+    private void followMobPath(CreatureSystems.Creature mob,float delta) {
+        int goalX=MathUtils.floor(camera.position.x);
+        int goalZ=MathUtils.floor(camera.position.z);
+        int goalY=world.getTopSolidY(goalX,goalZ)+1;
+        MobPathState state=mobPaths.computeIfAbsent(mob,ignored->new MobPathState());
+        state.elapsed+=delta;
+        boolean newTarget=state.targetX!=goalX || state.targetZ!=goalZ;
+        if(newTarget || state.elapsed>=0.35f
+                || state.nextNode>=state.route.size()) {
+            int startX=MathUtils.floor(mob.getX());
+            int startY=Math.max(VoxelWorld.MIN_Y+1,MathUtils.floor(mob.getY()));
+            int startZ=MathUtils.floor(mob.getZ());
+            state.route=MobPathfinder.findPath((x,feetY,z)->
+                    !world.isSolid(x,feetY,z)
+                    && !world.isSolid(x,feetY+1,z)
+                    && world.isSolid(x,feetY-1,z),
+                    startX,startY,startZ,goalX,goalY,goalZ,512,20);
+            state.targetX=goalX;
+            state.targetZ=goalZ;
+            state.nextNode=0;
+            state.elapsed=0f;
+        }
+        if(state.route.isEmpty() || state.nextNode>=state.route.size()) return;
+        MobPathfinder.Node next=state.route.get(state.nextNode);
+        float targetX=next.x+0.5f;
+        float targetZ=next.z+0.5f;
+        float dx=targetX-mob.getX();
+        float dz=targetZ-mob.getZ();
+        float distance=(float)Math.sqrt(dx*dx+dz*dz);
+        if(distance<0.12f) {
+            state.nextNode++;
+            return;
+        }
+        float step=Math.min(distance,mob.getDefinition().getMovementSpeed()*delta);
+        float x=mob.getX()+dx/Math.max(0.001f,distance)*step;
+        float z=mob.getZ()+dz/Math.max(0.001f,distance)*step;
+        float y=mob.getY()+(next.y-mob.getY())*Math.min(1f,delta*8f);
+        mob.setPosition(x,y,z);
     }
 
     private void renderMobs() {
@@ -1392,6 +1458,7 @@ public final class VoxelGame extends ApplicationAdapter {
         onGround=true;
         fallStartHeight=camera.position.y;
         mobs.clear();
+        mobPaths.clear();
         populateWorldMobs();
         loadWorld();
         loadChestContainers();
