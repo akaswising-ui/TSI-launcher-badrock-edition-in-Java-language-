@@ -31,6 +31,7 @@ import com.tsi.bedrock.sdk.VoxelModLoader;
 import com.tsi.bedrock.sdk.WorldSaveCodec;
 import com.tsi.bedrock.sdk.WorldSystems;
 import com.tsi.bedrock.sdk.WorldMechanics;
+import com.tsi.bedrock.sdk.PlayerEquipment;
 
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -78,6 +79,7 @@ public final class VoxelGame extends ApplicationAdapter {
     private VoxelTextureAtlas textureAtlas;
     private final SurvivalSystems.PlayerStats stats=new SurvivalSystems.PlayerStats();
     private final SurvivalSystems.Inventory inventory=new SurvivalSystems.Inventory();
+    private final PlayerEquipment equipment=new PlayerEquipment();
     private GameplayModes.Session gameMode=new GameplayModes.Session();
     private BedrockGameRules gameRules=BedrockGameRules.standard();
     private long worldSeed=VoxelWorld.DEFAULT_SEED;
@@ -492,7 +494,12 @@ public final class VoxelGame extends ApplicationAdapter {
             float z=mob.getZ();
             mob.setPosition(x,world.getTopSolidY(MathUtils.floor(x),MathUtils.floor(z))+1f,z);
             if(!gameMode.isInvulnerable() && mob.canAttackTarget(camera.position.x,camera.position.z)) {
-                stats.damage(mob.getAttackDamage());
+                float incomingDamage=mob.getAttackDamage()*equipment.damageMultiplier();
+                stats.damage(incomingDamage);
+                for(PlayerEquipment.Slot slot:new PlayerEquipment.Slot[]{PlayerEquipment.Slot.HEAD,
+                        PlayerEquipment.Slot.CHEST,PlayerEquipment.Slot.LEGS,PlayerEquipment.Slot.FEET}) {
+                    equipment.damageEquipped(slot,1);
+                }
                 status=mob.getKind().name()+" attacked you!";
             }
         }
@@ -995,6 +1002,10 @@ public final class VoxelGame extends ApplicationAdapter {
             data.hunger=stats.getHunger();
             data.inventoryIds=inventory.copyItemIds();
             data.inventoryCounts=inventory.copyCounts();
+            data.inventoryStacks=new ArrayList<>(inventory.copyStackSnapshots());
+            data.equipmentStacks=new HashMap<>(equipment.copySnapshots());
+            data.blockStates=new ArrayList<>(world.exportBlockStates());
+            data.blockEntities=new ArrayList<>(world.exportBlockEntities());
             data.selectedSlot=inventory.getSelectedSlot();
             data.totalWorldTicks=worldClock.getTotalTicks();
             data.dimension=activeDimension.name();
@@ -1143,6 +1154,11 @@ public final class VoxelGame extends ApplicationAdapter {
             world.streamAround(MathUtils.floor(camera.position.x),MathUtils.floor(camera.position.z));
             stats.restore(data.health,data.hunger);
             inventory.restore(data.inventoryIds,data.inventoryCounts,data.selectedSlot);
+            if(data.version>=6) {
+                inventory.restoreStackSnapshots(data.inventoryStacks);
+                equipment.restoreSnapshots(data.equipmentStacks);
+                world.restoreWorldData(data.blockStates,data.blockEntities);
+            }
             if (data.version>=2) {
                 worldClock.setTotalTicks(data.totalWorldTicks);
                 weatherCycle.restore(WorldSystems.Weather.valueOf(data.weather),
