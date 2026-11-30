@@ -1,7 +1,6 @@
 package com.tsi.bedrock.sdk;
 
 import org.junit.Test;
-import java.util.Arrays;
 import static org.junit.Assert.*;
 
 public class BlockStateSystemsTest {
@@ -25,7 +24,7 @@ public class BlockStateSystemsTest {
         assertTrue(restored.get(-1,64,2).isWaterlogged());
         assertTrue(restored.get(2,65,2).isFalling());
     }
-    @Test public void boundedFluidSimulationFlowsDownAndSideways() {
+    @Test public void boundedFluidSimulationFlowsDown() {
         BlockStateSystems.Store states=new BlockStateSystems.Store();
         BlockStateSystems.FluidSimulator fluids=new BlockStateSystems.FluidSimulator(0,1,2,states);
         final int[][][] blocks=new int[5][8][5];
@@ -41,8 +40,7 @@ public class BlockStateSystemsTest {
         fluids.schedule(2,5,2);
         fluids.tick(world,1);
         assertEquals(1,blocks[2][4][2]);
-        fluids.tick(world,16);
-        assertTrue(fluids.getPendingUpdates()>=0);
+        assertTrue(fluids.getPendingUpdates()>0);
     }
     @Test(expected=IllegalArgumentException.class)
     public void rejectsOutOfRangeBlockStateAge() {
