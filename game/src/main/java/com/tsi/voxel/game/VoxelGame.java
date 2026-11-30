@@ -1,7 +1,6 @@
 package com.tsi.voxel.game;
 
 import com.badlogic.gdx.Application;
-import com.badlogic.gdx.Application;
 import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
@@ -33,7 +32,10 @@ import com.tsi.bedrock.sdk.WorldSaveCodec;
 import com.tsi.bedrock.sdk.WorldSystems;
 import com.tsi.bedrock.sdk.WorldMechanics;
 
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -135,6 +137,7 @@ public final class VoxelGame extends ApplicationAdapter {
     private String serverStatus="Enter a server URL to check its NetherNet capability.";
     private String pendingServerUrl;
     private boolean networkBusy;
+    private Runnable modImportAction;
 
     @Override public void create() {
         ShaderProgram.pedantic=false;
@@ -159,8 +162,17 @@ public final class VoxelGame extends ApplicationAdapter {
         loadModsAndWorld();
     }
 
+    /** Supplies the platform file-picker action used by the title-screen mod button. */
+    public void setModImportAction(Runnable action) {
+        modImportAction=action;
+    }
+
+    /** Saves the active world before rebuilding the registry and renderer for newly imported mods. */
     public void reloadMods() {
-        if (Gdx.app!=null) Gdx.app.postRunnable(this::loadModsAndWorld);
+        if (Gdx.app!=null) Gdx.app.postRunnable(() -> {
+            if (world!=null && camera!=null) saveWorld(false);
+            loadModsAndWorld();
+        });
     }
 
     private void loadModsAndWorld() {
@@ -173,6 +185,12 @@ public final class VoxelGame extends ApplicationAdapter {
             for (FileHandle file:folder.list(".tmod")) {
                 try (InputStream input=file.read()) {
                     VoxelModLoader.ModDefinition mod=VoxelModLoader.inspect(input,file.name());
+                    java.util.HashSet<String> proposedIds=new java.util.HashSet<>();
+                    for (VoxelModLoader.ModBlock block:mod.getBlocks()) {
+                        if (blocks.getNumericId(block.getId())!=0 || !proposedIds.add(block.getId())) {
+                            throw new IllegalArgumentException("Mod contains a duplicate or already registered block ID: "+block.getId());
+                        }
+                    }
                     for (VoxelModLoader.ModBlock block:mod.getBlocks()) blocks.registerModBlock(block);
                     loadedMods++;
                     Gdx.app.log("TSI Voxel","Loaded mod "+mod.getName());
@@ -835,12 +853,71 @@ public final class VoxelGame extends ApplicationAdapter {
             FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)
                     +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+".json");
             file.parent().mkdirs();
-            file.writeString(WorldSaveCodec.encode(data),false,"UTF-8");
+            writeWorldSaveAtomically(file,WorldSaveCodec.encode(data));
             saveChestContainers();
             saveOffhand();
             if (announce) status="World saved locally";
         } catch (Exception error) {
             status="Save failed: "+error.getMessage();
+        }
+    }
+
+    /**
+     * Writes a verified temporary save, rotates the last valid save to .bak,
+     * then renames the new file into place on the same filesystem.
+     */
+    private void writeWorldSaveAtomically(FileHandle destination,String json) throws IOException {
+        FileHandle temporary=destination.sibling(destination.name()+".tmp");
+        FileHandle backup=destination.sibling(destination.name()+".bak");
+        FileHandle corrupt=destination.sibling(destination.name()+".corrupt-"+System.currentTimeMillis());
+        destination.parent().mkdirs();
+        if(temporary.exists() && !temporary.delete()) {
+            throw new IOException("Could not clear the previous temporary save.");
+        }
+
+        boolean committed=false;
+        boolean previousMoved=false;
+        FileHandle previousLocation=null;
+        try {
+            try(FileOutputStream output=new FileOutputStream(temporary.file())) {
+                output.write(json.getBytes(StandardCharsets.UTF_8));
+                output.flush();
+                output.getFD().sync();
+            }
+            WorldSaveCodec.decode(temporary.readString("UTF-8"));
+
+            if(destination.exists()) {
+                boolean previousIsValid;
+                try {
+                    WorldSaveCodec.decode(destination.readString("UTF-8"));
+                    previousIsValid=true;
+                } catch(Exception invalidPreviousSave) {
+                    previousIsValid=false;
+                }
+                previousLocation=previousIsValid?backup:corrupt;
+                if(previousLocation.exists() && !previousLocation.delete()) {
+                    throw new IOException("Could not rotate the previous save backup.");
+                }
+                if(!destination.file().renameTo(previousLocation.file())) {
+                    throw new IOException("Could not preserve the previous world save.");
+                }
+                previousMoved=true;
+            }
+
+            if(!temporary.file().renameTo(destination.file())) {
+                if(previousMoved && !previousLocation.file().renameTo(destination.file())) {
+                    throw new IOException("Save commit failed and the previous save remains at "
+                            +previousLocation.path());
+                }
+                previousMoved=false;
+                throw new IOException("Could not commit the verified temporary world save.");
+            }
+            committed=true;
+        } finally {
+            if(!committed && temporary.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                temporary.delete();
+            }
         }
     }
 
@@ -852,8 +929,24 @@ public final class VoxelGame extends ApplicationAdapter {
                 FileHandle legacy=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)+".json");
                 if(legacy.exists()) file=legacy;
             }
-            if (!file.exists()) return;
-            WorldSaveCodec.SaveData data=WorldSaveCodec.decode(file.readString("UTF-8"));
+            FileHandle backupFile=file.sibling(file.name()+".bak");
+            if (!file.exists() && !backupFile.exists()) return;
+
+            boolean recoveredFromBackup=false;
+            WorldSaveCodec.SaveData data;
+            try {
+                if(!file.exists()) throw new IOException("Primary world save is missing.");
+                data=WorldSaveCodec.decode(file.readString("UTF-8"));
+            } catch(Exception primarySaveError) {
+                if(!backupFile.exists()) throw primarySaveError;
+                try {
+                    data=WorldSaveCodec.decode(backupFile.readString("UTF-8"));
+                    recoveredFromBackup=true;
+                } catch(Exception backupSaveError) {
+                    primarySaveError.addSuppressed(backupSaveError);
+                    throw primarySaveError;
+                }
+            }
             if (data.version>=2 && !activeDimension.name().equals(data.dimension)) {
                 status="Save belongs to a different dimension";
                 return;
@@ -910,8 +1003,10 @@ public final class VoxelGame extends ApplicationAdapter {
                 mob.restoreHealth(record.health);
                 mobs.add(mob);
             }
-            status=gameMode.isHardcoreWorldLocked()
-                    ?"Hardcore world is permanently locked after death":"World save loaded";
+            status=recoveredFromBackup
+                    ?"Recovered world from the last valid backup save"
+                    :(gameMode.isHardcoreWorldLocked()
+                    ?"Hardcore world is permanently locked after death":"World save loaded");
         } catch (Exception error) {
             status="Save load failed: "+error.getMessage();
         }
@@ -1075,13 +1170,23 @@ public final class VoxelGame extends ApplicationAdapter {
         shapes.begin(ShapeRenderer.ShapeType.Filled);
 
         if(screen==Screen.TITLE) {
+            boolean canImportMods=modImportAction!=null;
             shapes.setColor(0f,0f,0f,0.30f);
             shapes.rect(0f,0f,width,height);
-            JavaUiTheme.drawWindow(shapes,cx-190f,cy-180f,380f,360f);
-            JavaUiTheme.drawButton(shapes,cx-145f,cy+59f,290f,34f,false);
-            JavaUiTheme.drawButton(shapes,cx-145f,cy+13f,290f,34f,false);
-            JavaUiTheme.drawButton(shapes,cx-145f,cy-33f,290f,34f,false);
-            JavaUiTheme.drawButton(shapes,cx-145f,cy-79f,290f,34f,false);
+            JavaUiTheme.drawWindow(shapes,cx-190f,cy-(canImportMods?205f:180f),
+                    380f,canImportMods?410f:360f);
+            if(canImportMods) {
+                JavaUiTheme.drawButton(shapes,cx-145f,cy+70f,290f,34f,false);
+                JavaUiTheme.drawButton(shapes,cx-145f,cy+24f,290f,34f,false);
+                JavaUiTheme.drawButton(shapes,cx-145f,cy-22f,290f,34f,false);
+                JavaUiTheme.drawButton(shapes,cx-145f,cy-68f,290f,34f,false);
+                JavaUiTheme.drawButton(shapes,cx-145f,cy-114f,290f,34f,false);
+            } else {
+                JavaUiTheme.drawButton(shapes,cx-145f,cy+59f,290f,34f,false);
+                JavaUiTheme.drawButton(shapes,cx-145f,cy+13f,290f,34f,false);
+                JavaUiTheme.drawButton(shapes,cx-145f,cy-33f,290f,34f,false);
+                JavaUiTheme.drawButton(shapes,cx-145f,cy-79f,290f,34f,false);
+            }
             shapes.end();
 
             batch.setProjectionMatrix(hudCamera.combined);
@@ -1091,15 +1196,16 @@ public final class VoxelGame extends ApplicationAdapter {
             drawUiTextCentered("TSI VOXEL",cx,cy+145f);
             font.getData().setScale(1f);
             font.setColor(0.12f,0.12f,0.12f,1f);
-            drawUiTextCentered("Singleplayer",cx,cy+80f);
-            drawUiTextCentered("Multiplayer",cx,cy+34f);
-            drawUiTextCentered("Options...",cx,cy-12f);
-            drawUiTextCentered("Quit Game",cx,cy-58f);
+            drawUiTextCentered("Singleplayer",cx,canImportMods?cy+91f:cy+80f);
+            drawUiTextCentered("Multiplayer",cx,canImportMods?cy+45f:cy+34f);
+            drawUiTextCentered("Options...",cx,canImportMods?cy-1f:cy-12f);
+            drawUiTextCentered("Quit Game",cx,canImportMods?cy-47f:cy-58f);
+            if(canImportMods) drawUiTextCentered("Import .TMOD",cx,cy-93f);
             font.getData().setScale(0.72f);
             font.setColor(0.18f,0.18f,0.18f,1f);
-            drawUiTextCentered("Independent voxel sandbox • Java-style interface",cx,cy-125f);
+            drawUiTextCentered("Independent voxel sandbox • Java-style interface",cx,canImportMods?cy-157f:cy-125f);
             font.getData().setScale(0.68f);
-            drawUiTextCentered("Not affiliated with Mojang Studios or Microsoft",cx,cy-151f);
+            drawUiTextCentered("Not affiliated with Mojang Studios or Microsoft",cx,canImportMods?cy-181f:cy-151f);
             font.getData().setScale(1f);
             batch.end();
             return;
@@ -1965,12 +2071,22 @@ public final class VoxelGame extends ApplicationAdapter {
 
             if(screen==Screen.TITLE) {
                 if(x>=cx-150f && x<=cx+150f) {
-                    if(y>=cy+59f && y<=cy+93f) screen=Screen.MODE_SELECT;
-                    else if(y>=cy+13f && y<=cy+47f) openLanScreen();
-                    else if(y>=cy-33f && y<=cy+1f) {
-                        settingsFromTitle=true;
-                        screen=Screen.SETTINGS;
-                    } else if(y>=cy-79f && y<=cy-45f) Gdx.app.exit();
+                    if(modImportAction!=null) {
+                        if(y>=cy+70f && y<=cy+104f) screen=Screen.MODE_SELECT;
+                        else if(y>=cy+24f && y<=cy+58f) openLanScreen();
+                        else if(y>=cy-22f && y<=cy+12f) {
+                            settingsFromTitle=true;
+                            screen=Screen.SETTINGS;
+                        } else if(y>=cy-68f && y<=cy-34f) Gdx.app.exit();
+                        else if(y>=cy-114f && y<=cy-80f) modImportAction.run();
+                    } else {
+                        if(y>=cy+59f && y<=cy+93f) screen=Screen.MODE_SELECT;
+                        else if(y>=cy+13f && y<=cy+47f) openLanScreen();
+                        else if(y>=cy-33f && y<=cy+1f) {
+                            settingsFromTitle=true;
+                            screen=Screen.SETTINGS;
+                        } else if(y>=cy-79f && y<=cy-45f) Gdx.app.exit();
+                    }
                 }
                 return true;
             }
