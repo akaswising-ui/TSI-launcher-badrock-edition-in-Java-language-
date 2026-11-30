@@ -79,3 +79,6 @@ TSI Voxel is an independent voxel sandbox. It does not use Minecraft source code
 The local UDP protocol is a TSI-specific discovery and message format, not Bedrock networking. It is not yet safe for public internet play and does not synchronize the live world. The server metadata probe is not authenticated Bedrock login.
 
 The active game uses deterministic 16×384 streamed chunks (Y=-64..319). Version 5 metadata stores the world seed and a UUID reference to an immutable chunk snapshot; the snapshot stores changed blocks in CRC32-checked binary chunk files under 32×32-chunk region directories. The ±30,000,000 block coordinate safety bound remains. Legacy version 4 JSON saves are read and migrate to the chunk backend on the next successful save. Chunk generation/streaming is still synchronous. This is not exact Bedrock world-generation parity. The Bedrock-style rules catalogue is editable and saved, but only a subset of rules has live gameplay hooks. Full block/entity simulation, Bedrock protocol compatibility and network replication remain separate unfinished projects.
+
+- [x] Persist placed-station fuel ticks and brewing charges with validated world-save records.
+- [ ] Add independent station input/fuel/output slots, active recipe state and tick-by-tick processing progress with a dedicated UI.
