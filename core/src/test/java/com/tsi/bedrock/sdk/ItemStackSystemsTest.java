@@ -37,4 +37,21 @@ public class ItemStackSystemsTest {
         assertNotNull(restored.getArmor(ItemCatalog.ArmorSlot.HEAD));
         assertNotNull(restored.getOffhand());
     }
+    @Test public void inventoryMetadataRoundTripsAndDamagesOneSlot() {
+        SurvivalSystems.Inventory inventory=new SurvivalSystems.Inventory();
+        inventory.add("tsi:diamond_pickaxe",1);
+        ItemStackSystems.InventoryMetadata metadata=new ItemStackSystems.InventoryMetadata();
+        ItemStackSystems.ItemStack pickaxe=metadata.get(inventory,0);
+        pickaxe.setEnchantment(ItemStackSystems.Enchantment.EFFICIENCY,4);
+        pickaxe.setComponent("custom_name","Tunnel Maker");
+        metadata.set(inventory,0,pickaxe);
+        java.util.Map<Integer,ItemStackSystems.StackRecord> records=metadata.toRecords(inventory);
+        SurvivalSystems.Inventory second=new SurvivalSystems.Inventory();
+        second.restore(inventory.copyItemIds(),inventory.copyCounts(),inventory.getSelectedSlot());
+        ItemStackSystems.InventoryMetadata restored=new ItemStackSystems.InventoryMetadata();
+        restored.restore(second,records);
+        assertEquals(4,restored.get(second,0).getEnchantmentLevel(ItemStackSystems.Enchantment.EFFICIENCY));
+        assertFalse(restored.damage(second,0,5));
+        assertEquals(5,restored.get(second,0).getDamage());
+    }
 }
