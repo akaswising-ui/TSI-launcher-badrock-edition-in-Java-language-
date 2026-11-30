@@ -1869,26 +1869,40 @@ public final class VoxelGame extends ApplicationAdapter {
         }
 
         if(screen==Screen.CRAFTING) {
-            shapes.setColor(0f,0f,0f,0.48f); shapes.rect(0f,0f,width,height);
+            shapes.setColor(0f,0f,0f,0.48f);
+            shapes.rect(0f,0f,width,height);
             JavaUiTheme.drawWindow(shapes,cx-390f,cy-240f,780f,480f);
+
             if(activeStation==null) {
-                int grid=craftingGridSize();
-                for(int row=0;row<grid;row++) for(int col=0;col<grid;col++) {
-                    JavaUiTheme.drawSlot(shapes,cx-330f+col*42f,cy+76f-row*42f,36f,false);
+                for(int row=0;row<manualGridSize;row++) for(int col=0;col<manualGridSize;col++) {
+                    int slot=row*manualGridSize+col;
+                    JavaUiTheme.drawSlot(shapes,cx-330f+col*42f,cy+76f-row*42f,36f,
+                            slot==selectedManualCraftingSlot);
                 }
                 JavaUiTheme.drawSlot(shapes,cx-188f,cy+34f,36f,false);
                 shapes.setColor(0.20f,0.20f,0.20f,1f);
                 shapes.rect(cx-235f,cy+49f,26f,2f);
                 shapes.rect(cx-214f,cy+38f,2f,24f);
             } else {
-                JavaUiTheme.drawSlot(shapes,cx-320f,cy+58f,40f,false);
-                JavaUiTheme.drawSlot(shapes,cx-320f,cy-10f,40f,false);
-                JavaUiTheme.drawSlot(shapes,cx-205f,cy+24f,40f,false);
-                JavaUiTheme.drawSeparator(shapes,cx-350f,cy-48f,280f);
+                for(int row=0;row<2;row++) for(int col=0;col<3;col++) {
+                    int slot=row*3+col;
+                    JavaUiTheme.drawSlot(shapes,cx-340f+col*42f,cy+58f-row*42f,36f,
+                            slot==selectedStationSlot);
+                }
+                JavaUiTheme.drawSlot(shapes,cx-340f,cy-36f,36f,selectedStationSlot==6);
+                JavaUiTheme.drawSlot(shapes,cx-220f,cy+24f,40f,false);
+                JavaUiTheme.drawSlot(shapes,cx-220f,cy-28f,40f,false);
+                JavaUiTheme.drawSeparator(shapes,cx-350f,cy-50f,250f);
             }
+
+            JavaUiTheme.drawSeparator(shapes,cx-350f,cy-60f,345f);
+            for(int row=0;row<4;row++) for(int col=0;col<9;col++) {
+                JavaUiTheme.drawSlot(shapes,cx-350f+col*38f,cy-72f-row*38f,32f,
+                        row==3 && col==inventory.getSelectedSlot());
+            }
+
             JavaUiTheme.drawButton(shapes,cx+36f,cy+155f,300f,28f,false);
-            List<?> recipes=activeStation==null
-                    ?craftingRecipesForUi():stationRecipesForUi();
+            List<?> recipes=activeStation==null?craftingRecipesForUi():stationRecipesForUi();
             int pageSize=7;
             int pages=Math.max(1,(recipes.size()+pageSize-1)/pageSize);
             craftingPage=MathUtils.clamp(craftingPage,0,pages-1);
@@ -1898,10 +1912,10 @@ public final class VoxelGame extends ApplicationAdapter {
                 boolean ready;
                 if(activeStation==null) {
                     CraftingSystem.Recipe recipe=(CraftingSystem.Recipe)recipes.get(index);
-                    ready=crafting.canCraft(inventory,recipe.getOutputId(),craftingGridSize());
+                    ready=crafting.canCraft(inventory,recipe.getOutputId(),manualGridSize);
                 } else {
                     StationRecipeSystem.Recipe recipe=(StationRecipeSystem.Recipe)recipes.get(index);
-                    ready=stationRecipes.canProcess(activeStationSession,inventory,recipe.getOutputId());
+                    ready=activeStationEntity!=null && activeStationEntity.canStart(recipe);
                 }
                 JavaUiTheme.drawButton(shapes,cx+36f,cy+107f-row*39f,300f,31f,ready);
             }
@@ -1909,23 +1923,62 @@ public final class VoxelGame extends ApplicationAdapter {
             JavaUiTheme.drawButton(shapes,cx+210f,cy-195f,120f,30f,false);
             shapes.end();
 
-            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
-            font.setColor(0.12f,0.12f,0.12f,1f); font.getData().setScale(1.10f);
+            batch.setProjectionMatrix(hudCamera.combined);
+            batch.begin();
+            font.setColor(0.12f,0.12f,0.12f,1f);
+            font.getData().setScale(1.10f);
             String craftingTitle=activeStation==null
-                    ?(craftingGridSize()==3?"Crafting Table":"Crafting")
+                    ?(manualGridSize==3?"Crafting Table":"Crafting")
                     :activeStation.name().replace('_',' ');
             drawUiTextCentered(craftingTitle,cx,cy+205f);
             font.getData().setScale(0.73f);
             if(activeStation==null) {
-                drawUiTextCentered(craftingGridSize()==3?"3 × 3 Crafting Grid":"2 × 2 Crafting Grid",
+                drawUiTextCentered(manualGridSize==3?"3 × 3 Manual Crafting Grid":"2 × 2 Manual Crafting Grid",
                         cx-265f,cy+118f);
+                drawUiTextCentered("Tap a grid slot, then an inventory stack",cx-170f,cy-56f);
+                for(int row=0;row<manualGridSize;row++) for(int col=0;col<manualGridSize;col++) {
+                    CraftingSystem.Stack stack=manualCraftingGrid.get(row*manualGridSize+col);
+                    if(stack!=null) drawUiItem(stack.getItemId(),stack.getCount(),
+                            cx-330f+col*42f,cy+76f-row*42f,36f);
+                }
+                CraftingSystem.Match match=crafting.findMatch(manualCraftingGrid,
+                        manualGridSize==2?CraftingSystem.INVENTORY_STATION:CraftingSystem.TABLE_STATION);
+                if(match!=null) drawUiItem(match.getRecipe().getOutputId(),
+                        match.getRecipe().getOutputCount(),cx-188f,cy+34f,36f);
             } else {
-                drawUiTextCentered("Auto-input from your inventory",cx-205f,cy+113f);
-                font.draw(batch,"Fuel ticks: "+activeStationSession.getRemainingFuelTicks(),
-                        cx-350f,cy-65f);
-                font.draw(batch,"Brew charges: "+activeStationSession.getBrewingCharges(),
-                        cx-350f,cy-86f);
+                drawUiTextCentered("Block-entity inputs • fuel • output",cx-220f,cy+113f);
+                if(activeStationEntity!=null) {
+                    for(int slot=0;slot<6;slot++) {
+                        int row=slot/3,col=slot%3;
+                        ItemStackSystems.ItemStack stack=activeStationEntity.getSlot(slot);
+                        if(stack!=null) drawUiItem(stack.getItemId(),stack.getCount(),
+                                cx-340f+col*42f,cy+58f-row*42f,36f);
+                    }
+                    ItemStackSystems.ItemStack fuel=activeStationEntity.getSlot(6);
+                    ItemStackSystems.ItemStack output=activeStationEntity.getSlot(7);
+                    ItemStackSystems.ItemStack byproduct=activeStationEntity.getSlot(8);
+                    if(fuel!=null) drawUiItem(fuel.getItemId(),fuel.getCount(),cx-340f,cy-36f,36f);
+                    if(output!=null) drawUiItem(output.getItemId(),output.getCount(),cx-220f,cy+24f,40f);
+                    if(byproduct!=null) drawUiItem(byproduct.getItemId(),byproduct.getCount(),cx-220f,cy-28f,40f);
+                    font.getData().setScale(0.66f);
+                    font.draw(batch,"Progress "+activeStationEntity.getProgressTicks()
+                            +" / "+activeStationEntity.getTotalProgressTicks(),cx-350f,cy-62f);
+                    font.draw(batch,"Fuel "+activeStationEntity.getRemainingFuelTicks()
+                            +"  Charges "+activeStationEntity.getBrewingCharges(),cx-350f,cy-82f);
+                }
             }
+
+            font.setColor(0.12f,0.12f,0.12f,1f);
+            font.getData().setScale(0.68f);
+            drawUiTextCentered("Player Inventory",cx-175f,cy-62f);
+            for(int display=0;display<36;display++) {
+                int col=display%9,row=display/9;
+                int model=inventoryModelSlot(display);
+                String id=inventory.getItemId(model);
+                if(id!=null) drawUiItem(id,inventory.getCount(model),
+                        cx-350f+col*38f,cy-72f-row*38f,32f);
+            }
+
             drawUiTextCentered("Recipe Book",cx+185f,cy+190f);
             font.setColor(0.18f,0.18f,0.18f,1f);
             font.getData().setScale(0.67f);
@@ -1939,11 +1992,11 @@ public final class VoxelGame extends ApplicationAdapter {
                 if(activeStation==null) {
                     CraftingSystem.Recipe recipe=(CraftingSystem.Recipe)recipes.get(index);
                     output=recipe.getOutputId(); count=recipe.getOutputCount();
-                    ready=crafting.canCraft(inventory,output,craftingGridSize());
+                    ready=crafting.canCraft(inventory,output,manualGridSize);
                 } else {
                     StationRecipeSystem.Recipe recipe=(StationRecipeSystem.Recipe)recipes.get(index);
                     output=recipe.getOutputId(); count=recipe.getOutputCount();
-                    ready=stationRecipes.canProcess(activeStationSession,inventory,output);
+                    ready=activeStationEntity!=null && activeStationEntity.canStart(recipe);
                 }
                 float rowY=cy+119f-row*39f;
                 font.setColor(ready?0.12f:0.42f,ready?0.20f:0.16f,ready?0.12f:0.16f,1f);
@@ -1958,7 +2011,6 @@ public final class VoxelGame extends ApplicationAdapter {
             batch.end();
             return;
         }
-
         shapes.setColor(0f,0f,0f,0.48f); shapes.rect(0f,0f,width,height);
         if(screen==Screen.PAUSE) {
             JavaUiTheme.drawWindow(shapes,cx-275f,cy-190f,550f,380f);
