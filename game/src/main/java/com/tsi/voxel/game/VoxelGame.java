@@ -19,6 +19,7 @@ import com.badlogic.gdx.math.Vector3;
 import com.tsi.bedrock.sdk.SurvivalSystems;
 import com.tsi.bedrock.sdk.BedrockGameRules;
 import com.tsi.bedrock.sdk.ChunkSystems;
+import com.tsi.bedrock.sdk.ChunkRegionStorage;
 import com.tsi.bedrock.sdk.CraftingSystem;
 import com.tsi.bedrock.sdk.StationRecipeSystem;
 import com.tsi.bedrock.sdk.BlockBuildingSystem;
@@ -976,9 +977,6 @@ public final class VoxelGame extends ApplicationAdapter {
         try {
             WorldSaveCodec.SaveData data=new WorldSaveCodec.SaveData();
             data.worldSeed=worldSeed;
-            for(ChunkSystems.BlockEdit edit:world.exportChunkEdits()) {
-                data.chunkEdits.add(new WorldSaveCodec.ChunkEditRecord(edit.x,edit.y,edit.z,edit.blockId));
-            }
             data.booleanGameRules=new HashMap<>(gameRules.copyBooleanValues());
             data.integerGameRules=new HashMap<>(gameRules.copyIntegerValues());
             data.playerWaypoints=gameRules.getPlayerWaypoints();
@@ -1005,7 +1003,15 @@ public final class VoxelGame extends ApplicationAdapter {
             FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)
                     +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+".json");
             file.parent().mkdirs();
-            writeWorldSaveAtomically(file,WorldSaveCodec.encode(data));
+            String snapshotId=UUID.randomUUID().toString();
+            data.externalChunkStorage=true;
+            data.chunkStorageId=snapshotId;
+            data.chunkEdits.clear();
+            String encodedMetadata=WorldSaveCodec.encode(data);
+            FileHandle chunkStorage=file.sibling(file.name()+".chunks");
+            ChunkRegionStorage.writeSnapshot(chunkStorage.file(),snapshotId,world.exportChunkEdits());
+            writeWorldSaveAtomically(file,encodedMetadata);
+            pruneChunkStorageSnapshots(file);
             boolean chestSaved=saveChestContainers();
             boolean offhandSaved=saveOffhand();
             if(!chestSaved || !offhandSaved) {
@@ -1078,6 +1084,26 @@ public final class VoxelGame extends ApplicationAdapter {
         }
     }
 
+    /** Retains immutable snapshots referenced by the primary save and its last-valid backup. */
+    private void pruneChunkStorageSnapshots(FileHandle saveFile) {
+        try {
+            java.util.Set<String> retained=new java.util.HashSet<>();
+            if(saveFile.exists()) {
+                WorldSaveCodec.SaveData primary=WorldSaveCodec.decode(saveFile.readString("UTF-8"));
+                if(primary.version>=5 && primary.externalChunkStorage) retained.add(primary.chunkStorageId);
+            }
+            FileHandle backup=saveFile.sibling(saveFile.name()+".bak");
+            if(backup.exists()) {
+                WorldSaveCodec.SaveData previous=WorldSaveCodec.decode(backup.readString("UTF-8"));
+                if(previous.version>=5 && previous.externalChunkStorage) retained.add(previous.chunkStorageId);
+            }
+            ChunkRegionStorage.pruneSnapshots(
+                    saveFile.sibling(saveFile.name()+".chunks").file(),retained);
+        } catch(Exception error) {
+            if(Gdx.app!=null) Gdx.app.error("TSI Voxel","Old chunk snapshot cleanup was skipped",error);
+        }
+    }
+
     private void loadWorld() {
         try {
             FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)
@@ -1112,9 +1138,15 @@ public final class VoxelGame extends ApplicationAdapter {
                 if(world!=null) world.dispose();
                 worldSeed=data.worldSeed;
                 world=new VoxelWorld(blocks,activeDimension,worldSeed);
-                List<ChunkSystems.BlockEdit> edits=new ArrayList<>();
-                for(WorldSaveCodec.ChunkEditRecord edit:data.chunkEdits) {
-                    edits.add(new ChunkSystems.BlockEdit(edit.x,edit.y,edit.z,edit.blockId));
+                List<ChunkSystems.BlockEdit> edits;
+                if(data.version>=5 && data.externalChunkStorage) {
+                    FileHandle chunkStorage=file.sibling(file.name()+".chunks");
+                    edits=ChunkRegionStorage.readSnapshot(chunkStorage.file(),data.chunkStorageId);
+                } else {
+                    edits=new ArrayList<>();
+                    for(WorldSaveCodec.ChunkEditRecord edit:data.chunkEdits) {
+                        edits.add(new ChunkSystems.BlockEdit(edit.x,edit.y,edit.z,edit.blockId));
+                    }
                 }
                 world.restoreChunkEdits(edits);
                 gameRules.restore(data.booleanGameRules,data.integerGameRules,data.playerWaypoints);
