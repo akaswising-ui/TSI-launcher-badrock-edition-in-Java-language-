@@ -11,6 +11,7 @@ import com.badlogic.gdx.utils.Disposable;
 import com.badlogic.gdx.utils.FloatArray;
 import com.badlogic.gdx.utils.ShortArray;
 import com.tsi.bedrock.sdk.ChunkSystems;
+import com.tsi.bedrock.sdk.ChunkRegionStorage;
 import com.tsi.bedrock.sdk.WorldSystems;
 
 import java.util.ArrayList;
@@ -21,6 +22,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.io.File;
+import java.io.IOException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 
 /**
  * Chunk-backed voxel world. Terrain is generated from a stable seed; only player
@@ -70,6 +78,10 @@ public final class VoxelWorld implements Disposable {
     private final ChunkSystems.ChunkManager chunkManager;
     private final Map<ChunkSystems.ChunkPos, List<Mesh>> meshes = new LinkedHashMap<>();
     private final Set<ChunkSystems.ChunkPos> dirtyChunks = new HashSet<>();
+    private final ExecutorService generationWorkers;
+    private final Set<ChunkSystems.ChunkPos> pendingGeneration = ConcurrentHashMap.newKeySet();
+    private final ConcurrentLinkedQueue<ChunkSystems.Chunk> completedGeneration = new ConcurrentLinkedQueue<>();
+    private volatile boolean disposed;
     private int streamedChunkX = Integer.MIN_VALUE;
     private int streamedChunkZ = Integer.MIN_VALUE;
 
@@ -90,6 +102,12 @@ public final class VoxelWorld implements Disposable {
         this.seed = seed;
         this.generator = new ChunkSystems.Generator(seed, dimension, registry::getNumericId);
         this.chunkManager = new ChunkSystems.ChunkManager(generator, STREAM_RADIUS);
+        ThreadFactory factory=task -> {
+            Thread thread=new Thread(task,"tsi-chunk-generator");
+            thread.setDaemon(true);
+            return thread;
+        };
+        this.generationWorkers=Executors.newFixedThreadPool(2,factory);
         streamAround(DEFAULT_SPAWN_X, DEFAULT_SPAWN_Z);
     }
 
@@ -97,31 +115,101 @@ public final class VoxelWorld implements Disposable {
     public long getSeed() { return seed; }
     public int getLoadedChunkCount() { return chunkManager.getLoadedChunkCount(); }
 
-    /** Loads chunks around the player and disposes meshes that leave the stream window. */
+    /**
+     * Keeps the center chunk ready for collision and schedules the surrounding
+     * 5x5 area on two daemon workers. Completed CPU chunks are installed and meshed
+     * on the render thread, so OpenGL objects are never created by worker threads.
+     */
     public void streamAround(int blockX, int blockZ) {
-        ChunkSystems.ChunkPos center = ChunkSystems.ChunkPos.fromBlock(blockX, blockZ);
-        if (center.x == streamedChunkX && center.z == streamedChunkZ) return;
-        streamedChunkX = center.x;
-        streamedChunkZ = center.z;
-        Set<ChunkSystems.ChunkPos> previouslyLoaded = new HashSet<>();
-        for (ChunkSystems.Chunk chunk : chunkManager.getLoadedChunks()) {
+        if(disposed) return;
+        drainCompletedGeneration();
+        ChunkSystems.ChunkPos center=ChunkSystems.ChunkPos.fromBlock(blockX,blockZ);
+        boolean moved=center.x!=streamedChunkX || center.z!=streamedChunkZ;
+        if(!moved) return;
+        streamedChunkX=center.x;
+        streamedChunkZ=center.z;
+
+        Set<ChunkSystems.ChunkPos> previouslyLoaded=new HashSet<>();
+        for(ChunkSystems.Chunk chunk:chunkManager.getLoadedChunks()) {
             previouslyLoaded.add(chunk.getPosition());
         }
-        chunkManager.streamAround(blockX, blockZ);
-        for (ChunkSystems.Chunk chunk : chunkManager.getLoadedChunks()) {
-            ChunkSystems.ChunkPos position = chunk.getPosition();
-            if (previouslyLoaded.contains(position)) continue;
-            ChunkSystems.ChunkPos[] neighbors = {
+        // The center is generated synchronously to avoid a collision hole at the player.
+        chunkManager.getChunk(center);
+        chunkManager.unloadOutside(center,STREAM_RADIUS+1);
+
+        for(int dx=-STREAM_RADIUS;dx<=STREAM_RADIUS;dx++) {
+            for(int dz=-STREAM_RADIUS;dz<=STREAM_RADIUS;dz++) {
+                ChunkSystems.ChunkPos position=new ChunkSystems.ChunkPos(center.x+dx,center.z+dz);
+                if(position.equals(center) || chunkManager.isLoaded(position)
+                        || !pendingGeneration.add(position)) continue;
+                generationWorkers.submit(() -> {
+                    try {
+                        ChunkSystems.Chunk generated=generator.generate(position);
+                        if(!disposed) completedGeneration.add(generated);
+                    } finally {
+                        if(disposed) pendingGeneration.remove(position);
+                    }
+                });
+            }
+        }
+        markNewChunkNeighbors(previouslyLoaded,center);
+        drainCompletedGeneration();
+        refreshMeshes();
+    }
+
+    /** Number of chunks whose terrain generation is currently queued or running. */
+    public int getPendingChunkGenerationCount() { return pendingGeneration.size(); }
+
+    private void drainCompletedGeneration() {
+        boolean installedAny=false;
+        ChunkSystems.Chunk generated;
+        while((generated=completedGeneration.poll())!=null) {
+            ChunkSystems.ChunkPos position=generated.getPosition();
+            pendingGeneration.remove(position);
+            if(disposed || Math.abs(position.x-streamedChunkX)>STREAM_RADIUS+1
+                    || Math.abs(position.z-streamedChunkZ)>STREAM_RADIUS+1) continue;
+            if(chunkManager.installGeneratedChunk(generated)) {
+                dirtyChunks.add(position);
+                ChunkSystems.ChunkPos[] neighbors={
+                        new ChunkSystems.ChunkPos(position.x-1,position.z),
+                        new ChunkSystems.ChunkPos(position.x+1,position.z),
+                        new ChunkSystems.ChunkPos(position.x,position.z-1),
+                        new ChunkSystems.ChunkPos(position.x,position.z+1)
+                };
+                for(ChunkSystems.ChunkPos neighbor:neighbors) {
+                    if(chunkManager.isLoaded(neighbor)) dirtyChunks.add(neighbor);
+                }
+                installedAny=true;
+            }
+        }
+        if(installedAny) refreshMeshes();
+    }
+
+    private void markNewChunkNeighbors(Set<ChunkSystems.ChunkPos> previous,
+                                       ChunkSystems.ChunkPos center) {
+        for(ChunkSystems.Chunk chunk:chunkManager.getLoadedChunks()) {
+            ChunkSystems.ChunkPos position=chunk.getPosition();
+            if(previous.contains(position)) continue;
+            ChunkSystems.ChunkPos[] neighbors={
                     new ChunkSystems.ChunkPos(position.x-1,position.z),
                     new ChunkSystems.ChunkPos(position.x+1,position.z),
                     new ChunkSystems.ChunkPos(position.x,position.z-1),
                     new ChunkSystems.ChunkPos(position.x,position.z+1)
             };
-            for (ChunkSystems.ChunkPos neighbor : neighbors) {
-                if (previouslyLoaded.contains(neighbor)) dirtyChunks.add(neighbor);
+            for(ChunkSystems.ChunkPos neighbor:neighbors) {
+                if(previous.contains(neighbor)) dirtyChunks.add(neighbor);
             }
         }
-        refreshMeshes();
+    }
+
+    /** Persists all sparse edits into compressed per-region files. */
+    public String saveRegionEdits(File worldDirectory) throws IOException {
+        return ChunkRegionStorage.save(worldDirectory,exportChunkEdits());
+    }
+
+    /** Restores sparse edits from the last committed region snapshot. */
+    public void restoreRegionEdits(File worldDirectory) throws IOException {
+        restoreChunkEdits(ChunkRegionStorage.load(worldDirectory));
     }
 
     public int getBlock(int x,int y,int z) {
@@ -217,6 +305,7 @@ public final class VoxelWorld implements Disposable {
     }
 
     public void render(ShaderProgram shader) {
+        drainCompletedGeneration();
         for (List<Mesh> chunkMeshes : meshes.values()) {
             for (Mesh mesh : chunkMeshes) mesh.render(shader,GL20.GL_TRIANGLES);
         }
@@ -342,6 +431,10 @@ public final class VoxelWorld implements Disposable {
     }
 
     @Override public void dispose() {
+        disposed=true;
+        generationWorkers.shutdownNow();
+        pendingGeneration.clear();
+        completedGeneration.clear();
         for (List<Mesh> list:meshes.values()) disposeMeshes(list);
         meshes.clear();
         dirtyChunks.clear();
