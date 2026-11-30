@@ -33,8 +33,11 @@ public final class ItemStackData {
     }
 
     public static ItemStackData plain(String itemId,int count) {
-        int max=ItemCatalog.standard().getMaxStack(itemId);
-        return new ItemStackData(itemId,count,max,0,0,
+        ItemCatalog.ItemDefinition definition=ItemCatalog.standard().get(itemId);
+        int max=definition==null?64:definition.getMaxStack();
+        int durability=definition==null?0:definition.getDurability();
+        if(durability>0) max=1;
+        return new ItemStackData(itemId,count,max,0,durability,
                 Collections.emptyMap(),Collections.emptyMap());
     }
 
@@ -79,7 +82,7 @@ public final class ItemStackData {
         int effective=amount;
         if(unbreaking>0) effective=Math.max(0,amount/(unbreaking+1));
         if(effective==0) return false;
-        damage=Math.min(maxDamage,damage+effective);
+        damage=(int)Math.min((long)maxDamage,(long)damage+effective);
         return damage>=maxDamage;
     }
 
