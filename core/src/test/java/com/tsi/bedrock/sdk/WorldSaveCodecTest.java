@@ -103,6 +103,7 @@ public class WorldSaveCodecTest {
     @Test
     public void versionFourPersistsWorldSeedSparseEditsAndBedrockRules() throws Exception {
         WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.version = 4;
         data.worldSeed = 987654321L;
         data.playerX = -34.5f;
         data.playerY = 80f;
@@ -122,6 +123,27 @@ public class WorldSaveCodecTest {
         assertTrue(decoded.booleanGameRules.get("showcoordinates"));
         assertEquals(Integer.valueOf(12), decoded.integerGameRules.get("randomtickspeed"));
         assertEquals("off", decoded.playerWaypoints);
+    }
+
+    @Test
+    public void versionFiveStoresOnlyExternalChunkSnapshotReference() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.externalChunkStorage = true;
+        data.chunkStorageId = "12345678-1234-1234-1234-123456789abc";
+        data.chunkEdits.clear();
+        WorldSaveCodec.SaveData decoded = WorldSaveCodec.decode(WorldSaveCodec.encode(data));
+        assertEquals(5, decoded.version);
+        assertTrue(decoded.externalChunkStorage);
+        assertEquals(data.chunkStorageId, decoded.chunkStorageId);
+        assertTrue(decoded.chunkEdits.isEmpty());
+    }
+
+    @Test(expected = java.io.IOException.class)
+    public void versionFiveRequiresAValidSnapshotIdentifier() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.externalChunkStorage = true;
+        data.chunkStorageId = "../invalid";
+        WorldSaveCodec.encode(data);
     }
 
     @Test(expected = java.io.IOException.class)
