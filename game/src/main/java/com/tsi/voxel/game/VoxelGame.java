@@ -917,6 +917,7 @@ public final class VoxelGame extends ApplicationAdapter {
             status="Save failed: "+error.getMessage();
             return false;
         }
+    }
 
     /**
      * Writes a verified temporary save, rotates the last valid save to .bak,
