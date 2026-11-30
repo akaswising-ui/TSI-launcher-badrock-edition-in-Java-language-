@@ -223,12 +223,17 @@ public final class StationRecipeSystem {
      * @return number of completed recipes during this tick call
      */
     public int tickSlots(StationSession session,int ticks) {
-        if(session==null || ticks<1 || ticks>200000) {
-            throw new IllegalArgumentException("Station session and tick count are required.");
+        return tickSlots(session,null,ticks);
+    }
+
+    public int tickSlots(StationSession session,String requestedOutputId,int ticks) {
+        if(session==null || ticks<1 || ticks>200000
+                || (requestedOutputId!=null && !requestedOutputId.matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))) {
+            throw new IllegalArgumentException("Station session, recipe ID and tick count are required.");
         }
         int completed=0;
         for(int step=0;step<ticks;step++) {
-            Recipe recipe=findSlotRecipe(session);
+            Recipe recipe=findSlotRecipe(session,requestedOutputId);
             if(recipe==null) {
                 session.progressTicks=0;
                 session.activeRecipeId=null;
@@ -270,8 +275,9 @@ public final class StationRecipeSystem {
         return 0f;
     }
 
-    private Recipe findSlotRecipe(StationSession session) {
+    private Recipe findSlotRecipe(StationSession session,String requestedOutputId) {
         for(Recipe recipe:recipes.get(session.station)) {
+            if(requestedOutputId!=null && !requestedOutputId.equals(recipe.outputId)) continue;
             if(!hasSlotIngredients(session,recipe) || !canFitSlotOutput(session,recipe)) continue;
             return recipe;
         }
