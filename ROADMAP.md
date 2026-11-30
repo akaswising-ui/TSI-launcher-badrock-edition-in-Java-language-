@@ -1,6 +1,6 @@
 # TSI Voxel roadmap
 
-## Implemented in development version 0.6.4
+## Implemented in development version 0.6.5
 
 - [x] Five selectable modes: Survival, Creative, Hardcore, Adventure and Spectator.
 - [x] Mode-specific movement, flight, damage, hunger, block-break and block-placement rules.
@@ -35,6 +35,11 @@
 - [x] LAN UDP discovery, versioned packet codec, peer expiry and discovery/join/welcome handshake.
 - [x] Resource pack manifest registry, safe asset path validation and player-skin PNG dimension validation.
 - [x] Tests for block count/registry, game modes, mobs, redstone, LAN packets, community content, save compatibility and world generation.
+- [x] Java Edition-inspired title/menu, inventory, HUD, pause, chest, crafting and workstation presentation with desktop and Android input paths.
+- [x] Android title-screen `.tmod` import with provider display-name lookup, an 8 MiB copy limit, archive validation, same-directory staging and preservation of the previous working archive.
+- [x] Mod reload saves the active world before rebuilding the block registry and renderer; a mod with a colliding block ID is rejected before any of its blocks are registered.
+- [x] World JSON saves are written to a synced and validated temporary file, retain the last valid backup, and can recover from a missing or invalid primary save.
+- [x] Chunk edit restoration now indexes edits by chunk instead of scanning every saved edit for each newly generated chunk.
 
 ## Still incomplete
 
