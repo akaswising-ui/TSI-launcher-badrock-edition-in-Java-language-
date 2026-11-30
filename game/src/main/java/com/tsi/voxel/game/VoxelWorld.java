@@ -146,6 +146,8 @@ public final class VoxelWorld implements Disposable {
                     try {
                         ChunkSystems.Chunk generated=generator.generate(position);
                         if(!disposed) completedGeneration.add(generated);
+                    } catch(RuntimeException generationFailure) {
+                        pendingGeneration.remove(position);
                     } finally {
                         if(disposed) pendingGeneration.remove(position);
                     }
