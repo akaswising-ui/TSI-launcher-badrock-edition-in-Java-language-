@@ -426,16 +426,29 @@ public final class ChunkRegionStorage {
 
     private static String parseManifest(File file) throws IOException {
         if (file.length()>1024) throw new IOException("Region manifest is too large.");
-        String[] lines=new String(java.nio.file.Files.readAllBytes(file.toPath()),
-                StandardCharsets.UTF_8).split("\\r?\\n");
-        if (lines.length<4 || !"TSIM".equals(lines[0])
-                || Integer.parseInt(lines[1])!=MANIFEST_VERSION
-                || !lines[2].matches("snapshot-[a-z0-9-]{1,80}")) {
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        try (FileInputStream input=new FileInputStream(file)) {
+            byte[] buffer=new byte[256];
+            int count;
+            while ((count=input.read(buffer))!=-1) {
+                if (bytes.size()+count>1024) throw new IOException("Region manifest is too large.");
+                bytes.write(buffer,0,count);
+            }
+        }
+        String[] lines=new String(bytes.toByteArray(),StandardCharsets.UTF_8).split("\\r?\\n");
+        if (lines.length<4 || !"TSIM".equals(lines[0])) {
             throw new IOException("Region manifest is invalid.");
         }
-        int regions;
-        try { regions=Integer.parseInt(lines[3]); }
-        catch (NumberFormatException error) { throw new IOException("Region manifest count is invalid.",error); }
+        int version,regions;
+        try {
+            version=Integer.parseInt(lines[1]);
+            regions=Integer.parseInt(lines[3]);
+        } catch (NumberFormatException error) {
+            throw new IOException("Region manifest contains an invalid number.",error);
+        }
+        if (version!=MANIFEST_VERSION || !lines[2].matches("snapshot-[a-z0-9-]{1,80}")) {
+            throw new IOException("Region manifest is invalid.");
+        }
         if (regions<0 || regions>100_000) throw new IOException("Region manifest count is invalid.");
         return lines[2];
     }
