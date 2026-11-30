@@ -10,7 +10,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -243,7 +242,16 @@ public final class ChunkRegionStorage {
                 || fileLength > HEADER_BYTES + (long) MAX_PAYLOAD_BYTES) {
             throw new IOException("Chunk file has an invalid size: " + file.getName());
         }
-        byte[] all = Files.readAllBytes(file.toPath());
+        byte[] all = new byte[(int) fileLength];
+        try (FileInputStream source = new FileInputStream(file)) {
+            int offset = 0;
+            while (offset < all.length) {
+                int count = source.read(all, offset, all.length - offset);
+                if (count < 0) throw new IOException("Chunk file is truncated: " + file.getName());
+                offset += count;
+            }
+            if (source.read() != -1) throw new IOException("Chunk file grew while being read.");
+        }
         try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(all))) {
             if (input.readInt() != MAGIC) throw new IOException("Chunk file magic is invalid.");
             if (input.readUnsignedShort() != FORMAT_VERSION) {
