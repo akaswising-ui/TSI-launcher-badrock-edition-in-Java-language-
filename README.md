@@ -4,9 +4,9 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 ## Development build
 
-- App version: **0.6.5**
+- App version: **0.6.6**
 - Java 17 + LibGDX renderer
-- Android debug APK and desktop developer JAR
+- Android debug APK, desktop JVM launcher and desktop developer JAR
 - Android ABIs: arm64-v8a and armeabi-v7a
 - Runtime-generated 2048-slot atlas; each registered block receives its own 16×16 procedural texture
 
@@ -43,7 +43,7 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 - Persistent day/night clock and seeded clear/rain/thunder weather.
 - Chunk-backed world at 16×16 blocks per chunk and Y=-64..319, generated deterministically from a saved world seed across positive and negative coordinates.
 - Player movement streams a 5×5 chunk area around the player; chunk meshes are created and disposed as the player explores.
-- Version 4 saves store the seed and sparse block edits rather than serializing every generated terrain block. Legacy version 1-3 finite-world saves are imported into the new chunk world.
+- Version 5 saves store player/environment metadata in JSON and sparse block edits in immutable, CRC32-checked chunk files grouped under 32×32-chunk region directories. Legacy version 1-4 saves are imported or migrated on load/save.
 - Separate saves by dimension and game mode, including player position, inventory, environment, mobs and gamerule settings.
 - Java-style World Rules screen exposing the TSI gamerule catalogue with 32 boolean rules, 5 integer rules and the player-waypoint setting.
 
@@ -86,9 +86,9 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 This is an expanded prototype, not a complete Minecraft replacement.
 
-- The active game now uses the chunk generator for rendering, collision, raycasting, block edits, movement streaming and version 4 sparse saves. The generated coordinate range is bounded by the game's ±30,000,000 block safety limit; this is not a claim of exact Bedrock world-generation parity.
+- The active game uses deterministic chunk generation for rendering, collision, raycasting, block edits and movement streaming. Version 5 world saves point to immutable binary chunk snapshots; the metadata JSON no longer embeds the block-edit list. The generated coordinate range is bounded by the game's ±30,000,000 block safety limit; this is not a claim of exact Bedrock world-generation parity.
 - Chunk generation uses deterministic local terrain and structure templates. Cross-chunk structure placement, lighting propagation, full biome decoration, fluid simulation and Bedrock-exact terrain/structure distributions remain unfinished.
-- Version 4 save files keep a sparse list of up to 1,000,000 changed blocks in one JSON save (64 MiB safety ceiling). This is persistent chunk editing, not yet a separate region-file database or an unlimited-size storage backend.
+- Version 5 stores each edited chunk in its own binary file under a region directory. A chunk file is bounded by the physical 16×384×16 block capacity and CRC32-validated. There is no global one-million-edit or 64 MiB JSON edit-list ceiling. Snapshots are staged as complete directories and become visible only when the world metadata switches to their UUID; the primary save and its backup retain independent snapshots.
 - The in-game world-rules screen exposes the public Bedrock-style gamerule catalogue (32 booleans, 5 integer rules and playerwaypoints). Only the rules listed above with live hooks affect current gameplay; rules for absent systems such as command blocks, full fire/fluid, TNT, PvP, projectiles and mob griefing are stored but do not yet have complete behavior.
 - The renderer now generates one distinct 16×16 procedural tile for each registered block ID (atlas capacity 2048). These are unique generated pixel-art variations, not 800 hand-painted production textures or full block-state coverage.
 - The creature catalogue remains 80+ definitions. Rendering now uses basic articulated multi-part primitive models and a procedural leg gait; these are not unique species-specific models. Detailed geometry, textures, rigged animation, navigation, boss fights and full AI remain unfinished.
@@ -122,6 +122,14 @@ Build Android debug APK:
 
     gradle :app:assembleDebug
 
+Run the desktop game directly in a Java 17 JVM:
+
+    gradle :desktop:run
+
+Create a self-contained desktop application distribution with launch scripts:
+
+    gradle :desktop:installDist
+
 Build desktop developer JAR:
 
     gradle :desktop:jar
@@ -130,7 +138,7 @@ APK output:
 
     app/build/outputs/apk/debug/app-debug.apk
 
-GitHub Actions runs both test suites, builds the Android debug APK and desktop JAR, and uploads an artifact named tsi-voxel-android-debug.
+GitHub Actions runs both test suites, builds the Android debug APK and desktop JAR, and uploads an artifact named tsi-voxel-android-debug. The Android APK runs on Android Runtime (ART); use `:desktop:run` to launch the same Java game module in a desktop JVM.
 
 ## Identity
 
