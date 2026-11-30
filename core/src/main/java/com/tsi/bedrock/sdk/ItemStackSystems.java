@@ -134,6 +134,22 @@ public final class ItemStackSystems {
             return definition==null?1:definition.getMaxStack();
         }
 
+        /** Removes up to amount items and returns the amount removed. */
+        public int remove(int amount) {
+            if(amount<0) throw new IllegalArgumentException("Removal amount cannot be negative.");
+            int removed=Math.min(amount,count);
+            count-=removed;
+            return removed;
+        }
+
+        /** Adds up to amount items and returns the amount accepted. */
+        public int add(int amount) {
+            if(amount<0) throw new IllegalArgumentException("Addition amount cannot be negative.");
+            int accepted=Math.min(amount,Math.max(0,getMaximumStack()-count));
+            count+=accepted;
+            return accepted;
+        }
+
         public ItemStack copy() {
             return new ItemStack(itemId,count,damage,enchantments,components);
         }
