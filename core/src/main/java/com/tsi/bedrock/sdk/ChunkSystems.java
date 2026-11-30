@@ -342,6 +342,37 @@ public final class ChunkSystems {
             return getOrGenerate(position);
         }
 
+        /** Returns whether a chunk is already generated without triggering generation. */
+        public synchronized boolean isChunkLoaded(ChunkPos position) {
+            return position != null && loaded.containsKey(position);
+        }
+
+        /** Installs a chunk produced by a worker; edits are applied on the calling thread. */
+        public synchronized boolean installGenerated(Chunk chunk) {
+            if (chunk == null) throw new IllegalArgumentException("Generated chunk is required.");
+            ChunkPos position=chunk.getPosition();
+            if (loaded.containsKey(position)) return false;
+            applyEdits(chunk);
+            loaded.put(position,chunk);
+            return true;
+        }
+
+        /** Evicts chunks outside the requested square plus one safety ring. */
+        public synchronized void unloadOutside(int centerBlockX,int centerBlockZ,int extraRing) {
+            if(extraRing<0 || extraRing>4) {
+                throw new IllegalArgumentException("Chunk unload safety ring is invalid.");
+            }
+            ChunkPos center=ChunkPos.fromBlock(centerBlockX,centerBlockZ);
+            List<ChunkPos> remove=new ArrayList<>();
+            for(ChunkPos position:loaded.keySet()) {
+                if(Math.abs(position.x-center.x)>loadRadius+extraRing
+                        || Math.abs(position.z-center.z)>loadRadius+extraRing) {
+                    remove.add(position);
+                }
+            }
+            for(ChunkPos position:remove) loaded.remove(position);
+        }
+
         public synchronized List<Chunk> getLoadedChunks() {
             return Collections.unmodifiableList(new ArrayList<>(loaded.values()));
         }
