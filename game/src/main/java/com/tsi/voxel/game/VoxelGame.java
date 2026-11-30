@@ -1207,7 +1207,7 @@ public final class VoxelGame extends ApplicationAdapter {
                 shapes.rect(x,height-56f,3f,3f);
             }
             panel(12,12,Math.min(width-24,430),56,0xCC17231D);
-            panel(width-340,12,328,56,0xCC17231D);
+            panel(width*0.5f-163f,12,326f,56f,0xCC17231D);
             shapes.setColor(0.17f,0.39f,0.22f,0.95f);
             shapes.circle(72,88,43);
             shapes.setColor(0.65f,0.82f,0.62f,0.95f);
@@ -1215,6 +1215,16 @@ public final class VoxelGame extends ApplicationAdapter {
             shapes.setColor(1f,1f,1f,0.88f);
             shapes.rect(width*0.5f-1f,height*0.5f-7f,2f,14f);
             shapes.rect(width*0.5f-7f,height*0.5f-1f,14f,2f);
+            JavaUiTheme.drawButton(shapes,width-333f,74f,58f,34f,false);
+            JavaUiTheme.drawButton(shapes,width-268f,74f,58f,34f,false);
+            JavaUiTheme.drawButton(shapes,width-203f,74f,58f,34f,false);
+            JavaUiTheme.drawButton(shapes,width-138f,74f,58f,34f,false);
+            JavaUiTheme.drawButton(shapes,width-78f,74f,66f,34f,false);
+            JavaUiTheme.drawButton(shapes,width-105f,128f,93f,32f,false);
+            JavaUiTheme.drawButton(shapes,width-105f,height-202f,93f,32f,false);
+            JavaUiTheme.drawButton(shapes,width-105f,height-137f,93f,32f,false);
+            JavaUiTheme.drawButton(shapes,width-105f,height-72f,93f,32f,false);
+            JavaUiTheme.drawButton(shapes,width-92f,height-50f,80f,34f,false);
             float hotbarStart=width*0.5f-158f;
             for (int i=0;i<9;i++) {
                 float x=hotbarStart+i*35f;
@@ -1257,6 +1267,8 @@ public final class VoxelGame extends ApplicationAdapter {
             font.draw(batch,"DIM",width-65,height-180);
             font.draw(batch,"EAT",width-65,height-105);
             font.draw(batch,"JUMP",width-65,height-45);
+            font.setColor(0.12f,0.12f,0.12f,1f);
+            font.draw(batch,"PAUSE",width-82,height-27);
             font.getData().setScale(1f);
             batch.end();
             return;
@@ -1600,6 +1612,7 @@ public final class VoxelGame extends ApplicationAdapter {
                     inventory.selectSlot(slot);
                     return true;
                 }
+                if (x>width-95 && y>height-60 && y<height-10) { saveWorld(false); screen=Screen.PAUSE; return true; }
                 if (x>width-110 && y>height-215 && y<height-155) { switchDimension(); return true; }
                 if (x>width-100 && y>height-85 && y<height-20) {
                     if(gameMode.canFly()) camera.position.y=Math.min(VoxelWorld.MAX_Y+24,camera.position.y+1f);
@@ -1607,11 +1620,11 @@ public final class VoxelGame extends ApplicationAdapter {
                     return true;
                 }
                 if (x>width-100 && y>height-150 && y<height-85) { eatSelected(); return true; }
-                if (y<75 && x>width-345 && x<width-275) { breakBlock(); return true; }
-                if (y<75 && x>width-275 && x<width-210) { placeBlock(); return true; }
-                if (y<75 && x>width-210 && x<width-145) { attackMob(); return true; }
-                if (y<75 && x>width-145 && x<width-80) { screen=Screen.INVENTORY; return true; }
-                if (y<75 && x>width-80) { openCraftingScreen(); return true; }
+                if (y>72 && y<112 && x>width-345 && x<width-275) { breakBlock(); return true; }
+                if (y>72 && y<112 && x>width-275 && x<width-210) { placeBlock(); return true; }
+                if (y>72 && y<112 && x>width-210 && x<width-145) { attackMob(); return true; }
+                if (y>72 && y<112 && x>width-145 && x<width-80) { screen=Screen.INVENTORY; return true; }
+                if (y>72 && y<112 && x>width-80) { openCraftingScreen(); return true; }
                 if (y>110 && y<170 && x>width-110) { saveWorld(true); return true; }
                 if (x<width*0.36f && y<190) {
                     movementPointer=pointer; moveStartX=x; moveStartY=screenY;
