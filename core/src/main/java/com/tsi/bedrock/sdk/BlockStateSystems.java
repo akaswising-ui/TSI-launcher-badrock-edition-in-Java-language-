@@ -112,6 +112,29 @@ public final class BlockStateSystems {
             return new BlockState(blockId,facing,half,open,powered,waterlogged,age,level,isFalling);
         }
 
+        @Override public boolean equals(Object other) {
+            if(this==other) return true;
+            if(!(other instanceof BlockState)) return false;
+            BlockState value=(BlockState)other;
+            return blockId==value.blockId && facing==value.facing && half==value.half
+                    && open==value.open && powered==value.powered
+                    && waterlogged==value.waterlogged && age==value.age
+                    && fluidLevel==value.fluidLevel && falling==value.falling;
+        }
+
+        @Override public int hashCode() {
+            int result=blockId;
+            result=31*result+facing.hashCode();
+            result=31*result+half.hashCode();
+            result=31*result+(open?1:0);
+            result=31*result+(powered?1:0);
+            result=31*result+(waterlogged?1:0);
+            result=31*result+age;
+            result=31*result+fluidLevel;
+            result=31*result+(falling?1:0);
+            return result;
+        }
+
         public StateRecord toRecord(Position position) {
             StateRecord record=new StateRecord();
             record.x=position.x; record.y=position.y; record.z=position.z;
