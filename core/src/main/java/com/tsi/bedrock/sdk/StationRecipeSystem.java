@@ -69,6 +69,11 @@ public final class StationRecipeSystem {
         private final Station station;
         private int remainingFuelTicks;
         private int brewingCharges;
+        private final ItemStackData[] inputSlots=new ItemStackData[3];
+        private ItemStackData fuelSlot;
+        private ItemStackData outputSlot;
+        private int progressTicks;
+        private String activeRecipeId;
 
         public StationSession(Station station) {
             if (station == null) throw new IllegalArgumentException("Station is required.");
@@ -77,6 +82,28 @@ public final class StationRecipeSystem {
         public Station getStation() { return station; }
         public int getRemainingFuelTicks() { return remainingFuelTicks; }
         public int getBrewingCharges() { return brewingCharges; }
+        public int getProgressTicks() { return progressTicks; }
+        public String getActiveRecipeId() { return activeRecipeId; }
+        public ItemStackData getInputSlot(int slot) { checkInputSlot(slot); return copy(inputSlots[slot]); }
+        public ItemStackData getFuelSlot() { return copy(fuelSlot); }
+        public ItemStackData getOutputSlot() { return copy(outputSlot); }
+
+        public void setInputSlot(int slot,ItemStackData stack) {
+            checkInputSlot(slot);
+            inputSlots[slot]=copy(stack);
+        }
+
+        public void setFuelSlot(ItemStackData stack) {
+            if(stack!=null && stack.getCount()>64) throw new IllegalArgumentException("Fuel stack is too large.");
+            fuelSlot=copy(stack);
+        }
+
+        public ItemStackData takeOutput() {
+            ItemStackData result=copy(outputSlot);
+            outputSlot=null;
+            return result;
+        }
+
         public void restoreState(int fuelTicks, int charges) {
             if (fuelTicks < 0 || fuelTicks > 100000 || charges < 0 || charges > 20) {
                 throw new IllegalArgumentException("Invalid station session state.");
@@ -89,6 +116,63 @@ public final class StationRecipeSystem {
             }
             remainingFuelTicks = fuelTicks;
             brewingCharges = charges;
+        }
+
+        public Snapshot snapshot() {
+            Snapshot result=new Snapshot();
+            result.station=station.name();
+            result.remainingFuelTicks=remainingFuelTicks;
+            result.brewingCharges=brewingCharges;
+            result.progressTicks=progressTicks;
+            result.activeRecipeId=activeRecipeId;
+            result.inputs=new ArrayList<>();
+            for(int i=0;i<inputSlots.length;i++) {
+                if(inputSlots[i]!=null) result.inputs.add(inputSlots[i].snapshot(i));
+            }
+            result.fuel=fuelSlot==null?null:fuelSlot.snapshot(0);
+            result.output=outputSlot==null?null:outputSlot.snapshot(0);
+            return result;
+        }
+
+        public void restore(Snapshot snapshot) {
+            if(snapshot==null || !station.name().equals(snapshot.station)
+                    || snapshot.progressTicks<0 || snapshot.progressTicks>100000) {
+                throw new IllegalArgumentException("Station snapshot does not match this station.");
+            }
+            restoreState(snapshot.remainingFuelTicks,snapshot.brewingCharges);
+            for(int i=0;i<inputSlots.length;i++) inputSlots[i]=null;
+            if(snapshot.inputs!=null) {
+                for(ItemStackData.Snapshot item:snapshot.inputs) {
+                    if(item==null || item.slot<0 || item.slot>=inputSlots.length
+                            || inputSlots[item.slot]!=null) {
+                        throw new IllegalArgumentException("Station input slot snapshot is invalid.");
+                    }
+                    inputSlots[item.slot]=ItemStackData.fromSnapshot(item);
+                }
+            }
+            fuelSlot=snapshot.fuel==null?null:ItemStackData.fromSnapshot(snapshot.fuel);
+            outputSlot=snapshot.output==null?null:ItemStackData.fromSnapshot(snapshot.output);
+            progressTicks=snapshot.progressTicks;
+            activeRecipeId=snapshot.activeRecipeId;
+        }
+
+        private static ItemStackData copy(ItemStackData value) {
+            return value==null?null:value.copy();
+        }
+        private static void checkInputSlot(int slot) {
+            if(slot<0 || slot>=3) throw new IndexOutOfBoundsException("Station input slot: "+slot);
+        }
+
+        public static final class Snapshot {
+            public String station;
+            public int remainingFuelTicks;
+            public int brewingCharges;
+            public int progressTicks;
+            public String activeRecipeId;
+            public List<ItemStackData.Snapshot> inputs=new ArrayList<>();
+            public ItemStackData.Snapshot fuel;
+            public ItemStackData.Snapshot output;
+            public Snapshot() { }
         }
     }
 
@@ -131,6 +215,125 @@ public final class StationRecipeSystem {
     }
 
     public int getRecipeCount(Station station) { return getRecipes(station).size(); }
+
+    /**
+     * Advances an independent station block-entity inventory. This path never moves
+     * ingredients through the player's inventory and persists its progress via Snapshot.
+     *
+     * @return number of completed recipes during this tick call
+     */
+    public int tickSlots(StationSession session,int ticks) {
+        if(session==null || ticks<1 || ticks>200000) {
+            throw new IllegalArgumentException("Station session and tick count are required.");
+        }
+        int completed=0;
+        for(int step=0;step<ticks;step++) {
+            Recipe recipe=findSlotRecipe(session);
+            if(recipe==null) {
+                session.progressTicks=0;
+                session.activeRecipeId=null;
+                break;
+            }
+            if(session.activeRecipeId==null || !session.activeRecipeId.equals(recipe.id)) {
+                session.activeRecipeId=recipe.id;
+                session.progressTicks=0;
+            }
+            if(session.station.usesFuel()) {
+                if(session.remainingFuelTicks<=0 && !consumeSlotFuel(session)) break;
+                session.remainingFuelTicks--;
+            } else if(session.station==Station.BREWING_STAND && session.brewingCharges<=0) {
+                if(!consumeBrewingPowder(session)) break;
+            }
+
+            if(recipe.cookTicks==0 || ++session.progressTicks>=recipe.cookTicks) {
+                if(!finishSlotRecipe(session,recipe)) {
+                    session.progressTicks=0;
+                    session.activeRecipeId=null;
+                    break;
+                }
+                completed++;
+                session.progressTicks=0;
+                session.activeRecipeId=null;
+                if(session.station==Station.BREWING_STAND) session.brewingCharges--;
+            }
+        }
+        return completed;
+    }
+
+    public float getProgress(StationSession session) {
+        if(session==null || session.activeRecipeId==null) return 0f;
+        for(Recipe recipe:recipes.get(session.station)) {
+            if(recipe.id.equals(session.activeRecipeId) && recipe.cookTicks>0) {
+                return Math.max(0f,Math.min(1f,session.progressTicks/(float)recipe.cookTicks));
+            }
+        }
+        return 0f;
+    }
+
+    private Recipe findSlotRecipe(StationSession session) {
+        for(Recipe recipe:recipes.get(session.station)) {
+            if(!hasSlotIngredients(session,recipe) || !canFitSlotOutput(session,recipe)) continue;
+            return recipe;
+        }
+        return null;
+    }
+
+    private boolean hasSlotIngredients(StationSession session,Recipe recipe) {
+        for(Map.Entry<String,Integer> ingredient:recipe.ingredients.entrySet()) {
+            int total=0;
+            for(ItemStackData stack:session.inputSlots) {
+                if(stack!=null && stack.getItemId().equals(ingredient.getKey())) total+=stack.getCount();
+            }
+            if(total<ingredient.getValue()) return false;
+        }
+        return true;
+    }
+
+    private boolean canFitSlotOutput(StationSession session,Recipe recipe) {
+        if(session.outputSlot==null) return recipe.outputCount<=ItemCatalog.standard().getMaxStack(recipe.outputId);
+        return session.outputSlot.getItemId().equals(recipe.outputId)
+                && session.outputSlot.getCount()+recipe.outputCount<=session.outputSlot.getMaxStack();
+    }
+
+    private boolean consumeSlotFuel(StationSession session) {
+        if(session.fuelSlot==null) return false;
+        ItemCatalog.ItemDefinition item=ItemCatalog.standard().get(session.fuelSlot.getItemId());
+        if(item==null || item.getFuelTicks()<=0 || session.fuelSlot.getCount()<=0) return false;
+        session.fuelSlot.removeCount(1);
+        if(session.fuelSlot.getCount()==0) session.fuelSlot=null;
+        session.remainingFuelTicks+=item.getFuelTicks();
+        return true;
+    }
+
+    private boolean consumeBrewingPowder(StationSession session) {
+        if(session.fuelSlot==null || !"tsi:blaze_powder".equals(session.fuelSlot.getItemId())
+                || session.fuelSlot.getCount()<=0) return false;
+        session.fuelSlot.removeCount(1);
+        if(session.fuelSlot.getCount()==0) session.fuelSlot=null;
+        session.brewingCharges=20;
+        return true;
+    }
+
+    private boolean finishSlotRecipe(StationSession session,Recipe recipe) {
+        if(!hasSlotIngredients(session,recipe) || !canFitSlotOutput(session,recipe)) return false;
+        for(Map.Entry<String,Integer> ingredient:recipe.ingredients.entrySet()) {
+            int remaining=ingredient.getValue();
+            for(int i=session.inputSlots.length-1;i>=0 && remaining>0;i--) {
+                ItemStackData stack=session.inputSlots[i];
+                if(stack==null || !stack.getItemId().equals(ingredient.getKey())) continue;
+                remaining-=stack.removeCount(remaining);
+                if(stack.getCount()==0) session.inputSlots[i]=null;
+            }
+            if(remaining>0) throw new IllegalStateException("Station ingredient transaction lost an input.");
+        }
+        if(session.outputSlot==null) {
+            session.outputSlot=ItemStackData.plain(recipe.outputId,recipe.outputCount);
+        } else {
+            int inserted=session.outputSlot.addCount(recipe.outputCount);
+            if(inserted!=recipe.outputCount) throw new IllegalStateException("Station output capacity changed mid-transaction.");
+        }
+        return true;
+    }
 
     public boolean canProcess(StationSession session, SurvivalSystems.Inventory inventory,
                               String outputId) {
