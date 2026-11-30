@@ -1,5 +1,6 @@
 package com.tsi.voxel.game;
 
+import com.badlogic.gdx.Application;
 import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
@@ -78,6 +79,11 @@ public final class VoxelGame extends ApplicationAdapter {
     private long worldSeed=VoxelWorld.DEFAULT_SEED;
     private GameplayModes.Mode selectedMode=GameplayModes.Mode.SURVIVAL;
     private int creativeCatalogPage;
+    private int creativeCategory;
+    private String creativeSearch="";
+    private String craftingSearch="";
+    private String offhandItemId;
+    private int offhandCount;
     private final CraftingSystem crafting=CraftingSystem.standard();
     private final StationRecipeSystem stationRecipes=StationRecipeSystem.standard();
     private final Map<String,StationRecipeSystem.StationSession> stationSessions=new HashMap<>();
@@ -242,8 +248,8 @@ public final class VoxelGame extends ApplicationAdapter {
 
     @Override public void render() {
         float delta=Math.min(Gdx.graphics.getDeltaTime(),0.05f);
-        if (screen==Screen.WORLD) {
-            updatePlayer(delta);
+        if (isGameplayScreen()) {
+            if(screen==Screen.WORLD) updatePlayer(delta);
             camera.position.x=MathUtils.clamp(camera.position.x,
                     -VoxelWorld.WORLD_BORDER+1f,VoxelWorld.WORLD_BORDER-1f);
             camera.position.z=MathUtils.clamp(camera.position.z,
@@ -825,6 +831,7 @@ public final class VoxelGame extends ApplicationAdapter {
             file.parent().mkdirs();
             file.writeString(WorldSaveCodec.encode(data),false,"UTF-8");
             saveChestContainers();
+            saveOffhand();
             if (announce) status="World saved locally";
         } catch (Exception error) {
             status="Save failed: "+error.getMessage();
@@ -921,6 +928,7 @@ public final class VoxelGame extends ApplicationAdapter {
         populateWorldMobs();
         loadWorld();
         loadChestContainers();
+        loadOffhand();
         status="Entered "+activeDimension.name()+" dimension";
     }
 
@@ -1456,6 +1464,214 @@ public final class VoxelGame extends ApplicationAdapter {
         font.getData().setScale(1f); batch.end();
     }
 
+
+    private boolean isGameplayScreen() {
+        return screen==Screen.WORLD || screen==Screen.INVENTORY
+                || screen==Screen.CHEST || screen==Screen.CRAFTING;
+    }
+
+    private boolean isAndroidTouchDevice() {
+        return Gdx.app!=null && Gdx.app.getType()==Application.ApplicationType.Android;
+    }
+
+    private String offhandSavePath() {
+        return "saves/offhand-"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)
+                +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+"-"+worldSeed+".dat";
+    }
+
+    private void saveOffhand() {
+        try {
+            FileHandle file=Gdx.files.local(offhandSavePath());
+            file.parent().mkdirs();
+            if(offhandItemId==null || offhandCount<=0) {
+                if(file.exists()) file.delete();
+                return;
+            }
+            file.writeString(offhandItemId+"|"+offhandCount,false,"UTF-8");
+        } catch(Exception error) {
+            Gdx.app.error("TSI Voxel","Offhand save failed",error);
+        }
+    }
+
+    private void loadOffhand() {
+        offhandItemId=null;
+        offhandCount=0;
+        try {
+            FileHandle file=Gdx.files.local(offhandSavePath());
+            if(!file.exists()) return;
+            String[] parts=file.readString("UTF-8").trim().split("\\|",-1);
+            if(parts.length!=2) return;
+            ItemCatalog.ItemDefinition definition=ItemCatalog.standard().get(parts[0]);
+            int count=Integer.parseInt(parts[1]);
+            if(definition==null || count<1 || count>definition.getMaxStack()) return;
+            offhandItemId=parts[0];
+            offhandCount=count;
+        } catch(Exception error) {
+            Gdx.app.error("TSI Voxel","Offhand load failed",error);
+        }
+    }
+
+    private void swapOffhandItem() {
+        int slot=inventory.getSelectedSlot();
+        String heldId=inventory.getItemId(slot);
+        int heldCount=inventory.getCount(slot);
+        inventory.setSlot(slot,offhandItemId,offhandCount);
+        offhandItemId=heldId;
+        offhandCount=heldCount;
+        saveOffhand();
+        status=offhandItemId==null?"Offhand cleared":"Offhand: "+formatItemName(offhandItemId);
+    }
+
+    private void useBlockOrItem() {
+        VoxelWorld.RayHit hit=world.raycast(camera.position,camera.direction,5.5f);
+        if(hit!=null) {
+            BlockRegistry.BlockType target=blocks.get(world.getBlock(hit.x,hit.y,hit.z));
+            if(target!=null) {
+                String id=target.getId();
+                if(id.contains("chest") || id.contains("barrel")
+                        || "tsi:crafting_table".equals(id)) {
+                    openCraftingScreen();
+                    return;
+                }
+                for(StationRecipeSystem.Station station:StationRecipeSystem.Station.values()) {
+                    if(station.getBlockId().equals(id)) {
+                        openCraftingScreen();
+                        return;
+                    }
+                }
+            }
+        }
+        placeBlock();
+    }
+
+    private String formatItemName(String itemId) {
+        if(itemId==null) return "Empty";
+        ItemCatalog.ItemDefinition definition=ItemCatalog.standard().get(itemId);
+        if(definition!=null) return definition.getDisplayName();
+        String raw=itemId.substring(itemId.indexOf(':')+1).replace('_',' ');
+        StringBuilder result=new StringBuilder(raw.length());
+        boolean upper=true;
+        for(int i=0;i<raw.length();i++) {
+            char ch=raw.charAt(i);
+            result.append(upper?Character.toUpperCase(ch):ch);
+            upper=Character.isWhitespace(ch);
+        }
+        return result.toString();
+    }
+
+    private void drawUiItem(String id,int count,float x,float y,float size) {
+        if(id==null || count<=0) return;
+        int tile=textureForItem(id);
+        batch.draw(textureAtlas.region(tile),x+4f,y+4f,size-8f,size-8f);
+        if(count>1) {
+            font.getData().setScale(0.62f);
+            font.setColor(1f,1f,1f,1f);
+            String amount=Integer.toString(count);
+            float textWidth=font.getData().getGlyphLayout(amount).width;
+            font.draw(batch,amount,x+size-textWidth-3f,y+6f);
+            font.getData().setScale(1f);
+        }
+    }
+
+    private List<String> creativeItemsForUi() {
+        List<String> all=creativeItemIds();
+        List<String> filtered=new ArrayList<>();
+        String search=creativeSearch.trim().toLowerCase(java.util.Locale.ROOT);
+        for(String id:all) {
+            String lower=id.toLowerCase(java.util.Locale.ROOT);
+            if(!search.isEmpty() && !lower.contains(search)
+                    && !formatItemName(id).toLowerCase(java.util.Locale.ROOT).contains(search)) continue;
+            if(!creativeTabMatches(lower,creativeCategory)) continue;
+            filtered.add(id);
+        }
+        return filtered;
+    }
+
+    private boolean creativeTabMatches(String id,int tab) {
+        if(tab==0) return true;
+        if(tab==1) return containsAny(id,"planks","stairs","slab","wall","brick","stone",
+                "glass","wool","concrete","terracotta","fence","door","trapdoor");
+        if(tab==2) return containsAny(id,"grass","dirt","sand","log","wood","leaves","sapling",
+                "ore","deepslate","gravel","clay","snow","flower","mushroom","water","ice");
+        if(tab==3) return containsAny(id,"chest","barrel","furnace","smoker","crafting_table",
+                "anvil","hopper","brewing","stonecutter","enchanting","bed","torch");
+        if(tab==4) return containsAny(id,"redstone","repeater","comparator","piston","observer",
+                "lever","button","pressure_plate","dispenser","dropper","target");
+        if(tab==5) return containsAny(id,"pickaxe","axe","shovel","hoe","shears","fishing_rod",
+                "flint_and_steel","bucket","compass","clock");
+        if(tab==6) return containsAny(id,"sword","bow","arrow","shield","helmet","chestplate",
+                "leggings","boots","trident","crossbow","armor");
+        if(tab==7) return containsAny(id,"beef","pork","chicken","mutton","fish","salmon","bread",
+                "apple","carrot","potato","stew","cookie","cake","melon","berry","food");
+        return containsAny(id,"ingot","nugget","coal","charcoal","diamond","emerald","lapis",
+                "quartz","stick","string","leather","paper","book","wheat","gunpowder",
+                "blaze","netherite","redstone_dust","flint");
+    }
+
+    private boolean containsAny(String value,String... needles) {
+        for(String needle:needles) if(value.contains(needle)) return true;
+        return false;
+    }
+
+    private void openCreativeSearch() {
+        Gdx.input.getTextInput(new Input.TextInputListener() {
+            @Override public void input(String text) {
+                creativeSearch=text==null?"":text.trim();
+                creativeCatalogPage=0;
+            }
+            @Override public void canceled() { }
+        },"Search Items",creativeSearch,"Enter item name");
+    }
+
+    private void openCraftingSearch() {
+        Gdx.input.getTextInput(new Input.TextInputListener() {
+            @Override public void input(String text) {
+                craftingSearch=text==null?"":text.trim();
+                craftingPage=0;
+            }
+            @Override public void canceled() { }
+        },"Search Recipes",craftingSearch,"Enter recipe name");
+    }
+
+    private List<CraftingSystem.Recipe> craftingRecipesForUi() {
+        List<CraftingSystem.Recipe> result=new ArrayList<>();
+        String search=craftingSearch.trim().toLowerCase(java.util.Locale.ROOT);
+        for(CraftingSystem.Recipe recipe:crafting.getRecipes()) {
+            String output=recipe.getOutputId();
+            if(search.isEmpty() || output.toLowerCase(java.util.Locale.ROOT).contains(search)
+                    || formatItemName(output).toLowerCase(java.util.Locale.ROOT).contains(search)) {
+                result.add(recipe);
+            }
+        }
+        return result;
+    }
+
+    private List<StationRecipeSystem.Recipe> stationRecipesForUi() {
+        List<StationRecipeSystem.Recipe> result=new ArrayList<>();
+        if(activeStation==null) return result;
+        String search=craftingSearch.trim().toLowerCase(java.util.Locale.ROOT);
+        for(StationRecipeSystem.Recipe recipe:stationRecipes.getRecipes(activeStation)) {
+            String output=recipe.getOutputId();
+            if(search.isEmpty() || output.toLowerCase(java.util.Locale.ROOT).contains(search)
+                    || formatItemName(output).toLowerCase(java.util.Locale.ROOT).contains(search)) {
+                result.add(recipe);
+            }
+        }
+        return result;
+    }
+
+    private int inventoryModelSlot(int displaySlot) {
+        int row=displaySlot/9;
+        int col=displaySlot%9;
+        return row==3?col:9+row*9+col;
+    }
+
+    private void closeGuiToWorld() {
+        activeChest=null;
+        activeChestKey=null;
+        screen=Screen.WORLD;
+    }
+
     private List<String> creativeItemIds() {
         List<String> ids=new ArrayList<>();
         for(BlockRegistry.BlockType block:blocks.all()) ids.add(block.getId());
@@ -1501,6 +1717,7 @@ public final class VoxelGame extends ApplicationAdapter {
         populateWorldMobs();
         loadWorld();
         loadChestContainers();
+        loadOffhand();
         if(!gameMode.canEnterWorld()) {
             screen=Screen.TITLE;
             status="HARDCORE WORLD LOCKED • choose a different mode or create a separate save";
