@@ -1,5 +1,7 @@
 package com.tsi.voxel.game;
 
+import com.badlogic.gdx.Application;
+import com.badlogic.gdx.Application;
 import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
@@ -78,6 +80,11 @@ public final class VoxelGame extends ApplicationAdapter {
     private long worldSeed=VoxelWorld.DEFAULT_SEED;
     private GameplayModes.Mode selectedMode=GameplayModes.Mode.SURVIVAL;
     private int creativeCatalogPage;
+    private int creativeCategory;
+    private String creativeSearch="";
+    private String craftingSearch="";
+    private String offhandItemId;
+    private int offhandCount;
     private final CraftingSystem crafting=CraftingSystem.standard();
     private final StationRecipeSystem stationRecipes=StationRecipeSystem.standard();
     private final Map<String,StationRecipeSystem.StationSession> stationSessions=new HashMap<>();
@@ -115,6 +122,10 @@ public final class VoxelGame extends ApplicationAdapter {
     private boolean onGround;
     private float fallStartHeight;
     private boolean settingsFromTitle;
+    private boolean cursorCaptured;
+    private boolean mouseLookReady;
+    private int lastMouseX;
+    private int lastMouseY;
     private float exhaustionTimer;
     private float autosaveTimer;
     private float worldTickAccumulator;
@@ -242,8 +253,9 @@ public final class VoxelGame extends ApplicationAdapter {
 
     @Override public void render() {
         float delta=Math.min(Gdx.graphics.getDeltaTime(),0.05f);
-        if (screen==Screen.WORLD) {
-            updatePlayer(delta);
+        syncCursorCapture();
+        if (isGameplayScreen()) {
+            if(screen==Screen.WORLD) updatePlayer(delta);
             camera.position.x=MathUtils.clamp(camera.position.x,
                     -VoxelWorld.WORLD_BORDER+1f,VoxelWorld.WORLD_BORDER-1f);
             camera.position.z=MathUtils.clamp(camera.position.z,
@@ -825,6 +837,7 @@ public final class VoxelGame extends ApplicationAdapter {
             file.parent().mkdirs();
             file.writeString(WorldSaveCodec.encode(data),false,"UTF-8");
             saveChestContainers();
+            saveOffhand();
             if (announce) status="World saved locally";
         } catch (Exception error) {
             status="Save failed: "+error.getMessage();
@@ -921,6 +934,7 @@ public final class VoxelGame extends ApplicationAdapter {
         populateWorldMobs();
         loadWorld();
         loadChestContainers();
+        loadOffhand();
         status="Entered "+activeDimension.name()+" dimension";
     }
 
@@ -1055,405 +1069,768 @@ public final class VoxelGame extends ApplicationAdapter {
 
     private void renderHud() {
         float width=Gdx.graphics.getWidth(), height=Gdx.graphics.getHeight();
+        float cx=width*0.5f, cy=height*0.5f;
         hudCamera.setToOrtho(false,width,height);
         shapes.setProjectionMatrix(hudCamera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
 
-        if (screen==Screen.TITLE) {
-            shapes.setColor(0f,0f,0f,0.68f); shapes.rect(0,0,width,height);
-            panel(width*0.5f-210,height*0.5f-214,420,428,0xFF26382D);
-            panel(width*0.5f-110,height*0.5f+76,220,48,0xFF4A803F);
-            panel(width*0.5f-110,height*0.5f+10,220,48,0xFF405C4A);
-            panel(width*0.5f-110,height*0.5f-56,220,48,0xFF40505B);
-            panel(width*0.5f-110,height*0.5f-122,220,48,0xFF40505B);
-            panel(width*0.5f-110,height*0.5f-188,220,48,0xFF40505B);
+        if(screen==Screen.TITLE) {
+            shapes.setColor(0f,0f,0f,0.30f);
+            shapes.rect(0f,0f,width,height);
+            JavaUiTheme.drawWindow(shapes,cx-190f,cy-180f,380f,360f);
+            JavaUiTheme.drawButton(shapes,cx-145f,cy+59f,290f,34f,false);
+            JavaUiTheme.drawButton(shapes,cx-145f,cy+13f,290f,34f,false);
+            JavaUiTheme.drawButton(shapes,cx-145f,cy-33f,290f,34f,false);
+            JavaUiTheme.drawButton(shapes,cx-145f,cy-79f,290f,34f,false);
             shapes.end();
-            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
-            font.getData().setScale(2.2f);
-            font.setColor(0.12f,0.28f,0.16f,1f);
-            font.draw(batch,"TSI VOXEL",width*0.5f-110,height*0.5f+172);
-            font.getData().setScale(1f); font.setColor(0.12f,0.12f,0.12f,1f);
-            drawButtonText("SINGLEPLAYER",width*0.5f-95,height*0.5f+93);
-            drawButtonText("MULTIPLAYER",width*0.5f-95,height*0.5f+27);
-            drawButtonText("SERVER CHECK",width*0.5f-95,height*0.5f-39);
-            drawButtonText("OPTIONS",width*0.5f-95,height*0.5f-105);
-            drawButtonText("QUIT GAME",width*0.5f-95,height*0.5f-171);
-            font.setColor(0.18f,0.18f,0.18f,1f);
-            font.draw(batch,"Current mode: "+selectedMode.name(),width*0.5f-74,height*0.5f-203);
-            font.getData().setScale(0.78f);
-            font.draw(batch,"Independent project • Not associated with Minecraft, Mojang or Microsoft",
-                    width*0.5f-198,22);
-            font.getData().setScale(1f); batch.end();
-            return;
-        }
 
-        if(screen==Screen.MODE_SELECT) {
-            shapes.setColor(0f,0f,0f,0.78f); shapes.rect(0,0,width,height);
-            panel(width/2f-220,height/2f-190,440,380,0xFF26382D);
-            float selectedY=height/2f+105f-selectedMode.ordinal()*53f;
-            panel(width/2f-190,selectedY-22f,380,43,0xFF526E42);
-            shapes.end();
-            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
-            font.getData().setScale(1.45f); font.setColor(0.12f,0.12f,0.12f,1f);
-            font.draw(batch,"SELECT GAME MODE",width/2f-125,height/2f+155);
-            font.getData().setScale(0.88f);
-            String[] descriptions={
-                "Health, hunger, resources and hostile mobs",
-                "Unlimited catalogue, free blocks, flight and invulnerability",
-                "Survival rules: one death permanently locks this save",
-                "Mining requires the correct tool; placement needs permission",
-                "Noclip flight: no damage, mining or block placement"
-            };
-            GameplayModes.Mode[] modes=GameplayModes.Mode.values();
-            for(int i=0;i<modes.length;i++) {
-                float y=height/2f+105f-i*53f;
-                font.draw(batch,(i+1)+". "+modes[i].name(),width/2f-175,y+5);
-                font.getData().setScale(0.68f);
-                font.draw(batch,descriptions[i],width/2f-150,y-13);
-                font.getData().setScale(0.88f);
-            }
-            font.getData().setScale(0.9f);
-            font.draw(batch,"Tap a mode to start • tap below the list to go back",
-                    width/2f-170,height/2f-165);
-            font.getData().setScale(1f); batch.end();
-            return;
-        }
-
-        if(screen==Screen.LAN) {
-            shapes.setColor(0f,0f,0f,0.76f); shapes.rect(0,0,width,height);
-            panel(width/2f-230,height/2f-210,460,420,0xFF26382D);
-            panel(width/2f-170,height/2f+75,340,48,0xFF4A803F);
-            shapes.end();
-            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
-            font.getData().setScale(1.45f); font.setColor(0.12f,0.12f,0.12f,1f);
-            font.draw(batch,"LOCAL LAN MULTIPLAYER",width/2f-145,height/2f+160);
+            batch.setProjectionMatrix(hudCamera.combined);
+            batch.begin();
+            font.setColor(0.17f,0.28f,0.20f,1f);
+            font.getData().setScale(2.15f);
+            drawUiTextCentered("TSI VOXEL",cx,cy+145f);
             font.getData().setScale(1f);
-            drawButtonText("DISCOVER LOCAL WORLDS",width/2f-125,height/2f+92);
-            font.getData().setScale(0.82f);
-            font.draw(batch,"Nearby peers: "+lanPeers.size(),width/2f-180,height/2f+53);
-            List<LanMultiplayerSystems.Peer> peers=lanPeers.all();
-            for(int i=0;i<Math.min(5,peers.size());i++) {
-                LanMultiplayerSystems.Peer peer=peers.get(i);
-                font.draw(batch,(i+1)+". "+peer.getDisplayName()+"  •  TAP TO JOIN",
-                        width/2f-175,height/2f+18-i*34f);
-            }
-            font.getData().setScale(0.7f);
-            font.draw(batch,lanStatus,width/2f-180,height/2f-110);
-            font.draw(batch,"LAN prototype: account auth and world sync are not enabled.",
-                    width/2f-180,height/2f-135);
-            font.getData().setScale(0.9f);
-            font.draw(batch,"BACK",width/2f-28,height/2f-174);
-            font.getData().setScale(1f); batch.end();
-            return;
-        }
-
-        if(screen==Screen.CHEST) {
-            shapes.setColor(0f,0f,0f,0.72f); shapes.rect(0,0,width,height);
-            panel(width/2f-225f,height/2f-220f,450f,440f,0xFF26382D);
-            for(int i=0;i<27;i++) {
-                int col=i%9,row=i/9;
-                JavaUiTheme.drawSlot(shapes,width/2f-198f+col*44f,height/2f+95f-row*42f,36f,false);
-            }
-            for(int i=0;i<36;i++) {
-                int col=i%9,row=i/9;
-                int modelSlot=row==3?col:9+row*9+col;
-                JavaUiTheme.drawSlot(shapes,width/2f-198f+col*44f,height/2f-70f-row*38f,34f,
-                        !gameMode.isCreative() && modelSlot==inventory.getSelectedSlot());
-            }
-            shapes.end();
-            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
-            font.setColor(0.12f,0.12f,0.12f,1f); font.getData().setScale(1.2f);
-            font.draw(batch,"CHEST",width/2f-190,height/2f+190);
-            font.getData().setScale(0.72f);
-            for(int i=0;i<27;i++) {
-                String id=activeChest==null?null:activeChest.getItemId(i);
-                if(id!=null) {
-                    String label=id.substring(id.indexOf(':')+1);
-                    if(label.length()>5) label=label.substring(0,5);
-                    int col=i%9,row=i/9;
-                    font.draw(batch,label+" "+activeChest.getCount(i),width/2f-196f+col*44f,height/2f+108f-row*42f);
-                }
-            }
-            font.getData().setScale(0.82f);
-            font.draw(batch,"INVENTORY",width/2f-190,height/2f-45f);
-            for(int i=0;i<36;i++) {
-                int col=i%9,row=i/9;
-                int modelSlot=row==3?col:9+row*9+col;
-                String id=inventory.getItemId(modelSlot);
-                if(id!=null) {
-                    String label=id.substring(id.indexOf(':')+1);
-                    if(label.length()>5) label=label.substring(0,5);
-                    font.draw(batch,label+" "+inventory.getCount(modelSlot),width/2f-196f+col*44f,height/2f-57f-row*38f);
-                }
-            }
-            font.getData().setScale(0.68f);
-            font.draw(batch,"Tap chest or inventory slot to transfer stack • tap outside to close",width/2f-190,22);
-            font.getData().setScale(1f); batch.end();
-            return;
-        }
-
-        if (screen==Screen.WORLD) {
-            shapes.setColor(0f,0f,0f,0.48f); shapes.rect(12,height-90,Math.min(width-24,310),78);
-            for(int i=0;i<10;i++) {
-                float x=24f+i*16f;
-                boolean filled=stats.getHealth()>i*2f;
-                shapes.setColor(filled?0.88f:0.30f,filled?0.12f:0.08f,filled?0.14f:0.08f,1f);
-                shapes.rect(x+1f,height-35f,4f,4f); shapes.rect(x+7f,height-35f,4f,4f);
-                shapes.rect(x,height-31f,12f,5f); shapes.rect(x+2f,height-26f,8f,4f);
-                shapes.rect(x+4f,height-22f,4f,3f);
-                boolean fed=stats.getHunger()>(i*2f);
-                shapes.setColor(fed?0.86f:0.34f,fed?0.59f:0.25f,fed?0.17f:0.10f,1f);
-                shapes.rect(x+2f,height-57f,8f,5f); shapes.rect(x+8f,height-54f,5f,4f);
-                shapes.rect(x,height-56f,3f,3f);
-            }
-            panel(12,12,Math.min(width-24,430),56,0xCC17231D);
-            panel(width*0.5f-163f,12,326f,56f,0xCC17231D);
-            shapes.setColor(0.17f,0.39f,0.22f,0.95f);
-            shapes.circle(72,88,43);
-            shapes.setColor(0.65f,0.82f,0.62f,0.95f);
-            shapes.circle(72+moveStrafe*22f,88+moveForward*22f,14);
-            shapes.setColor(1f,1f,1f,0.88f);
-            shapes.rect(width*0.5f-1f,height*0.5f-7f,2f,14f);
-            shapes.rect(width*0.5f-7f,height*0.5f-1f,14f,2f);
-            JavaUiTheme.drawButton(shapes,width-333f,74f,58f,34f,false);
-            JavaUiTheme.drawButton(shapes,width-268f,74f,58f,34f,false);
-            JavaUiTheme.drawButton(shapes,width-203f,74f,58f,34f,false);
-            JavaUiTheme.drawButton(shapes,width-138f,74f,58f,34f,false);
-            JavaUiTheme.drawButton(shapes,width-78f,74f,66f,34f,false);
-            JavaUiTheme.drawButton(shapes,width-105f,128f,93f,32f,false);
-            JavaUiTheme.drawButton(shapes,width-105f,height-202f,93f,32f,false);
-            JavaUiTheme.drawButton(shapes,width-105f,height-137f,93f,32f,false);
-            JavaUiTheme.drawButton(shapes,width-105f,height-72f,93f,32f,false);
-            JavaUiTheme.drawButton(shapes,width-92f,height-50f,80f,34f,false);
-            float hotbarStart=width*0.5f-158f;
-            for (int i=0;i<9;i++) {
-                float x=hotbarStart+i*35f;
-                panel(x,19,32,42,i==inventory.getSelectedSlot()?0xFF9A8D48:0xFF39483E);
-            }
-            shapes.end();
-
-            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
-            font.getData().setScale(0.9f);
-            font.setColor(Color.WHITE);
-            font.draw(batch,"HP  "+Math.round(stats.getHealth())+"/20",190,height-20);
-            font.draw(batch,"FOOD  "+Math.round(stats.getHunger())+"/20",190,height-43);
-            font.draw(batch,status,24,48);
-            if(gameRules.getBoolean("showcoordinates")) {
-                font.draw(batch,"XYZ "+MathUtils.floor(camera.position.x)+" / "
-                        +MathUtils.floor(camera.position.y)+" / "+MathUtils.floor(camera.position.z),24,height-112);
-            }
-            font.getData().setScale(0.72f);
-            font.draw(batch,environmentLabel(),24,height-76);
-            for (int i=0;i<9;i++) {
-                String id=inventory.getItemId(i);
-                if (id!=null) {
-                    String shortName=id.substring(id.indexOf(':')+1);
-                    if (shortName.length()>4) shortName=shortName.substring(0,4);
-                    int tile=textureForItem(id);
-                    batch.draw(textureAtlas.region(tile),hotbarStart+7f+i*35f,27,18,18);
-                    font.draw(batch,shortName+" "+inventory.getCount(i),hotbarStart+2f+i*35f,18);
-                } else font.draw(batch,Integer.toString(i+1),hotbarStart+9f+i*35f,42);
-            }
-            font.getData().setScale(0.86f);
-            font.draw(batch,"MODE: "+gameMode.getMode().name(),24,height-90);
-            font.draw(batch,"MOVE",25,112);
-            font.draw(batch,"LOOK: DRAG RIGHT",115,112);
-            font.draw(batch,"MINE",width-310,91);
-            font.draw(batch,"PLACE",width-245,91);
-            font.draw(batch,"HIT",width-180,91);
-            font.draw(batch,"BAG",width-115,91);
-            font.draw(batch,"USE",width-65,91);
-            font.draw(batch,"SAVE",width-65,145);
-            font.draw(batch,"DIM",width-65,height-180);
-            font.draw(batch,"EAT",width-65,height-105);
-            font.draw(batch,"JUMP",width-65,height-45);
             font.setColor(0.12f,0.12f,0.12f,1f);
-            font.draw(batch,"PAUSE",width-82,height-27);
+            drawUiTextCentered("Singleplayer",cx,cy+80f);
+            drawUiTextCentered("Multiplayer",cx,cy+34f);
+            drawUiTextCentered("Options...",cx,cy-12f);
+            drawUiTextCentered("Quit Game",cx,cy-58f);
+            font.getData().setScale(0.72f);
+            font.setColor(0.18f,0.18f,0.18f,1f);
+            drawUiTextCentered("Independent voxel sandbox • Java-style interface",cx,cy-125f);
+            font.getData().setScale(0.68f);
+            drawUiTextCentered("Not affiliated with Mojang Studios or Microsoft",cx,cy-151f);
             font.getData().setScale(1f);
             batch.end();
             return;
         }
 
-        shapes.setColor(0f,0f,0f,0.72f); shapes.rect(0,0,width,height);
-        panel(width/2f-225,height/2f-190,450,380,0xFF26382D);
-        if(screen==Screen.INVENTORY) {
-            for(int i=0;i<36;i++) {
-                int col=i%9,row=i/9;
-                float sx=width/2f-198f+col*44f;
-                float sy=height/2f+34f-row*44f;
-                boolean selected=!gameMode.isCreative() && (row==3?col:9+row*9+col)==inventory.getSelectedSlot();
-                JavaUiTheme.drawSlot(shapes,sx,sy,38f,selected);
+        if(screen==Screen.MODE_SELECT) {
+            shapes.setColor(0f,0f,0f,0.45f); shapes.rect(0f,0f,width,height);
+            JavaUiTheme.drawWindow(shapes,cx-300f,cy-230f,600f,460f);
+            GameplayModes.Mode[] modes=GameplayModes.Mode.values();
+            for(int i=0;i<modes.length;i++) {
+                JavaUiTheme.drawButton(shapes,cx-230f,cy+103f-i*52f,460f,39f,
+                        modes[i]==selectedMode);
             }
-        } else if(screen==Screen.CRAFTING) {
-            for(int row=0;row<7;row++) JavaUiTheme.drawButton(shapes,width/2f-78f,
-                    height/2f+48f-row*34f,265f,27f,false);
-            int grid=activeStation==null?(craftingGridSize()==3?3:2):0;
-            for(int row=0;row<grid;row++) for(int col=0;col<grid;col++)
-                JavaUiTheme.drawSlot(shapes,width/2f-190f+col*39f,height/2f+30f-row*39f,34f,false);
-            if(grid>0) JavaUiTheme.drawSlot(shapes,width/2f-22f,height/2f-9f,38f,false);
-            else {
-                JavaUiTheme.drawSlot(shapes,width/2f-190f,height/2f+36f,38f,false);
-                JavaUiTheme.drawSlot(shapes,width/2f-190f,height/2f-22f,38f,false);
-                JavaUiTheme.drawSlot(shapes,width/2f-83f,height/2f+36f,38f,false);
+            JavaUiTheme.drawButton(shapes,cx-110f,cy-190f,220f,32f,false);
+            shapes.end();
+
+            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
+            font.setColor(0.12f,0.12f,0.12f,1f);
+            font.getData().setScale(1.35f);
+            drawUiTextCentered("Singleplayer",cx,cy+178f);
+            font.getData().setScale(0.86f);
+            String[] descriptions={
+                "Health, hunger, resource gathering and hostile mobs",
+                "Unlimited catalogue, flight and invulnerability",
+                "Survival rules with permanent world lock after death",
+                "Mining checks tools and placement uses an allowlist",
+                "Noclip flight without mining, placing or attacking"
+            };
+            for(int i=0;i<modes.length;i++) {
+                float rowY=cy+103f-i*52f;
+                font.setColor(0.10f,0.10f,0.10f,1f);
+                drawUiTextCentered(modes[i].name(),cx,rowY+22f);
+                font.getData().setScale(0.63f);
+                font.setColor(0.20f,0.20f,0.20f,1f);
+                drawUiTextCentered(descriptions[i],cx,rowY+7f);
+                font.getData().setScale(0.86f);
             }
-        } else if(screen==Screen.PAUSE || screen==Screen.SETTINGS || screen==Screen.DEATH) {
-            int buttons=screen==Screen.PAUSE?6:(screen==Screen.SETTINGS?2:(gameMode.isHardcoreWorldLocked()?1:2));
-            for(int i=0;i<buttons;i++) {
-                float by=screen==Screen.PAUSE?height/2f+83f-i*45f:
-                        screen==Screen.SETTINGS?height/2f-42f-i*55f:height/2f+17f-i*68f;
-                JavaUiTheme.drawButton(shapes,width/2f-130f,by-22f,260f,34f,false);
-            }
+            font.getData().setScale(0.88f);
+            drawUiTextCentered("Back",cx,cy-178f);
+            font.getData().setScale(1f);
+            batch.end();
+            return;
         }
-        shapes.end();
-        batch.setProjectionMatrix(hudCamera.combined); batch.begin();
-        font.setColor(0.12f,0.12f,0.12f,1f); font.getData().setScale(1.4f);
-        String title=screen==Screen.INVENTORY?(gameMode.isCreative()?"CREATIVE INVENTORY":"INVENTORY")
-                :screen==Screen.CRAFTING?(activeStation==null?"CRAFTING":activeStation.name().replace('_',' '))
-                :screen==Screen.CHEST?"CHEST"
-                :screen==Screen.DEATH?"YOU DIED":screen==Screen.PAUSE?"GAME MENU"
-                :screen==Screen.SETTINGS?"OPTIONS":screen==Screen.GAMERULES?"WORLD RULES":"BEDROCK SERVERS";
-        font.draw(batch,title,width/2f-105,height/2f+155);
-        font.getData().setScale(0.9f);
-        if (screen==Screen.INVENTORY) {
+
+        if(screen==Screen.LAN) {
+            shapes.setColor(0f,0f,0f,0.45f); shapes.rect(0f,0f,width,height);
+            JavaUiTheme.drawWindow(shapes,cx-310f,cy-230f,620f,460f);
+            JavaUiTheme.drawButton(shapes,cx-250f,cy+151f,500f,34f,false);
+            JavaUiTheme.drawButton(shapes,cx-250f,cy+106f,500f,34f,false);
+            List<LanMultiplayerSystems.Peer> peers=lanPeers.all();
+            for(int i=0;i<Math.min(5,peers.size());i++) {
+                JavaUiTheme.drawButton(shapes,cx-250f,cy+62f-i*38f,500f,31f,false);
+            }
+            JavaUiTheme.drawButton(shapes,cx-100f,cy-193f,200f,31f,false);
+            shapes.end();
+
+            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
+            font.setColor(0.12f,0.12f,0.12f,1f); font.getData().setScale(1.30f);
+            drawUiTextCentered("Multiplayer",cx,cy+192f);
+            font.getData().setScale(0.90f);
+            drawUiTextCentered("Scan for LAN Worlds",cx,cy+173f);
+            drawUiTextCentered("Server Tools",cx,cy+128f);
+            font.getData().setScale(0.76f);
+            drawUiTextCentered("Local network games",cx,cy+88f);
+            for(int i=0;i<Math.min(5,peers.size());i++) {
+                LanMultiplayerSystems.Peer peer=peers.get(i);
+                String label=peer.getDisplayName()+"  •  JOIN";
+                drawUiTextCentered(label,cx,cy+81f-i*38f);
+            }
+            font.getData().setScale(0.68f);
+            font.setColor(0.20f,0.20f,0.20f,1f);
+            drawUiTextCentered(lanStatus,cx,cy-151f);
+            font.getData().setScale(0.88f);
+            font.setColor(0.12f,0.12f,0.12f,1f);
+            drawUiTextCentered("Back",cx,cy-181f);
+            font.getData().setScale(1f);
+            batch.end();
+            return;
+        }
+
+        if(screen==Screen.CHEST) {
+            shapes.setColor(0f,0f,0f,0.48f); shapes.rect(0f,0f,width,height);
+            JavaUiTheme.drawWindow(shapes,cx-340f,cy-235f,680f,470f);
+            float gridX=cx-190f;
+            for(int row=0;row<3;row++) for(int col=0;col<9;col++) {
+                JavaUiTheme.drawSlot(shapes,gridX+col*42f,cy+128f-row*42f,36f,false);
+            }
+            JavaUiTheme.drawSeparator(shapes,cx-310f,cy+6f,620f);
+            for(int row=0;row<4;row++) for(int col=0;col<9;col++) {
+                int modelSlot=row==3?col:9+row*9+col;
+                JavaUiTheme.drawSlot(shapes,gridX+col*42f,cy-57f-row*42f,36f,
+                        !gameMode.isCreative() && modelSlot==inventory.getSelectedSlot());
+            }
+            shapes.end();
+
+            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
+            font.setColor(0.12f,0.12f,0.12f,1f); font.getData().setScale(1.05f);
+            drawUiTextCentered("Chest",cx,cy+194f);
+            font.getData().setScale(0.78f);
+            drawUiTextCentered("Chest",cx-280f,cy+165f);
+            for(int i=0;i<27;i++) {
+                String id=activeChest==null?null:activeChest.getItemId(i);
+                if(id!=null) {
+                    int col=i%9,row=i/9;
+                    float x=gridX+col*42f, y=cy+128f-row*42f;
+                    drawUiItem(id,activeChest.getCount(i),x,y,36f);
+                }
+            }
+            font.getData().setScale(0.78f);
+            drawUiTextCentered("Inventory",cx-275f,cy-18f);
+            for(int display=0;display<36;display++) {
+                int modelSlot=inventoryModelSlot(display);
+                String id=inventory.getItemId(modelSlot);
+                if(id!=null) {
+                    int col=display%9,row=display/9;
+                    float x=gridX+col*42f,y=cy-57f-row*42f;
+                    drawUiItem(id,inventory.getCount(modelSlot),x,y,36f);
+                }
+            }
+            font.getData().setScale(0.64f);
+            drawUiTextCentered("Tap an item slot to move the complete stack • Esc closes",cx,cy-218f);
+            font.getData().setScale(1f);
+            batch.end();
+            return;
+        }
+
+        if(screen==Screen.WORLD) {
+            boolean showSurvivalBars=gameMode.usesHunger() && !gameMode.isCreative()
+                    && !gameMode.isSpectator();
+            if(showSurvivalBars) {
+                for(int i=0;i<10;i++) {
+                    float x=cx-165f+i*16f;
+                    boolean heartFull=stats.getHealth()>=((i+1)*2f);
+                    boolean heartHalf=!heartFull && stats.getHealth()>(i*2f);
+                    shapes.setColor(0.17f,0.08f,0.08f,1f);
+                    shapes.rect(x+2f,76f,10f,6f);
+                    shapes.rect(x+4f,72f,6f,5f);
+                    shapes.rect(x+5f,69f,4f,3f);
+                    if(heartFull || heartHalf) {
+                        shapes.setColor(0.82f,0.10f,0.16f,1f);
+                        shapes.rect(x+3f,77f,4f,4f);
+                        shapes.rect(x+8f,77f,4f,4f);
+                        shapes.rect(x+2f,73f,11f,5f);
+                        shapes.rect(x+4f,70f,7f,4f);
+                        if(heartHalf) shapes.rect(x+2f,73f,5f,5f);
+                    }
+                    float food=stats.getHunger();
+                    boolean foodFull=food>=((i+1)*2f);
+                    boolean foodHalf=!foodFull && food>(i*2f);
+                    shapes.setColor(0.25f,0.18f,0.08f,1f);
+                    shapes.rect(cx+18f+i*16f+2f,72f,10f,9f);
+                    if(foodFull || foodHalf) {
+                        shapes.setColor(0.80f,0.53f,0.14f,1f);
+                        shapes.rect(cx+18f+i*16f+3f,77f,8f,4f);
+                        shapes.rect(cx+18f+i*16f+2f,73f,10f,5f);
+                        if(foodHalf) shapes.rect(cx+18f+i*16f+2f,73f,5f,5f);
+                    }
+                }
+            }
+
+            shapes.setColor(1f,1f,1f,0.95f);
+            shapes.rect(cx-1f,cy-7f,2f,14f);
+            shapes.rect(cx-7f,cy-1f,14f,2f);
+
+            float hotbarStart=cx-171f;
+            JavaUiTheme.drawSlot(shapes,hotbarStart-43f,17f,36f,false);
+            for(int i=0;i<9;i++) {
+                JavaUiTheme.drawSlot(shapes,hotbarStart+i*38f,17f,36f,i==inventory.getSelectedSlot());
+            }
+
+            if(isAndroidTouchDevice()) {
+                shapes.setColor(0f,0f,0f,0.28f);
+                shapes.circle(72f,88f,42f);
+                shapes.setColor(0.76f,0.76f,0.76f,0.65f);
+                shapes.circle(72f+moveStrafe*20f,88f+moveForward*20f,14f);
+                JavaUiTheme.drawButton(shapes,width-188f,76f,64f,34f,false);
+                JavaUiTheme.drawButton(shapes,width-116f,76f,64f,34f,false);
+                JavaUiTheme.drawButton(shapes,width-188f,34f,64f,34f,false);
+                JavaUiTheme.drawButton(shapes,width-116f,34f,64f,34f,false);
+                JavaUiTheme.drawButton(shapes,width-82f,height-126f,62f,34f,false);
+                JavaUiTheme.drawButton(shapes,width-82f,height-82f,62f,34f,false);
+            }
+            shapes.end();
+
+            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
+            font.setColor(Color.WHITE);
+            if(showSurvivalBars) {
+                font.getData().setScale(0.62f);
+                font.draw(batch,"HP "+Math.round(stats.getHealth()),cx-165f,102f);
+                font.draw(batch,"FOOD "+Math.round(stats.getHunger()),cx+18f,102f);
+            }
+            for(int i=0;i<9;i++) {
+                String id=inventory.getItemId(i);
+                if(id!=null) drawUiItem(id,inventory.getCount(i),hotbarStart+i*38f,17f,36f);
+            }
+            if(offhandItemId!=null) drawUiItem(offhandItemId,offhandCount,hotbarStart-43f,17f,36f);
+            font.getData().setScale(0.74f);
+            if(gameRules.getBoolean("showcoordinates")) {
+                font.draw(batch,"XYZ "+MathUtils.floor(camera.position.x)+" "
+                        +MathUtils.floor(camera.position.y)+" "+MathUtils.floor(camera.position.z),16f,height-18f);
+            }
+            font.draw(batch,environmentLabel(),width-170f,height-18f);
+            font.setColor(1f,1f,1f,0.82f);
+            font.getData().setScale(0.70f);
+            font.draw(batch,status,16f,24f);
+            if(isAndroidTouchDevice()) {
+                font.setColor(0.10f,0.10f,0.10f,1f);
+                font.getData().setScale(0.62f);
+                drawUiTextCentered("MINE",width-156f,97f);
+                drawUiTextCentered("USE",width-84f,97f);
+                drawUiTextCentered("HIT",width-156f,55f);
+                drawUiTextCentered("JUMP",width-84f,55f);
+                drawUiTextCentered("BAG",width-51f,height-104f);
+                drawUiTextCentered("ESC",width-51f,height-60f);
+            }
+            font.getData().setScale(1f);
+            batch.end();
+            return;
+        }
+
+        if(screen==Screen.INVENTORY) {
+            shapes.setColor(0f,0f,0f,0.48f); shapes.rect(0f,0f,width,height);
             if(gameMode.isCreative()) {
-                List<String> creativeItems=creativeItemIds();
-                int pages=Math.max(1,(creativeItems.size()+35)/36);
-                creativeCatalogPage=MathUtils.clamp(creativeCatalogPage,0,pages-1);
-                font.draw(batch,"CREATIVE CATALOGUE • PAGE "+(creativeCatalogPage+1)+"/"+pages,
-                        width/2f-180,height/2f+118);
+                JavaUiTheme.drawWindow(shapes,cx-400f,cy-240f,800f,480f);
+                String[] tabs={"All","Build","Natural","Functional","Redstone","Tools","Combat","Food","Materials"};
+                for(int i=0;i<tabs.length;i++) {
+                    JavaUiTheme.drawTab(shapes,cx-380f+i*80f,cy+121f,76f,28f,i==creativeCategory);
+                }
+                JavaUiTheme.drawButton(shapes,cx+150f,cy+160f,220f,28f,false);
+                JavaUiTheme.drawButton(shapes,cx+205f,cy-28f,75f,32f,false);
+                JavaUiTheme.drawButton(shapes,cx+285f,cy-28f,75f,32f,false);
+                for(int row=0;row<3;row++) for(int col=0;col<9;col++) {
+                    JavaUiTheme.drawSlot(shapes,cx-188f+col*42f,cy+55f-row*42f,36f,false);
+                }
+                for(int col=0;col<9;col++) {
+                    JavaUiTheme.drawSlot(shapes,cx-188f+col*42f,cy-112f,36f,
+                            col==inventory.getSelectedSlot());
+                }
+            } else {
+                JavaUiTheme.drawWindow(shapes,cx-330f,cy-205f,660f,410f);
+                for(int row=0;row<4;row++) for(int col=0;col<9;col++) {
+                    int display=row*9+col;
+                    int model=inventoryModelSlot(display);
+                    JavaUiTheme.drawSlot(shapes,cx-188f+col*42f,cy+91f-row*42f,36f,
+                            row==3 && model==inventory.getSelectedSlot());
+                }
+                JavaUiTheme.drawSlot(shapes,cx+218f,cy-35f,36f,false);
+            }
+            shapes.end();
+
+            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
+            font.setColor(0.12f,0.12f,0.12f,1f);
+            font.getData().setScale(1.15f);
+            drawUiTextCentered(gameMode.isCreative()?"Creative Inventory":"Inventory",cx,cy+174f);
+            font.getData().setScale(0.75f);
+            if(gameMode.isCreative()) {
+                String[] tabs={"All","Build","Natural","Functional","Redstone","Tools","Combat","Food","Materials"};
+                for(int i=0;i<tabs.length;i++) drawUiTextCentered(tabs[i],cx-342f+i*80f,cy+141f);
                 font.getData().setScale(0.68f);
-                font.draw(batch,"Tap LEFT / RIGHT in the header to change pages",
-                        width/2f-160,height/2f+101);
-                font.getData().setScale(0.9f);
-                for(int i=0;i<36;i++) {
-                    int index=creativeCatalogPage*36+i;
-                    String id=index<creativeItems.size()?creativeItems.get(index):null;
-                    String label=id==null?"":id.substring(id.indexOf(':')+1);
-                    if(label.length()>8) label=label.substring(0,8);
-                    int col=i%9,row=i/9;
-                    float x=width/2f-198f+col*44f;
-                    float y=height/2f+56f-row*44f;
-                    if(id!=null) batch.draw(textureAtlas.region(textureForItem(id)),x+7f,y-31f,22f,22f);
-                    font.draw(batch,(i+1)+". "+label,x,y);
+                font.setColor(0.17f,0.17f,0.17f,1f);
+                drawUiTextCentered(creativeSearch.isEmpty()?"Search Items":creativeSearch,cx+260f,cy+178f);
+                List<String> items=creativeItemsForUi();
+                int pageSize=27;
+                int pages=Math.max(1,(items.size()+pageSize-1)/pageSize);
+                creativeCatalogPage=MathUtils.clamp(creativeCatalogPage,0,pages-1);
+                for(int display=0;display<pageSize;display++) {
+                    int index=creativeCatalogPage*pageSize+display;
+                    if(index>=items.size()) break;
+                    int col=display%9,row=display/9;
+                    String id=items.get(index);
+                    float x=cx-188f+col*42f,y=cy+55f-row*42f;
+                    drawUiItem(id,1,x,y,36f);
                 }
+                for(int col=0;col<9;col++) {
+                    String id=inventory.getItemId(col);
+                    if(id!=null) drawUiItem(id,inventory.getCount(col),cx-188f+col*42f,cy-112f,36f);
+                }
+                font.getData().setScale(0.70f);
+                font.draw(batch,"Page "+(creativeCatalogPage+1)+" / "+pages,cx+165f,cy-45f);
+                font.getData().setScale(0.68f);
+                drawUiTextCentered("‹",cx+242f,cy-18f);
+                drawUiTextCentered("›",cx+322f,cy-18f);
+                font.getData().setScale(1f);
+                font.draw(batch,"Selected hotbar slot: "+(inventory.getSelectedSlot()+1),cx+150f,cy-80f);
             } else {
-                font.draw(batch,"Tap an item row to select a hotbar slot",width/2f-180,height/2f+118);
-                for(int i=0;i<SurvivalSystems.Inventory.SIZE;i++) {
-                    int col=i%9,row=i/9;
-                    int modelSlot=row==3?col:9+row*9+col;
-                    float x=width/2f-198f+col*44f;
-                    float y=height/2f+56f-row*44f;
-                    String id=inventory.getItemId(modelSlot);
-                    String label=id==null?"Empty":id.substring(id.indexOf(':')+1);
-                    if(label.length()>6) label=label.substring(0,6);
-                    if(id!=null) batch.draw(textureAtlas.region(textureForItem(id)),x+7f,y-31f,22f,22f);
-                    font.draw(batch,(modelSlot+1)+". "+label+" x"+inventory.getCount(modelSlot),x,y);
+                font.getData().setScale(0.78f);
+                font.draw(batch,"Storage",cx-188f,cy+150f);
+                for(int display=0;display<36;display++) {
+                    int col=display%9,row=display/9;
+                    int model=inventoryModelSlot(display);
+                    String id=inventory.getItemId(model);
+                    if(id!=null) drawUiItem(id,inventory.getCount(model),
+                            cx-188f+col*42f,cy+91f-row*42f,36f);
                 }
+                font.draw(batch,"Offhand  [F]",cx+190f,cy+18f);
+                if(offhandItemId!=null) drawUiItem(offhandItemId,offhandCount,cx+218f,cy-35f,36f);
+                font.getData().setScale(0.68f);
+                font.draw(batch,"Click a slot to swap with the selected hotbar slot",cx-188f,cy-158f);
             }
-        } else if (screen==Screen.CRAFTING) {
-            int perPage=7;
-            if(activeStation!=null && activeStationSession!=null) {
-                List<StationRecipeSystem.Recipe> recipes=stationRecipes.getRecipes(activeStation);
-                int pages=Math.max(1,(recipes.size()+perPage-1)/perPage);
-                craftingPage=MathUtils.clamp(craftingPage,0,pages-1);
-                font.draw(batch,activeStation.name().replace('_',' ')+" • PAGE "
-                        +(craftingPage+1)+"/"+pages,width/2f-180,height/2f+119);
-                font.getData().setScale(0.72f);
-                font.draw(batch,"Tap a process recipe • Fuel ticks: "
-                        +activeStationSession.getRemainingFuelTicks()
-                        +" • Brew charges: "+activeStationSession.getBrewingCharges(),
-                        width/2f-195,height/2f+101);
-                font.getData().setScale(0.9f);
-                for(int row=0;row<perPage;row++) {
-                    int index=craftingPage*perPage+row;
-                    if(index>=recipes.size()) break;
-                    StationRecipeSystem.Recipe recipe=recipes.get(index);
-                    String label=recipe.getOutputId().substring(recipe.getOutputId().indexOf(':')+1);
-                    boolean ready=stationRecipes.canProcess(activeStationSession,inventory,recipe.getOutputId());
-                    font.draw(batch,(ready?"[READY] ":"[NEED] ")+label+" x"+recipe.getOutputCount(),
-                            width/2f-180,height/2f+76-row*34);
+            font.getData().setScale(1f);
+            batch.end();
+            return;
+        }
+
+        if(screen==Screen.CRAFTING) {
+            shapes.setColor(0f,0f,0f,0.48f); shapes.rect(0f,0f,width,height);
+            JavaUiTheme.drawWindow(shapes,cx-390f,cy-240f,780f,480f);
+            if(activeStation==null) {
+                int grid=craftingGridSize();
+                for(int row=0;row<grid;row++) for(int col=0;col<grid;col++) {
+                    JavaUiTheme.drawSlot(shapes,cx-330f+col*42f,cy+76f-row*42f,36f,false);
                 }
+                JavaUiTheme.drawSlot(shapes,cx-188f,cy+34f,36f,false);
+                shapes.setColor(0.20f,0.20f,0.20f,1f);
+                shapes.rect(cx-235f,cy+49f,26f,2f);
+                shapes.rect(cx-214f,cy+38f,2f,24f);
             } else {
-                List<CraftingSystem.Recipe> recipes=crafting.getRecipes();
-                int pages=Math.max(1,(recipes.size()+perPage-1)/perPage);
-                craftingPage=MathUtils.clamp(craftingPage,0,pages-1);
-                int gridSize=craftingGridSize();
-                font.draw(batch,(gridSize==3?"WORKBENCH 3x3":"PERSONAL GRID 2x2")
-                        +"  PAGE "+(craftingPage+1)+"/"+pages,width/2f-180,height/2f+119);
-                font.getData().setScale(0.72f);
-                font.draw(batch,"Tap recipe to craft • Tap LEFT / RIGHT above to change page",
-                        width/2f-180,height/2f+101);
-                font.getData().setScale(0.9f);
-                for(int row=0;row<perPage;row++) {
-                    int index=craftingPage*perPage+row;
-                    if(index>=recipes.size()) break;
-                    CraftingSystem.Recipe recipe=recipes.get(index);
-                    String label=recipe.getOutputId().substring(recipe.getOutputId().indexOf(':')+1);
-                    boolean ready=crafting.canCraft(inventory,recipe.getOutputId(),gridSize);
-                    font.draw(batch,(ready?"[READY] ":"[NEED] ")+label+" x"+recipe.getOutputCount(),
-                            width/2f-180,height/2f+76-row*34);
-                }
+                JavaUiTheme.drawSlot(shapes,cx-320f,cy+58f,40f,false);
+                JavaUiTheme.drawSlot(shapes,cx-320f,cy-10f,40f,false);
+                JavaUiTheme.drawSlot(shapes,cx-205f,cy+24f,40f,false);
+                JavaUiTheme.drawSeparator(shapes,cx-350f,cy-48f,280f);
             }
-        } else if (screen==Screen.GAMERULES) {
+            JavaUiTheme.drawButton(shapes,cx+36f,cy+155f,300f,28f,false);
+            List<?> recipes=activeStation==null
+                    ?craftingRecipesForUi():stationRecipesForUi();
+            int pageSize=7;
+            int pages=Math.max(1,(recipes.size()+pageSize-1)/pageSize);
+            craftingPage=MathUtils.clamp(craftingPage,0,pages-1);
+            for(int row=0;row<pageSize;row++) {
+                int index=craftingPage*pageSize+row;
+                if(index>=recipes.size()) break;
+                boolean ready;
+                if(activeStation==null) {
+                    CraftingSystem.Recipe recipe=(CraftingSystem.Recipe)recipes.get(index);
+                    ready=crafting.canCraft(inventory,recipe.getOutputId(),craftingGridSize());
+                } else {
+                    StationRecipeSystem.Recipe recipe=(StationRecipeSystem.Recipe)recipes.get(index);
+                    ready=stationRecipes.canProcess(activeStationSession,inventory,recipe.getOutputId());
+                }
+                JavaUiTheme.drawButton(shapes,cx+36f,cy+107f-row*39f,300f,31f,ready);
+            }
+            JavaUiTheme.drawButton(shapes,cx+42f,cy-195f,120f,30f,false);
+            JavaUiTheme.drawButton(shapes,cx+210f,cy-195f,120f,30f,false);
+            shapes.end();
+
+            batch.setProjectionMatrix(hudCamera.combined); batch.begin();
+            font.setColor(0.12f,0.12f,0.12f,1f); font.getData().setScale(1.10f);
+            String craftingTitle=activeStation==null
+                    ?(craftingGridSize()==3?"Crafting Table":"Crafting")
+                    :activeStation.name().replace('_',' ');
+            drawUiTextCentered(craftingTitle,cx,cy+205f);
+            font.getData().setScale(0.73f);
+            if(activeStation==null) {
+                drawUiTextCentered(craftingGridSize()==3?"3 × 3 Crafting Grid":"2 × 2 Crafting Grid",
+                        cx-265f,cy+118f);
+            } else {
+                drawUiTextCentered("Auto-input from your inventory",cx-205f,cy+113f);
+                font.draw(batch,"Fuel ticks: "+activeStationSession.getRemainingFuelTicks(),
+                        cx-350f,cy-65f);
+                font.draw(batch,"Brew charges: "+activeStationSession.getBrewingCharges(),
+                        cx-350f,cy-86f);
+            }
+            drawUiTextCentered("Recipe Book",cx+185f,cy+190f);
+            font.setColor(0.18f,0.18f,0.18f,1f);
+            font.getData().setScale(0.67f);
+            drawUiTextCentered(craftingSearch.isEmpty()?"Search Recipes":craftingSearch,cx+186f,cy+174f);
+            for(int row=0;row<pageSize;row++) {
+                int index=craftingPage*pageSize+row;
+                if(index>=recipes.size()) break;
+                String output;
+                int count;
+                boolean ready;
+                if(activeStation==null) {
+                    CraftingSystem.Recipe recipe=(CraftingSystem.Recipe)recipes.get(index);
+                    output=recipe.getOutputId(); count=recipe.getOutputCount();
+                    ready=crafting.canCraft(inventory,output,craftingGridSize());
+                } else {
+                    StationRecipeSystem.Recipe recipe=(StationRecipeSystem.Recipe)recipes.get(index);
+                    output=recipe.getOutputId(); count=recipe.getOutputCount();
+                    ready=stationRecipes.canProcess(activeStationSession,inventory,output);
+                }
+                float rowY=cy+119f-row*39f;
+                font.setColor(ready?0.12f:0.42f,ready?0.20f:0.16f,ready?0.12f:0.16f,1f);
+                drawUiTextCentered(formatItemName(output)+" ×"+count,cx+186f,rowY);
+            }
+            font.setColor(0.12f,0.12f,0.12f,1f);
+            font.getData().setScale(0.78f);
+            drawUiTextCentered("Page "+(craftingPage+1)+" / "+pages,cx+186f,cy-177f);
+            drawUiTextCentered("Previous",cx+102f,cy-175f);
+            drawUiTextCentered("Next",cx+270f,cy-175f);
+            font.getData().setScale(1f);
+            batch.end();
+            return;
+        }
+
+        shapes.setColor(0f,0f,0f,0.48f); shapes.rect(0f,0f,width,height);
+        if(screen==Screen.PAUSE) {
+            JavaUiTheme.drawWindow(shapes,cx-275f,cy-190f,550f,380f);
+            JavaUiTheme.drawButton(shapes,cx-240f,cy+120f,480f,34f,false);
+            JavaUiTheme.drawButton(shapes,cx-240f,cy+72f,230f,34f,false);
+            JavaUiTheme.drawButton(shapes,cx+10f,cy+72f,230f,34f,false);
+            JavaUiTheme.drawButton(shapes,cx-240f,cy+24f,230f,34f,false);
+            JavaUiTheme.drawButton(shapes,cx+10f,cy+24f,230f,34f,false);
+            JavaUiTheme.drawButton(shapes,cx-240f,cy-78f,480f,34f,false);
+        } else if(screen==Screen.SETTINGS) {
+            JavaUiTheme.drawWindow(shapes,cx-280f,cy-175f,560f,350f);
+            JavaUiTheme.drawButton(shapes,cx-132f,cy+12f,56f,34f,false);
+            JavaUiTheme.drawButton(shapes,cx+76f,cy+12f,56f,34f,false);
+            JavaUiTheme.drawButton(shapes,cx-100f,cy-119f,200f,34f,false);
+        } else if(screen==Screen.GAMERULES) {
+            JavaUiTheme.drawWindow(shapes,cx-340f,cy-225f,680f,450f);
             List<String> names=gameruleNames();
             int pages=Math.max(1,(names.size()+6)/7);
             gamerulePage=MathUtils.clamp(gamerulePage,0,pages-1);
-            font.draw(batch,"PAGE "+(gamerulePage+1)+"/"+pages+"  •  TAP LEFT / RIGHT TO CHANGE",
-                    width/2f-190,height/2f+119);
-            font.getData().setScale(0.78f);
+            for(int row=0;row<7;row++) {
+                int index=gamerulePage*7+row;
+                if(index<names.size()) JavaUiTheme.drawButton(shapes,cx-300f,cy+120f-row*37f,600f,29f,false);
+            }
+            JavaUiTheme.drawButton(shapes,cx-205f,cy-190f,120f,30f,false);
+            JavaUiTheme.drawButton(shapes,cx+85f,cy-190f,120f,30f,false);
+        } else if(screen==Screen.DEATH) {
+            JavaUiTheme.drawWindow(shapes,cx-250f,cy-160f,500f,320f);
+            if(!gameMode.isHardcoreWorldLocked()) {
+                JavaUiTheme.drawButton(shapes,cx-210f,cy-20f,420f,36f,false);
+                JavaUiTheme.drawButton(shapes,cx-210f,cy-78f,420f,36f,false);
+            } else {
+                JavaUiTheme.drawButton(shapes,cx-210f,cy-78f,420f,36f,false);
+            }
+        } else if(screen==Screen.SERVERS) {
+            JavaUiTheme.drawWindow(shapes,cx-310f,cy-180f,620f,360f);
+            JavaUiTheme.drawButton(shapes,cx-210f,cy-64f,420f,36f,false);
+            JavaUiTheme.drawButton(shapes,cx-130f,cy-132f,260f,34f,false);
+        }
+        shapes.end();
+
+        batch.setProjectionMatrix(hudCamera.combined); batch.begin();
+        font.setColor(0.12f,0.12f,0.12f,1f);
+        font.getData().setScale(1.18f);
+        String title=screen==Screen.PAUSE?"Game Menu":screen==Screen.SETTINGS?"Options"
+                :screen==Screen.GAMERULES?"World Rules":screen==Screen.DEATH?"You Died!"
+                :"Server Tools";
+        drawUiTextCentered(title,cx,cy+155f);
+        font.getData().setScale(0.80f);
+
+        if(screen==Screen.PAUSE) {
+            drawUiTextCentered("Back to Game",cx,cy+142f);
+            drawUiTextCentered("Save World",cx-125f,cy+94f);
+            drawUiTextCentered("Load World",cx+125f,cy+94f);
+            drawUiTextCentered("Options...",cx-125f,cy+46f);
+            drawUiTextCentered("World Rules",cx+125f,cy+46f);
+            drawUiTextCentered("Save and Quit to Title",cx,cy-56f);
+        } else if(screen==Screen.SETTINGS) {
+            drawUiTextCentered("Field of View",cx,cy+75f);
+            drawUiTextCentered(Integer.toString(Math.round(fov)),cx,cy+24f);
+            drawUiTextCentered("−",cx-104f,cy+35f);
+            drawUiTextCentered("+",cx+104f,cy+35f);
+            font.getData().setScale(0.68f);
+            drawUiTextCentered("Java-style GUI profile",cx,cy-42f);
+            drawUiTextCentered("Interface style is enabled",cx,cy-64f);
+            font.getData().setScale(0.80f);
+            drawUiTextCentered("Done",cx,cy-108f);
+        } else if(screen==Screen.GAMERULES) {
+            List<String> names=gameruleNames();
+            int pages=Math.max(1,(names.size()+6)/7);
+            drawUiTextCentered("Page "+(gamerulePage+1)+" / "+pages,cx,cy+186f);
             for(int row=0;row<7;row++) {
                 int index=gamerulePage*7+row;
                 if(index>=names.size()) break;
-                String name=names.get(index);
-                String value;
+                String name=names.get(index),value;
                 if(gameRules.hasBooleanRule(name)) value=gameRules.getBoolean(name)?"ON":"OFF";
                 else if(gameRules.hasIntegerRule(name)) value=Integer.toString(gameRules.getInteger(name));
                 else value=gameRules.getPlayerWaypoints();
-                font.draw(batch,name.toUpperCase(java.util.Locale.ROOT)+" : "+value,
-                        width/2f-170,height/2f+76-row*34);
+                font.draw(batch,name.toUpperCase(java.util.Locale.ROOT)+" : "+value,cx-285f,cy+140f-row*37f);
             }
-            font.getData().setScale(0.68f);
-            font.draw(batch,"Tap a row to toggle or adjust • BACK below",
-                    width/2f-160,height/2f-158);
-            font.getData().setScale(0.9f);
-        } else if (screen==Screen.PAUSE) {
-            font.draw(batch,"Back to Game",width/2f-55,height/2f+100);
-            font.draw(batch,"Save World",width/2f-55,height/2f+55);
-            font.draw(batch,"Load World",width/2f-55,height/2f+10);
-            font.draw(batch,"Options",width/2f-35,height/2f-35);
-            font.draw(batch,"World Rules",width/2f-50,height/2f-80);
-            font.draw(batch,"Save & Quit to Title",width/2f-85,height/2f-125);
-        } else if (screen==Screen.DEATH) {
-            font.setColor(0.65f,0.05f,0.05f,1f);
-            font.getData().setScale(1.7f);
-            font.draw(batch,"YOU DIED!",width/2f-75,height/2f+90);
-            font.getData().setScale(0.9f);
+            font.getData().setScale(0.72f);
+            drawUiTextCentered("Previous",cx-145f,cy-171f);
+            drawUiTextCentered("Next",cx+145f,cy-171f);
+            font.getData().setScale(0.80f);
+        } else if(screen==Screen.DEATH) {
+            font.setColor(0.60f,0.04f,0.04f,1f);
+            font.getData().setScale(2.0f);
+            drawUiTextCentered("You Died!",cx,cy+90f);
             font.setColor(0.12f,0.12f,0.12f,1f);
+            font.getData().setScale(0.82f);
             if(gameMode.isHardcoreWorldLocked()) {
-                font.draw(batch,"HARDCORE WORLD LOCKED",width/2f-92,height/2f+30);
-                font.draw(batch,"RETURN TO TITLE",width/2f-70,height/2f-32);
+                drawUiTextCentered("This Hardcore world is locked",cx,cy+28f);
+                drawUiTextCentered("Return to Title",cx,cy-54f);
             } else {
-                font.draw(batch,"You died. Respawn to continue.",width/2f-110,height/2f+48);
-                font.draw(batch,"Respawn",width/2f-35,height/2f+10);
-                font.draw(batch,"Title Menu",width/2f-45,height/2f-58);
+                drawUiTextCentered("Your inventory is retained in this prototype.",cx,cy+52f);
+                drawUiTextCentered("Respawn",cx,cy+2f);
+                drawUiTextCentered("Title Menu",cx,cy-56f);
             }
-        } else if (screen==Screen.SETTINGS) {
-            font.draw(batch,"Field of view: "+Math.round(fov),width/2f-170,height/2f+65);
-            font.draw(batch,"Tap LEFT / RIGHT to adjust FOV",width/2f-170,height/2f+20);
-            font.draw(batch,"LEFT                 RIGHT",width/2f-170,height/2f-35);
-            font.draw(batch,"RETURN",width/2f-45,height/2f-115);
-        } else if (screen==Screen.SERVERS) {
-            font.getData().setScale(0.78f);
-            font.draw(batch,"CHECK SERVER: enter its HTTP(S) NetherNet signalling base URL.",
-                    width/2f-190,height/2f+100);
-            font.draw(batch,serverStatus,width/2f-190,height/2f+35);
-            font.draw(batch,"CHECK NETHERNET",width/2f-190,height/2f-65);
-            font.draw(batch,"BACK",width/2f-190,height/2f-130);
-            font.draw(batch,"A successful metadata check is NOT a player login.",width/2f-190,height/2f-165);
+        } else if(screen==Screen.SERVERS) {
+            font.getData().setScale(0.76f);
+            font.draw(batch,serverStatus,cx-275f,cy+74f);
+            font.setColor(0.12f,0.12f,0.12f,1f);
+            font.getData().setScale(0.82f);
+            drawUiTextCentered("Check Server Address",cx,cy-40f);
+            drawUiTextCentered("Back to Multiplayer",cx,cy-108f);
+            font.getData().setScale(0.68f);
+            drawUiTextCentered("This check reads signalling metadata; it is not an authenticated game login.",cx,cy-155f);
         }
-        font.setColor(0.78f,0.84f,0.78f,1f);
-        font.draw(batch,"MODDING EDITION • Independent voxel game",width/2f-125,28);
-        font.getData().setScale(1f); batch.end();
+        font.setColor(0.20f,0.20f,0.20f,1f);
+        font.getData().setScale(0.64f);
+        drawUiTextCentered("TSI Voxel • Independent Java voxel sandbox",cx,cy-217f);
+        font.getData().setScale(1f);
+        batch.end();
+    }
+
+    private void drawUiTextCentered(String value,float centerX,float baselineY) {
+        com.badlogic.gdx.graphics.g2d.GlyphLayout layout=
+                new com.badlogic.gdx.graphics.g2d.GlyphLayout(font,value);
+        font.draw(batch,value,centerX-layout.width*0.5f,baselineY);
+    }
+
+
+    private void syncCursorCapture() {
+        if(Gdx.app==null || isAndroidTouchDevice()) return;
+        boolean shouldCapture=screen==Screen.WORLD;
+        if(shouldCapture!=cursorCaptured) {
+            Gdx.input.setCursorCatched(shouldCapture);
+            cursorCaptured=shouldCapture;
+            mouseLookReady=false;
+        }
+    }
+
+    private boolean isGameplayScreen() {
+        return screen==Screen.WORLD || screen==Screen.INVENTORY
+                || screen==Screen.CHEST || screen==Screen.CRAFTING;
+    }
+
+    private boolean isAndroidTouchDevice() {
+        return Gdx.app!=null && Gdx.app.getType()==Application.ApplicationType.Android;
+    }
+
+    private String offhandSavePath() {
+        return "saves/offhand-"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)
+                +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+"-"+worldSeed+".dat";
+    }
+
+    private void saveOffhand() {
+        try {
+            FileHandle file=Gdx.files.local(offhandSavePath());
+            file.parent().mkdirs();
+            if(offhandItemId==null || offhandCount<=0) {
+                if(file.exists()) file.delete();
+                return;
+            }
+            file.writeString(offhandItemId+"|"+offhandCount,false,"UTF-8");
+        } catch(Exception error) {
+            Gdx.app.error("TSI Voxel","Offhand save failed",error);
+        }
+    }
+
+    private void loadOffhand() {
+        offhandItemId=null;
+        offhandCount=0;
+        try {
+            FileHandle file=Gdx.files.local(offhandSavePath());
+            if(!file.exists()) return;
+            String[] parts=file.readString("UTF-8").trim().split("\\|",-1);
+            if(parts.length!=2) return;
+            ItemCatalog.ItemDefinition definition=ItemCatalog.standard().get(parts[0]);
+            int count=Integer.parseInt(parts[1]);
+            if(definition==null || count<1 || count>definition.getMaxStack()) return;
+            offhandItemId=parts[0];
+            offhandCount=count;
+        } catch(Exception error) {
+            Gdx.app.error("TSI Voxel","Offhand load failed",error);
+        }
+    }
+
+    private void swapOffhandItem() {
+        int slot=inventory.getSelectedSlot();
+        String heldId=inventory.getItemId(slot);
+        int heldCount=inventory.getCount(slot);
+        inventory.setSlot(slot,offhandItemId,offhandCount);
+        offhandItemId=heldId;
+        offhandCount=heldCount;
+        saveOffhand();
+        status=offhandItemId==null?"Offhand cleared":"Offhand: "+formatItemName(offhandItemId);
+    }
+
+    private void useBlockOrItem() {
+        VoxelWorld.RayHit hit=world.raycast(camera.position,camera.direction,5.5f);
+        if(hit!=null) {
+            BlockRegistry.BlockType target=blocks.get(world.getBlock(hit.x,hit.y,hit.z));
+            if(target!=null) {
+                String id=target.getId();
+                if(id.contains("chest") || id.contains("barrel")
+                        || "tsi:crafting_table".equals(id)) {
+                    openCraftingScreen();
+                    return;
+                }
+                for(StationRecipeSystem.Station station:StationRecipeSystem.Station.values()) {
+                    if(station.getBlockId().equals(id)) {
+                        openCraftingScreen();
+                        return;
+                    }
+                }
+            }
+        }
+        placeBlock();
+    }
+
+    private String formatItemName(String itemId) {
+        if(itemId==null) return "Empty";
+        ItemCatalog.ItemDefinition definition=ItemCatalog.standard().get(itemId);
+        if(definition!=null) return definition.getDisplayName();
+        String raw=itemId.substring(itemId.indexOf(':')+1).replace('_',' ');
+        StringBuilder result=new StringBuilder(raw.length());
+        boolean upper=true;
+        for(int i=0;i<raw.length();i++) {
+            char ch=raw.charAt(i);
+            result.append(upper?Character.toUpperCase(ch):ch);
+            upper=Character.isWhitespace(ch);
+        }
+        return result.toString();
+    }
+
+    private void drawUiItem(String id,int count,float x,float y,float size) {
+        if(id==null || count<=0) return;
+        int tile=textureForItem(id);
+        batch.draw(textureAtlas.region(tile),x+4f,y+4f,size-8f,size-8f);
+        if(count>1) {
+            font.getData().setScale(0.62f);
+            font.setColor(1f,1f,1f,1f);
+            String amount=Integer.toString(count);
+            float textWidth=amount.length()*5.2f;
+            font.draw(batch,amount,x+size-textWidth-3f,y+6f);
+            font.getData().setScale(1f);
+        }
+    }
+
+    private List<String> creativeItemsForUi() {
+        List<String> all=creativeItemIds();
+        List<String> filtered=new ArrayList<>();
+        String search=creativeSearch.trim().toLowerCase(java.util.Locale.ROOT);
+        for(String id:all) {
+            String lower=id.toLowerCase(java.util.Locale.ROOT);
+            if(!search.isEmpty() && !lower.contains(search)
+                    && !formatItemName(id).toLowerCase(java.util.Locale.ROOT).contains(search)) continue;
+            if(!creativeTabMatches(lower,creativeCategory)) continue;
+            filtered.add(id);
+        }
+        return filtered;
+    }
+
+    private boolean creativeTabMatches(String id,int tab) {
+        if(tab==0) return true;
+        if(tab==1) return containsAny(id,"planks","stairs","slab","wall","brick","stone",
+                "glass","wool","concrete","terracotta","fence","door","trapdoor");
+        if(tab==2) return containsAny(id,"grass","dirt","sand","log","wood","leaves","sapling",
+                "ore","deepslate","gravel","clay","snow","flower","mushroom","water","ice");
+        if(tab==3) return containsAny(id,"chest","barrel","furnace","smoker","crafting_table",
+                "anvil","hopper","brewing","stonecutter","enchanting","bed","torch");
+        if(tab==4) return containsAny(id,"redstone","repeater","comparator","piston","observer",
+                "lever","button","pressure_plate","dispenser","dropper","target");
+        if(tab==5) return containsAny(id,"pickaxe","axe","shovel","hoe","shears","fishing_rod",
+                "flint_and_steel","bucket","compass","clock");
+        if(tab==6) return containsAny(id,"sword","bow","arrow","shield","helmet","chestplate",
+                "leggings","boots","trident","crossbow","armor");
+        if(tab==7) return containsAny(id,"beef","pork","chicken","mutton","fish","salmon","bread",
+                "apple","carrot","potato","stew","cookie","cake","melon","berry","food");
+        return containsAny(id,"ingot","nugget","coal","charcoal","diamond","emerald","lapis",
+                "quartz","stick","string","leather","paper","book","wheat","gunpowder",
+                "blaze","netherite","redstone_dust","flint");
+    }
+
+    private boolean containsAny(String value,String... needles) {
+        for(String needle:needles) if(value.contains(needle)) return true;
+        return false;
+    }
+
+    private void openCreativeSearch() {
+        Gdx.input.getTextInput(new Input.TextInputListener() {
+            @Override public void input(String text) {
+                creativeSearch=text==null?"":text.trim();
+                creativeCatalogPage=0;
+            }
+            @Override public void canceled() { }
+        },"Search Items",creativeSearch,"Enter item name");
+    }
+
+    private void openCraftingSearch() {
+        Gdx.input.getTextInput(new Input.TextInputListener() {
+            @Override public void input(String text) {
+                craftingSearch=text==null?"":text.trim();
+                craftingPage=0;
+            }
+            @Override public void canceled() { }
+        },"Search Recipes",craftingSearch,"Enter recipe name");
+    }
+
+    private List<CraftingSystem.Recipe> craftingRecipesForUi() {
+        List<CraftingSystem.Recipe> result=new ArrayList<>();
+        String search=craftingSearch.trim().toLowerCase(java.util.Locale.ROOT);
+        for(CraftingSystem.Recipe recipe:crafting.getRecipes()) {
+            String output=recipe.getOutputId();
+            if(search.isEmpty() || output.toLowerCase(java.util.Locale.ROOT).contains(search)
+                    || formatItemName(output).toLowerCase(java.util.Locale.ROOT).contains(search)) {
+                result.add(recipe);
+            }
+        }
+        return result;
+    }
+
+    private List<StationRecipeSystem.Recipe> stationRecipesForUi() {
+        List<StationRecipeSystem.Recipe> result=new ArrayList<>();
+        if(activeStation==null) return result;
+        String search=craftingSearch.trim().toLowerCase(java.util.Locale.ROOT);
+        for(StationRecipeSystem.Recipe recipe:stationRecipes.getRecipes(activeStation)) {
+            String output=recipe.getOutputId();
+            if(search.isEmpty() || output.toLowerCase(java.util.Locale.ROOT).contains(search)
+                    || formatItemName(output).toLowerCase(java.util.Locale.ROOT).contains(search)) {
+                result.add(recipe);
+            }
+        }
+        return result;
+    }
+
+    private int inventoryModelSlot(int displaySlot) {
+        int row=displaySlot/9;
+        int col=displaySlot%9;
+        return row==3?col:9+row*9+col;
+    }
+
+    private void closeGuiToWorld() {
+        activeChest=null;
+        activeChestKey=null;
+        screen=Screen.WORLD;
     }
 
     private List<String> creativeItemIds() {
@@ -1488,9 +1865,15 @@ public final class VoxelGame extends ApplicationAdapter {
         stats.restore(20f,20f);
         inventory.clear();
         creativeCatalogPage=0;
+        creativeCategory=0;
+        creativeSearch="";
+        craftingSearch="";
         if(gameMode.isCreative()) {
             List<String> initial=creativeItemIds();
-            for(int i=0;i<Math.min(9,initial.size());i++) inventory.setSlot(i,initial.get(i),64);
+            for(int i=0;i<Math.min(9,initial.size());i++) {
+                String id=initial.get(i);
+                inventory.setSlot(i,id,ItemCatalog.standard().getMaxStack(id));
+            }
         } else {
             inventory.add("tsi:grass",16);
             inventory.add("tsi:wood",8);
@@ -1501,6 +1884,7 @@ public final class VoxelGame extends ApplicationAdapter {
         populateWorldMobs();
         loadWorld();
         loadChestContainers();
+        loadOffhand();
         if(!gameMode.canEnterWorld()) {
             screen=Screen.TITLE;
             status="HARDCORE WORLD LOCKED • choose a different mode or create a separate save";
@@ -1575,261 +1959,444 @@ public final class VoxelGame extends ApplicationAdapter {
 
     private final class Controls extends InputAdapter {
         @Override public boolean touchDown(int screenX,int screenY,int pointer,int button) {
-            float width=Gdx.graphics.getWidth(), height=Gdx.graphics.getHeight();
-            float x=screenX, y=height-screenY;
-            if (screen==Screen.TITLE) {
-                float center=height/2f;
-                if(x>width/2f-130&&x<width/2f+130) {
-                    if(y>center+55&&y<center+125) screen=Screen.MODE_SELECT;
-                    else if(y>center+2&&y<=center+65) openLanScreen();
-                    else if(y>center-65&&y<=center-2) screen=Screen.SERVERS;
-                    else if(y>center-132&&y<=center-68) { settingsFromTitle=true; screen=Screen.SETTINGS; }
-                    else if(y>center-198&&y<=center-133) Gdx.app.exit();
+            float width=Gdx.graphics.getWidth(),height=Gdx.graphics.getHeight();
+            float x=screenX,y=height-screenY;
+            float cx=width*0.5f,cy=height*0.5f;
+
+            if(screen==Screen.TITLE) {
+                if(x>=cx-150f && x<=cx+150f) {
+                    if(y>=cy+59f && y<=cy+93f) screen=Screen.MODE_SELECT;
+                    else if(y>=cy+13f && y<=cy+47f) openLanScreen();
+                    else if(y>=cy-33f && y<=cy+1f) {
+                        settingsFromTitle=true;
+                        screen=Screen.SETTINGS;
+                    } else if(y>=cy-79f && y<=cy-45f) Gdx.app.exit();
                 }
                 return true;
             }
+
             if(screen==Screen.MODE_SELECT) {
-                float center=height/2f;
-                if(y>center+72&&y<center+130) { selectedMode=GameplayModes.Mode.SURVIVAL; beginSelectedMode(); }
-                else if(y>center+19&&y<=center+72) { selectedMode=GameplayModes.Mode.CREATIVE; beginSelectedMode(); }
-                else if(y>center-34&&y<=center+19) { selectedMode=GameplayModes.Mode.HARDCORE; beginSelectedMode(); }
-                else if(y>center-87&&y<=center-34) { selectedMode=GameplayModes.Mode.ADVENTURE; beginSelectedMode(); }
-                else if(y>center-140&&y<=center-87) { selectedMode=GameplayModes.Mode.SPECTATOR; beginSelectedMode(); }
-                else if(y<=center-145) screen=Screen.TITLE;
-                return true;
-            }
-            if (screen==Screen.DEATH) {
-                if(gameMode.isHardcoreWorldLocked()) { screen=Screen.TITLE; return true; }
-                float center=height/2f;
-                if(y>center-18f && y<center+35f) { respawn(); screen=Screen.WORLD; }
-                else screen=Screen.TITLE;
-                return true;
-            }
-            if (screen==Screen.WORLD) {
-                float hotbarLeft=width*0.5f-158f;
-                if(y>=17f && y<=64f && x>=hotbarLeft-4f && x<=hotbarLeft+9f*35f-3f) {
-                    int slot=MathUtils.clamp((int)((x-hotbarLeft)/35f),0,8);
-                    inventory.selectSlot(slot);
-                    return true;
-                }
-                if (x>width-95 && y>height-60 && y<height-10) { saveWorld(false); screen=Screen.PAUSE; return true; }
-                if (x>width-110 && y>height-215 && y<height-155) { switchDimension(); return true; }
-                if (x>width-100 && y>height-85 && y<height-20) {
-                    if(gameMode.canFly()) camera.position.y=Math.min(VoxelWorld.MAX_Y+24,camera.position.y+1f);
-                    else { verticalVelocity=8.2f; onGround=false; fallStartHeight=camera.position.y; }
-                    return true;
-                }
-                if (x>width-100 && y>height-150 && y<height-85) { eatSelected(); return true; }
-                if (y>72 && y<112 && x>width-345 && x<width-275) { breakBlock(); return true; }
-                if (y>72 && y<112 && x>width-275 && x<width-210) { placeBlock(); return true; }
-                if (y>72 && y<112 && x>width-210 && x<width-145) { attackMob(); return true; }
-                if (y>72 && y<112 && x>width-145 && x<width-80) { screen=Screen.INVENTORY; return true; }
-                if (y>72 && y<112 && x>width-80) { openCraftingScreen(); return true; }
-                if (y>110 && y<170 && x>width-110) { saveWorld(true); return true; }
-                if (x<width*0.36f && y<190) {
-                    movementPointer=pointer; moveStartX=x; moveStartY=screenY;
-                    updateMovement(screenX,screenY); return true;
-                }
-                lookPointer=pointer; lastLookX=x; lastLookY=screenY; return true;
-            }
-            if (screen==Screen.CHEST) {
-                if(activeChest==null) { screen=Screen.WORLD; return true; }
-                float cx=width/2f,cy=height/2f;
-                if(x>=cx-205f && x<=cx+205f && y>=cy+12f && y<=cy+138f) {
-                    int col=MathUtils.clamp((int)((x-(cx-198f))/44f),0,8);
-                    int row=MathUtils.clamp((int)((cy+113f-y)/42f),0,2);
-                    transferChestToInventory(row*9+col);
-                } else if(x>=cx-205f && x<=cx+205f && y>=cy-200f && y<=cy-48f) {
-                    int col=MathUtils.clamp((int)((x-(cx-198f))/44f),0,8);
-                    int row=MathUtils.clamp((int)((cy-58f-y)/38f),0,3);
-                    int modelSlot=row==3?col:9+row*9+col;
-                    transferInventoryToChest(modelSlot);
-                } else { activeChest=null; activeChestKey=null; screen=Screen.WORLD; }
-                return true;
-            }
-            if (screen==Screen.INVENTORY) {
-                if(gameMode.isCreative() && y>height/2f+94 && y<height/2f+135) {
-                    int pages=Math.max(1,(creativeItemIds().size()+35)/36);
-                    creativeCatalogPage=MathUtils.clamp(creativeCatalogPage+(x<width/2f?-1:1),0,pages-1);
-                    return true;
-                }
-                if(x>width/2f-205&&x<width/2f+205&&y>height/2f-115&&y<height/2f+80) {
-                    int col=MathUtils.clamp((int)((x-(width/2f-198f))/44f),0,8);
-                    int row=MathUtils.clamp((int)((height/2f+56f-y)/44f),0,3);
-                    int displaySlot=row*9+col;
-                    int slot=gameMode.isCreative()?displaySlot:(row==3?col:9+row*9+col);
-                    if(gameMode.isCreative()) {
-                        List<String> items=creativeItemIds();
-                        int index=creativeCatalogPage*36+slot;
-                        if(index<items.size()) {
-                            inventory.setSlot(inventory.getSelectedSlot(),items.get(index),1);
-                            status="Creative item selected: "+items.get(index);
-                        }
-                    } else if(slot<SurvivalSystems.Inventory.HOTBAR_SIZE) {
-                        inventory.selectSlot(slot);
-                    } else {
-                        inventory.swapSlots(slot,inventory.getSelectedSlot());
+                if(x>=cx-235f && x<=cx+235f && y>=cy-105f && y<=cy+142f) {
+                    int row=(int)Math.floor((cy+142f-y)/52f);
+                    GameplayModes.Mode[] modes=GameplayModes.Mode.values();
+                    if(row>=0 && row<modes.length) {
+                        selectedMode=modes[row];
+                        beginSelectedMode();
                     }
-                    if(!gameMode.isCreative()) status="Inventory slot "+(slot+1)+" selected / moved to hotbar";
-                } else screen=Screen.WORLD;
-                return true;
-            }
-            if (screen==Screen.CRAFTING) {
-                float center=height/2f;
-                int pages;
-                int row;
-                int index;
-                if(activeStation!=null && activeStationSession!=null) {
-                    List<StationRecipeSystem.Recipe> recipes=stationRecipes.getRecipes(activeStation);
-                    pages=Math.max(1,(recipes.size()+6)/7);
-                    if(y>center+94&&y<center+143) {
-                        craftingPage=MathUtils.clamp(craftingPage+(x<width/2f?-1:1),0,pages-1);
-                        return true;
-                    }
-                    row=Math.round((center+76-y)/34f);
-                    index=craftingPage*7+row;
-                    if(row>=0&&row<7&&index<recipes.size()) {
-                        StationRecipeSystem.Recipe recipe=recipes.get(index);
-                        StationRecipeSystem.ProcessResult result=stationRecipes.processOne(
-                                activeStationSession,inventory,recipe.getOutputId());
-                        if(result!=null) {
-                            status="Processed "+result.getOutputId()+" x"+result.getOutputCount();
-                        } else status="Need input ingredients, fuel or output space";
-                    } else if(y<center-150) screen=Screen.WORLD;
-                } else {
-                    List<CraftingSystem.Recipe> recipes=crafting.getRecipes();
-                    pages=Math.max(1,(recipes.size()+6)/7);
-                    if(y>center+94&&y<center+143) {
-                        craftingPage=MathUtils.clamp(craftingPage+(x<width/2f?-1:1),0,pages-1);
-                        return true;
-                    }
-                    row=Math.round((center+76-y)/34f);
-                    index=craftingPage*7+row;
-                    if(row>=0&&row<7&&index<recipes.size()) {
-                        CraftingSystem.Recipe recipe=recipes.get(index);
-                        if(crafting.craft(inventory,recipe.getOutputId(),craftingGridSize())) {
-                            status="Crafted "+recipe.getOutputId();
-                        } else status="Missing ingredients or inventory full / wrong grid";
-                    } else if(y<center-150) screen=Screen.WORLD;
+                } else if(y>=cy-194f && y<=cy-155f) {
+                    screen=Screen.TITLE;
                 }
                 return true;
             }
-            if (screen==Screen.PAUSE) {
-                float cy=height/2f;
-                if (y>cy+77) screen=Screen.WORLD;
-                else if (y>cy+32) { saveWorld(true); }
-                else if (y>cy-13) { loadWorld(); }
-                else if (y>cy-58) { settingsFromTitle=false; screen=Screen.SETTINGS; }
-                else if (y>cy-103) { gamerulePage=0; screen=Screen.GAMERULES; }
-                else if (y>cy-148) screen=Screen.TITLE;
-                else screen=Screen.WORLD;
-                return true;
-            }
-            if (screen==Screen.GAMERULES) {
-                float center=height/2f;
-                List<String> names=gameruleNames();
-                int pages=Math.max(1,(names.size()+6)/7);
-                if(y>center+94&&y<center+143) {
-                    gamerulePage=MathUtils.clamp(gamerulePage+(x<width/2f?-1:1),0,pages-1);
-                    return true;
-                }
-                int row=Math.round((center+76-y)/34f);
-                int index=gamerulePage*7+row;
-                if(row>=0&&row<7&&index<names.size()) {
-                    String name=names.get(index);
-                    if(gameRules.hasBooleanRule(name)) {
-                        gameRules.setBoolean(name,!gameRules.getBoolean(name));
-                    } else if(gameRules.hasIntegerRule(name)) {
-                        int max=maxGameruleValue(name);
-                        gameRules.setInteger(name,MathUtils.clamp(
-                                gameRules.getInteger(name)+(x<width/2f?-1:1),0,max));
-                    } else {
-                        gameRules.setPlayerWaypoints(
-                                "everyone".equals(gameRules.getPlayerWaypoints())?"off":"everyone");
-                    }
-                    status="World rule updated: "+name;
-                    saveWorld(false);
-                } else if(y<center-145) screen=Screen.PAUSE;
-                return true;
-            }
-            if (screen==Screen.SETTINGS) {
-                if (y>height/2f-55&&y<height/2f+5) {
-                    fov=MathUtils.clamp(fov+(x<width/2f?-5f:5f),50f,100f);
-                    camera.fieldOfView=fov;
-                    camera.update();
-                } else screen=settingsFromTitle?Screen.TITLE:Screen.PAUSE;
-                return true;
-            }
+
             if(screen==Screen.LAN) {
-                float center=height/2f;
-                if(y>center+70&&y<center+130) discoverLan();
-                else if(y<=center+55&&y>center-130) {
-                    int index=Math.max(0,(int)((center+35-y)/34f));
-                    joinLanPeer(index);
-                } else if(y<center-145) {
+                if(x>=cx-255f && x<=cx+255f && y>=cy+151f && y<=cy+185f) {
+                    discoverLan();
+                } else if(x>=cx-255f && x<=cx+255f && y>=cy+106f && y<=cy+140f) {
+                    screen=Screen.SERVERS;
+                } else if(x>=cx-255f && x<=cx+255f && y>=cy-95f && y<=cy+93f) {
+                    int index=(int)Math.floor((cy+93f-y)/38f);
+                    if(index>=0 && index<Math.min(5,lanPeers.size())) joinLanPeer(index);
+                } else if(y>=cy-198f && y<=cy-160f) {
                     if(lanEndpoint!=null) lanEndpoint.close();
                     lanEndpoint=null;
                     screen=Screen.TITLE;
                 }
                 return true;
             }
-            if (screen==Screen.SERVERS) {
-                if (y>height/2f-95&&y<height/2f-35) openServerCheck();
-                else if (y<height/2f-100) screen=Screen.TITLE;
+
+            if(screen==Screen.SERVERS) {
+                if(x>=cx-215f && x<=cx+215f && y>=cy-68f && y<=cy-25f) {
+                    openServerCheck();
+                } else if(y>=cy-138f && y<=cy-95f) {
+                    screen=Screen.LAN;
+                }
                 return true;
             }
+
+            if(screen==Screen.DEATH) {
+                if(gameMode.isHardcoreWorldLocked()) {
+                    screen=Screen.TITLE;
+                    return true;
+                }
+                if(x>=cx-215f && x<=cx+215f && y>=cy-24f && y<=cy+18f) {
+                    respawn();
+                    screen=Screen.WORLD;
+                } else if(x>=cx-215f && x<=cx+215f && y>=cy-82f && y<=cy-40f) {
+                    screen=Screen.TITLE;
+                }
+                return true;
+            }
+
+            if(screen==Screen.WORLD) {
+                if(!isAndroidTouchDevice()) {
+                    if(button==Input.Buttons.LEFT) {
+                        breakBlock();
+                        return true;
+                    }
+                    if(button==Input.Buttons.RIGHT) {
+                        useBlockOrItem();
+                        return true;
+                    }
+                    if(button==Input.Buttons.MIDDLE) {
+                        lookPointer=pointer;
+                        lastLookX=x;
+                        lastLookY=screenY;
+                        return true;
+                    }
+                    return false;
+                }
+
+                float hotbarLeft=cx-171f;
+                if(y>=17f && y<=53f && x>=hotbarLeft-45f && x<=hotbarLeft+9f*38f) {
+                    if(x<hotbarLeft-3f) {
+                        swapOffhandItem();
+                    } else {
+                        int slot=MathUtils.clamp((int)((x-hotbarLeft)/38f),0,8);
+                        inventory.selectSlot(slot);
+                    }
+                    return true;
+                }
+                if(x>=width-86f && y>=height-85f) {
+                    saveWorld(false);
+                    screen=Screen.PAUSE;
+                    return true;
+                }
+                if(x>=width-86f && y>=height-130f && y<height-85f) {
+                    screen=Screen.INVENTORY;
+                    return true;
+                }
+                if(x>=width-192f && x<=width-120f && y>=72f && y<=114f) {
+                    breakBlock();
+                    return true;
+                }
+                if(x>=width-120f && x<=width-48f && y>=72f && y<=114f) {
+                    useBlockOrItem();
+                    return true;
+                }
+                if(x>=width-192f && x<=width-120f && y>=30f && y<72f) {
+                    attackMob();
+                    return true;
+                }
+                if(x>=width-120f && x<=width-48f && y>=30f && y<72f) {
+                    if(gameMode.canFly()) {
+                        camera.position.y=Math.min(VoxelWorld.MAX_Y+24,camera.position.y+1f);
+                    } else {
+                        verticalVelocity=8.2f;
+                        onGround=false;
+                        fallStartHeight=camera.position.y;
+                    }
+                    return true;
+                }
+                if(x<width*0.30f && y<180f) {
+                    movementPointer=pointer;
+                    moveStartX=x;
+                    moveStartY=screenY;
+                    updateMovement(screenX,screenY);
+                    return true;
+                }
+                lookPointer=pointer;
+                lastLookX=x;
+                lastLookY=screenY;
+                return true;
+            }
+
+            if(screen==Screen.INVENTORY) {
+                if(gameMode.isCreative()) {
+                    if(y>=cy+160f && y<=cy+190f && x>=cx+145f && x<=cx+375f) {
+                        openCreativeSearch();
+                        return true;
+                    }
+                    if(y>=cy+121f && y<=cy+151f && x>=cx-382f && x<=cx+340f) {
+                        int tab=MathUtils.clamp((int)((x-(cx-380f))/80f),0,8);
+                        creativeCategory=tab;
+                        creativeCatalogPage=0;
+                        return true;
+                    }
+                    float gridX=cx-188f;
+                    if(y>=cy-31f && y<=cy+92f && x>=gridX && x<gridX+9f*42f) {
+                        int col=MathUtils.clamp((int)((x-gridX)/42f),0,8);
+                        int row=MathUtils.clamp((int)((cy+92f-y)/42f),0,2);
+                        int display=row*9+col;
+                        List<String> items=creativeItemsForUi();
+                        int index=creativeCatalogPage*27+display;
+                        if(index<items.size()) {
+                            String id=items.get(index);
+                            int max=ItemCatalog.standard().getMaxStack(id);
+                            inventory.setSlot(inventory.getSelectedSlot(),id,max);
+                            status="Selected "+formatItemName(id);
+                        }
+                        return true;
+                    }
+                    if(y>=cy-112f && y<=cy-76f && x>=gridX && x<gridX+9f*42f) {
+                        int slot=MathUtils.clamp((int)((x-gridX)/42f),0,8);
+                        inventory.selectSlot(slot);
+                        return true;
+                    }
+                    if(y>=cy-28f && y<=cy+4f && x>=cx+205f && x<=cx+365f) {
+                        List<String> items=creativeItemsForUi();
+                        int pages=Math.max(1,(items.size()+26)/27);
+                        creativeCatalogPage=MathUtils.clamp(creativeCatalogPage+(x<cx+285f?-1:1),0,pages-1);
+                        return true;
+                    }
+                } else {
+                    float gridX=cx-188f;
+                    if(x>=gridX && x<gridX+9f*42f && y>=cy-38f && y<=cy+130f) {
+                        int col=MathUtils.clamp((int)((x-gridX)/42f),0,8);
+                        int row=MathUtils.clamp((int)((cy+127f-y)/42f),0,3);
+                        int modelSlot=inventoryModelSlot(row*9+col);
+                        if(row==3) {
+                            inventory.selectSlot(col);
+                        } else {
+                            inventory.swapSlots(modelSlot,inventory.getSelectedSlot());
+                        }
+                        status="Inventory updated";
+                        return true;
+                    }
+                    if(x>=cx+214f && x<=cx+258f && y>=cy-40f && y<=cy+5f) {
+                        swapOffhandItem();
+                        return true;
+                    }
+                }
+                closeGuiToWorld();
+                return true;
+            }
+
+            if(screen==Screen.CHEST) {
+                if(activeChest==null) { closeGuiToWorld(); return true; }
+                float gridX=cx-190f;
+                if(x>=gridX && x<gridX+9f*42f && y>=cy+43f && y<=cy+164f) {
+                    int col=MathUtils.clamp((int)((x-gridX)/42f),0,8);
+                    int row=MathUtils.clamp((int)((cy+164f-y)/42f),0,2);
+                    transferChestToInventory(row*9+col);
+                } else if(x>=gridX && x<gridX+9f*42f && y>=cy-195f && y<=cy-20f) {
+                    int col=MathUtils.clamp((int)((x-gridX)/42f),0,8);
+                    int row=MathUtils.clamp((int)((cy-21f-y)/42f),0,3);
+                    transferInventoryToChest(inventoryModelSlot(row*9+col));
+                } else {
+                    closeGuiToWorld();
+                }
+                return true;
+            }
+
+            if(screen==Screen.CRAFTING) {
+                if(x>=cx+34f && x<=cx+340f && y>=cy+153f && y<=cy+187f) {
+                    openCraftingSearch();
+                    return true;
+                }
+                if(y>=cy-198f && y<=cy-162f) {
+                    if(x>=cx+36f && x<=cx+168f) {
+                        craftingPage=Math.max(0,craftingPage-1);
+                        return true;
+                    }
+                    if(x>=cx+204f && x<=cx+340f) {
+                        int total=activeStation==null?craftingRecipesForUi().size():stationRecipesForUi().size();
+                        int pages=Math.max(1,(total+6)/7);
+                        craftingPage=Math.min(pages-1,craftingPage+1);
+                        return true;
+                    }
+                }
+                if(x>=cx+32f && x<=cx+340f && y>=cy-132f && y<=cy+139f) {
+                    int row=MathUtils.clamp((int)Math.floor((cy+138f-y)/39f),0,6);
+                    int index=craftingPage*7+row;
+                    if(activeStation!=null && activeStationSession!=null) {
+                        List<StationRecipeSystem.Recipe> recipes=stationRecipesForUi();
+                        if(index<recipes.size()) {
+                            StationRecipeSystem.Recipe recipe=recipes.get(index);
+                            StationRecipeSystem.ProcessResult result=stationRecipes.processOne(
+                                    activeStationSession,inventory,recipe.getOutputId());
+                            status=result==null
+                                    ?"Missing ingredients, fuel or output space"
+                                    :"Processed "+formatItemName(result.getOutputId())
+                                            +" ×"+result.getOutputCount();
+                        }
+                    } else {
+                        List<CraftingSystem.Recipe> recipes=craftingRecipesForUi();
+                        if(index<recipes.size()) {
+                            CraftingSystem.Recipe recipe=recipes.get(index);
+                            status=crafting.craft(inventory,recipe.getOutputId(),craftingGridSize())
+                                    ?"Crafted "+formatItemName(recipe.getOutputId())
+                                    :"Missing ingredients or inventory space";
+                        }
+                    }
+                    return true;
+                }
+                closeGuiToWorld();
+                return true;
+            }
+
+            if(screen==Screen.PAUSE) {
+                if(x>=cx-245f && x<=cx+245f && y>=cy+118f && y<=cy+156f) {
+                    screen=Screen.WORLD;
+                } else if(y>=cy+70f && y<=cy+110f) {
+                    if(x<cx) saveWorld(true);
+                    else { loadWorld(); loadOffhand(); }
+                } else if(y>=cy+22f && y<=cy+62f) {
+                    if(x<cx) { settingsFromTitle=false; screen=Screen.SETTINGS; }
+                    else { gamerulePage=0; screen=Screen.GAMERULES; }
+                } else if(y>=cy-84f && y<=cy-40f) {
+                    saveWorld(true);
+                    screen=Screen.TITLE;
+                } else {
+                    screen=Screen.WORLD;
+                }
+                return true;
+            }
+
+            if(screen==Screen.SETTINGS) {
+                if(y>=cy+10f && y<=cy+50f && x>=cx-135f && x<=cx-72f) {
+                    fov=MathUtils.clamp(fov-5f,50f,100f);
+                    camera.fieldOfView=fov;
+                    camera.update();
+                } else if(y>=cy+10f && y<=cy+50f && x>=cx+70f && x<=cx+135f) {
+                    fov=MathUtils.clamp(fov+5f,50f,100f);
+                    camera.fieldOfView=fov;
+                    camera.update();
+                } else if(y>=cy-125f && y<=cy-80f) {
+                    screen=settingsFromTitle?Screen.TITLE:Screen.PAUSE;
+                }
+                return true;
+            }
+
+            if(screen==Screen.GAMERULES) {
+                List<String> names=gameruleNames();
+                int pages=Math.max(1,(names.size()+6)/7);
+                if(y>=cy-207f && y<=cy-170f) {
+                    gamerulePage=MathUtils.clamp(gamerulePage+(x<cx?-1:1),0,pages-1);
+                    return true;
+                }
+                if(x>=cx-305f && x<=cx+305f && y>=cy-145f && y<=cy+151f) {
+                    int row=MathUtils.clamp((int)Math.floor((cy+149f-y)/37f),0,6);
+                    int index=gamerulePage*7+row;
+                    if(index<names.size()) {
+                        String name=names.get(index);
+                        if(gameRules.hasBooleanRule(name)) {
+                            gameRules.setBoolean(name,!gameRules.getBoolean(name));
+                        } else if(gameRules.hasIntegerRule(name)) {
+                            int direction=x<cx? -1:1;
+                            gameRules.setInteger(name,MathUtils.clamp(
+                                    gameRules.getInteger(name)+direction,0,maxGameruleValue(name)));
+                        } else {
+                            gameRules.setPlayerWaypoints(
+                                    "everyone".equals(gameRules.getPlayerWaypoints())?"off":"everyone");
+                        }
+                        status="World rule updated: "+name;
+                        saveWorld(false);
+                    }
+                } else {
+                    screen=Screen.PAUSE;
+                }
+                return true;
+            }
+
             return true;
         }
 
-        private void updateMovement(int sx,int sy) {
-            moveStrafe=MathUtils.clamp((sx-moveStartX)/52f,-1f,1f);
-            moveForward=MathUtils.clamp((moveStartY-sy)/52f,-1f,1f);
+        private void updateMovement(int screenX,int screenY) {
+            moveStrafe=MathUtils.clamp((screenX-moveStartX)/52f,-1f,1f);
+            moveForward=MathUtils.clamp((moveStartY-screenY)/52f,-1f,1f);
+        }
+
+        @Override public boolean mouseMoved(int screenX,int screenY) {
+            if(screen!=Screen.WORLD || isAndroidTouchDevice()) return false;
+            if(!mouseLookReady) {
+                lastMouseX=screenX;
+                lastMouseY=screenY;
+                mouseLookReady=true;
+                return true;
+            }
+            float dx=screenX-lastMouseX;
+            float dy=screenY-lastMouseY;
+            lastMouseX=screenX;
+            lastMouseY=screenY;
+            yaw-=dx*0.18f;
+            pitch=MathUtils.clamp(pitch+dy*0.16f,-78f,78f);
+            updateCameraDirection();
+            return true;
         }
 
         @Override public boolean touchDragged(int screenX,int screenY,int pointer) {
-            if (screen!=Screen.WORLD) return false;
-            if (pointer==movementPointer) { updateMovement(screenX,screenY); return true; }
-            if (pointer==lookPointer) {
+            if(screen!=Screen.WORLD || !isAndroidTouchDevice()) return false;
+            if(pointer==movementPointer) {
+                updateMovement(screenX,screenY);
+                return true;
+            }
+            if(pointer==lookPointer) {
                 float dx=screenX-lastLookX,dy=screenY-lastLookY;
                 yaw-=dx*0.22f;
                 pitch=MathUtils.clamp(pitch+dy*0.20f,-78f,78f);
-                lastLookX=screenX; lastLookY=screenY;
-                updateCameraDirection(); return true;
+                lastLookX=screenX;
+                lastLookY=screenY;
+                updateCameraDirection();
+                return true;
             }
             return false;
         }
 
         @Override public boolean touchUp(int screenX,int screenY,int pointer,int button) {
-            if (pointer==movementPointer) {
-                movementPointer=-1; moveForward=0f; moveStrafe=0f;
+            if(pointer==movementPointer) {
+                movementPointer=-1;
+                moveForward=0f;
+                moveStrafe=0f;
             }
-            if (pointer==lookPointer) lookPointer=-1;
+            if(pointer==lookPointer) lookPointer=-1;
             return true;
         }
 
         @Override public boolean keyDown(int keycode) {
-            if (keycode==Input.Keys.ESCAPE||keycode==Input.Keys.BACK) {
-                if (screen==Screen.WORLD) { saveWorld(false); screen=Screen.PAUSE; }
-                else if (screen==Screen.INVENTORY||screen==Screen.CHEST||screen==Screen.CRAFTING) {
-                    activeChest=null; activeChestKey=null; screen=Screen.WORLD;
-                }
-                else if(screen==Screen.LAN) {
+            if(keycode==Input.Keys.ESCAPE || keycode==Input.Keys.BACK) {
+                if(screen==Screen.WORLD) {
+                    saveWorld(false);
+                    screen=Screen.PAUSE;
+                } else if(screen==Screen.PAUSE) {
+                    screen=Screen.WORLD;
+                } else if(screen==Screen.INVENTORY || screen==Screen.CHEST || screen==Screen.CRAFTING) {
+                    closeGuiToWorld();
+                } else if(screen==Screen.SETTINGS) {
+                    screen=settingsFromTitle?Screen.TITLE:Screen.PAUSE;
+                } else if(screen==Screen.GAMERULES) {
+                    screen=Screen.PAUSE;
+                } else if(screen==Screen.SERVERS) {
+                    screen=Screen.LAN;
+                } else if(screen==Screen.LAN) {
                     if(lanEndpoint!=null) lanEndpoint.close();
                     lanEndpoint=null;
                     screen=Screen.TITLE;
-                } else screen=Screen.TITLE;
+                } else {
+                    screen=Screen.TITLE;
+                }
                 return true;
             }
-            if (screen==Screen.WORLD) {
-                if (keycode==Input.Keys.E) screen=Screen.INVENTORY;
-                if (keycode==Input.Keys.C) screen=Screen.CRAFTING;
-                if (keycode==Input.Keys.F) breakBlock();
-                if (keycode==Input.Keys.G) placeBlock();
-                if (keycode==Input.Keys.H) attackMob();
-                if (keycode==Input.Keys.R) eatSelected();
-                if (keycode>=Input.Keys.NUM_1&&keycode<=Input.Keys.NUM_9) inventory.selectSlot(keycode-Input.Keys.NUM_1);
+
+            if(screen==Screen.WORLD) {
+                if(keycode==Input.Keys.E) {
+                    screen=Screen.INVENTORY;
+                    return true;
+                }
+                if(keycode==Input.Keys.F) {
+                    swapOffhandItem();
+                    return true;
+                }
+                if(keycode==Input.Keys.R) {
+                    eatSelected();
+                    return true;
+                }
+                if(keycode>=Input.Keys.NUM_1 && keycode<=Input.Keys.NUM_9) {
+                    inventory.selectSlot(keycode-Input.Keys.NUM_1);
+                    return true;
+                }
+            } else if(screen==Screen.INVENTORY && keycode==Input.Keys.E) {
+                closeGuiToWorld();
+                return true;
             }
             return false;
+        }
+
+        @Override public boolean scrolled(float amountX,float amountY) {
+            if(screen!=Screen.WORLD) return false;
+            if(amountY>0f) inventory.selectSlot((inventory.getSelectedSlot()+1)%9);
+            else if(amountY<0f) inventory.selectSlot((inventory.getSelectedSlot()+8)%9);
+            return true;
         }
     }
 }
