@@ -11,7 +11,7 @@ import java.util.Map;
 
 /** Versioned, validated JSON save format for local TSI Voxel worlds. */
 public final class WorldSaveCodec {
-    public static final int SAVE_VERSION = 5;
+    public static final int SAVE_VERSION = 6;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private WorldSaveCodec() { }
@@ -53,6 +53,9 @@ public final class WorldSaveCodec {
         public List<ChunkEditRecord> chunkEdits = new ArrayList<>();
         /** Version 5 moves sparse edits into checksummed region files. */
         public String chunkStorage = "REGION_V1";
+        public List<BlockStateSystems.StateRecord> blockStates = new ArrayList<>();
+        public List<BlockEntitySystems.BlockEntityRecord> blockEntities = new ArrayList<>();
+        public Map<String, ItemStackSystems.StackRecord> equipment = new LinkedHashMap<>();
         public float playerX;
         public float playerY;
         public float playerZ;
@@ -192,6 +195,36 @@ public final class WorldSaveCodec {
                         data.integerGameRules, data.playerWaypoints);
             } catch (RuntimeException error) {
                 throw new IOException("World save contains invalid Bedrock gamerules.", error);
+            }
+        }
+        if(data.version>=6) {
+            if(data.blockStates==null || data.blockStates.size()>1_000_000
+                    || data.blockEntities==null
+                    || data.blockEntities.size()>BlockEntitySystems.MAX_BLOCK_ENTITIES
+                    || data.equipment==null || data.equipment.size()>5) {
+                throw new IOException("World block-state, block-entity or equipment data is invalid.");
+            }
+            java.util.HashSet<BlockStateSystems.Position> statePositions=new java.util.HashSet<>();
+            for(BlockStateSystems.StateRecord record:data.blockStates) {
+                try {
+                    BlockStateSystems.Position position=new BlockStateSystems.Position(
+                            record.x,record.y,record.z);
+                    BlockStateSystems.BlockState.fromRecord(record);
+                    if(!statePositions.add(position)) {
+                        throw new IOException("World save contains duplicate block-state positions.");
+                    }
+                } catch(RuntimeException error) {
+                    throw new IOException("World save contains an invalid block state.",error);
+                }
+            }
+            try {
+                new BlockEntitySystems.Store().restoreRecords(
+                        data.blockEntities,StationRecipeSystem.standard());
+                ItemStackSystems.EquipmentInventory equipmentInventory=
+                        new ItemStackSystems.EquipmentInventory();
+                equipmentInventory.restore(data.equipment);
+            } catch(RuntimeException error) {
+                throw new IOException("World save contains invalid block entities or equipment.",error);
             }
         }
         if (data.mobs == null || data.mobs.size() > 2048) {
