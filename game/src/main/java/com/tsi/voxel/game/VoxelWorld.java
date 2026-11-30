@@ -10,6 +10,7 @@ import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.Disposable;
 import com.badlogic.gdx.utils.FloatArray;
 import com.badlogic.gdx.utils.ShortArray;
+import com.tsi.bedrock.sdk.AsyncChunkPipeline;
 import com.tsi.bedrock.sdk.ChunkSystems;
 import com.tsi.bedrock.sdk.WorldSystems;
 
@@ -68,6 +69,7 @@ public final class VoxelWorld implements Disposable {
     private final long seed;
     private final ChunkSystems.Generator generator;
     private final ChunkSystems.ChunkManager chunkManager;
+    private final AsyncChunkPipeline chunkPipeline;
     private final Map<ChunkSystems.ChunkPos, List<Mesh>> meshes = new LinkedHashMap<>();
     private final Set<ChunkSystems.ChunkPos> dirtyChunks = new HashSet<>();
     private int streamedChunkX = Integer.MIN_VALUE;
@@ -90,6 +92,9 @@ public final class VoxelWorld implements Disposable {
         this.seed = seed;
         this.generator = new ChunkSystems.Generator(seed, dimension, registry::getNumericId);
         this.chunkManager = new ChunkSystems.ChunkManager(generator, STREAM_RADIUS);
+        this.chunkPipeline = new AsyncChunkPipeline(generator,chunkManager,STREAM_RADIUS,2);
+        // Keep the spawn chunk ready synchronously; neighboring terrain streams on workers.
+        chunkManager.getChunk(ChunkSystems.ChunkPos.fromBlock(DEFAULT_SPAWN_X,DEFAULT_SPAWN_Z));
         streamAround(DEFAULT_SPAWN_X, DEFAULT_SPAWN_Z);
     }
 
@@ -97,17 +102,23 @@ public final class VoxelWorld implements Disposable {
     public long getSeed() { return seed; }
     public int getLoadedChunkCount() { return chunkManager.getLoadedChunkCount(); }
 
-    /** Loads chunks around the player and disposes meshes that leave the stream window. */
+    /**
+     * Schedules terrain generation on two bounded daemon workers. Only completed chunk
+     * data is installed and meshed on the render thread.
+     */
     public void streamAround(int blockX, int blockZ) {
         ChunkSystems.ChunkPos center = ChunkSystems.ChunkPos.fromBlock(blockX, blockZ);
-        if (center.x == streamedChunkX && center.z == streamedChunkZ) return;
-        streamedChunkX = center.x;
-        streamedChunkZ = center.z;
+        boolean centerChanged=center.x!=streamedChunkX || center.z!=streamedChunkZ;
+        if(centerChanged) {
+            streamedChunkX=center.x;
+            streamedChunkZ=center.z;
+        }
         Set<ChunkSystems.ChunkPos> previouslyLoaded = new HashSet<>();
         for (ChunkSystems.Chunk chunk : chunkManager.getLoadedChunks()) {
             previouslyLoaded.add(chunk.getPosition());
         }
-        chunkManager.streamAround(blockX, blockZ);
+        int installed=chunkPipeline.updateAround(blockX,blockZ,8);
+        if(!centerChanged && installed==0) return;
         for (ChunkSystems.Chunk chunk : chunkManager.getLoadedChunks()) {
             ChunkSystems.ChunkPos position = chunk.getPosition();
             if (previouslyLoaded.contains(position)) continue;
@@ -127,7 +138,12 @@ public final class VoxelWorld implements Disposable {
     public int getBlock(int x,int y,int z) {
         if (y < MIN_Y || y > MAX_Y || Math.abs((long)x) > 30_000_000L
                 || Math.abs((long)z) > 30_000_000L) return 0;
-        return chunkManager.getBlock(x,y,z);
+        ChunkSystems.ChunkPos position=ChunkSystems.ChunkPos.fromBlock(x,z);
+        if(!chunkManager.isChunkLoaded(position)) {
+            chunkPipeline.requestChunk(position);
+            return 0;
+        }
+        return chunkManager.getBlockIfLoaded(x,y,z);
     }
 
     public BlockRegistry.BlockType getBlockType(int x,int y,int z) {
@@ -150,7 +166,12 @@ public final class VoxelWorld implements Disposable {
     }
 
     public WorldSystems.Biome getBiome(int x,int z) {
-        ChunkSystems.Chunk chunk = chunkManager.getChunk(ChunkSystems.ChunkPos.fromBlock(x,z));
+        ChunkSystems.ChunkPos position=ChunkSystems.ChunkPos.fromBlock(x,z);
+        if(!chunkManager.isChunkLoaded(position)) {
+            chunkPipeline.requestChunk(position);
+            return WorldSystems.Biome.PLAINS;
+        }
+        ChunkSystems.Chunk chunk = chunkManager.getChunk(position);
         return chunk.getBiome(Math.floorMod(x,ChunkSystems.CHUNK_SIZE),
                 Math.floorMod(z,ChunkSystems.CHUNK_SIZE));
     }
@@ -345,5 +366,6 @@ public final class VoxelWorld implements Disposable {
         for (List<Mesh> list:meshes.values()) disposeMeshes(list);
         meshes.clear();
         dirtyChunks.clear();
+        chunkPipeline.close();
     }
 }
