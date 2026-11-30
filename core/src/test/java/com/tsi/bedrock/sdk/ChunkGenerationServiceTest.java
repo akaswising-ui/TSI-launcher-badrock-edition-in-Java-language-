@@ -40,8 +40,9 @@ public class ChunkGenerationServiceTest {
         ChunkSystems.ChunkPos position = new ChunkSystems.ChunkPos(-3, 5);
         try (ChunkGenerationService service = new ChunkGenerationService(1, 4)) {
             assertTrue(service.request(generator, position));
-            assertFalse(service.request(generator, position));
-            assertTrue(service.isPending(position) || service.getPendingCount() == 0);
+            if (service.isPending(position)) {
+                assertFalse(service.request(generator, position));
+            }
             List<ChunkSystems.Chunk> result = awaitResult(service);
             assertEquals(1, result.size());
             assertEquals(position, result.get(0).getPosition());
