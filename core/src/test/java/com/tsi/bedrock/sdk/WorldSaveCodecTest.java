@@ -103,6 +103,7 @@ public class WorldSaveCodecTest {
     @Test
     public void versionFourPersistsWorldSeedSparseEditsAndBedrockRules() throws Exception {
         WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.version = 4;
         data.worldSeed = 987654321L;
         data.playerX = -34.5f;
         data.playerY = 80f;
@@ -122,6 +123,53 @@ public class WorldSaveCodecTest {
         assertTrue(decoded.booleanGameRules.get("showcoordinates"));
         assertEquals(Integer.valueOf(12), decoded.integerGameRules.get("randomtickspeed"));
         assertEquals("off", decoded.playerWaypoints);
+    }
+
+    @Test
+    public void versionFiveStoresOnlyExternalChunkSnapshotReference() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.externalChunkStorage = true;
+        data.chunkStorageId = "12345678-1234-1234-1234-123456789abc";
+        data.inventoryIds = new String[36];
+        data.inventoryCounts = new int[36];
+        data.chunkEdits.clear();
+        WorldSaveCodec.SaveData decoded = WorldSaveCodec.decode(WorldSaveCodec.encode(data));
+        assertEquals(5, decoded.version);
+        assertTrue(decoded.externalChunkStorage);
+        assertEquals(data.chunkStorageId, decoded.chunkStorageId);
+        assertTrue(decoded.chunkEdits.isEmpty());
+    }
+
+    @Test
+    public void stationFuelAndBrewingCountersRoundTrip() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.inventoryIds = new String[36];
+        data.inventoryCounts = new int[36];
+        data.stations.add(new WorldSaveCodec.StationRecord(
+                "FURNACE:-17:64:33", "FURNACE", 1200, 0));
+        data.stations.add(new WorldSaveCodec.StationRecord(
+                "BREWING_STAND:4:70:-9", "BREWING_STAND", 0, 13));
+        WorldSaveCodec.SaveData decoded =
+                WorldSaveCodec.decode(WorldSaveCodec.encode(data));
+        assertEquals(2, decoded.stations.size());
+        assertEquals(1200, decoded.stations.get(0).remainingFuelTicks);
+        assertEquals(13, decoded.stations.get(1).brewingCharges);
+    }
+
+    @Test(expected = java.io.IOException.class)
+    public void stationRecordRejectsFuelOnNonFuelStation() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.stations.add(new WorldSaveCodec.StationRecord(
+                "STONECUTTER:0:0:0", "STONECUTTER", 30, 0));
+        WorldSaveCodec.encode(data);
+    }
+
+    @Test(expected = java.io.IOException.class)
+    public void versionFiveRequiresAValidSnapshotIdentifier() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.externalChunkStorage = true;
+        data.chunkStorageId = "../invalid";
+        WorldSaveCodec.encode(data);
     }
 
     @Test(expected = java.io.IOException.class)

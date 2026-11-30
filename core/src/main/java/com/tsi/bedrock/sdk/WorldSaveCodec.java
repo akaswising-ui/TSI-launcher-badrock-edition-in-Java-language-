@@ -11,7 +11,7 @@ import java.util.Map;
 
 /** Versioned, validated JSON save format for local TSI Voxel worlds. */
 public final class WorldSaveCodec {
-    public static final int SAVE_VERSION = 4;
+    public static final int SAVE_VERSION = 5;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private WorldSaveCodec() { }
@@ -26,6 +26,23 @@ public final class WorldSaveCodec {
         public MobRecord() { }
         public MobRecord(String type, float x, float y, float z, float health) {
             this.type = type; this.x = x; this.y = y; this.z = z; this.health = health;
+        }
+    }
+
+    /** Persistent state for a placed processing station. */
+    public static final class StationRecord {
+        public String key;
+        public String station;
+        public int remainingFuelTicks;
+        public int brewingCharges;
+
+        public StationRecord() { }
+        public StationRecord(String key, String station, int remainingFuelTicks,
+                             int brewingCharges) {
+            this.key=key;
+            this.station=station;
+            this.remainingFuelTicks=remainingFuelTicks;
+            this.brewingCharges=brewingCharges;
         }
     }
 
@@ -50,6 +67,10 @@ public final class WorldSaveCodec {
         public int worldDepth;
         public int[] blocks;
         public long worldSeed;
+        /** True when sparse block edits are stored in the external chunk snapshot backend. */
+        public boolean externalChunkStorage;
+        /** Canonical UUID identifying the immutable snapshot used by this world save. */
+        public String chunkStorageId;
         public List<ChunkEditRecord> chunkEdits = new ArrayList<>();
         public float playerX;
         public float playerY;
@@ -67,6 +88,7 @@ public final class WorldSaveCodec {
         public String gameMode = "SURVIVAL";
         public boolean hardcoreWorldLocked;
         public List<MobRecord> mobs = new ArrayList<>();
+        public List<StationRecord> stations = new ArrayList<>();
         public Map<String, Boolean> booleanGameRules =
                 new LinkedHashMap<>(BedrockGameRules.standard().copyBooleanValues());
         public Map<String, Integer> integerGameRules =
@@ -121,9 +143,17 @@ public final class WorldSaveCodec {
             if (expected > 8_000_000L || data.blocks == null || data.blocks.length != (int) expected) {
                 throw new IOException("World block array does not match its dimensions.");
             }
+        } else if (data.version >= 5 && data.externalChunkStorage) {
+            if (data.chunkEdits != null && !data.chunkEdits.isEmpty()) {
+                throw new IOException("External chunk snapshots cannot also embed chunk edits.");
+            }
+            if (data.chunkStorageId == null
+                    || !data.chunkStorageId.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) {
+                throw new IOException("World save contains an invalid chunk snapshot identifier.");
+            }
         } else {
             if (data.chunkEdits == null || data.chunkEdits.size() > 1_000_000) {
-                throw new IOException("Chunk edit data is missing or exceeds one million edits.");
+                throw new IOException("Legacy JSON chunk edits are missing or exceed one million edits.");
             }
             for (ChunkEditRecord edit : data.chunkEdits) {
                 if (edit == null || edit.x < -30_000_000 || edit.x > 30_000_000
@@ -186,6 +216,30 @@ public final class WorldSaveCodec {
                         data.integerGameRules, data.playerWaypoints);
             } catch (RuntimeException error) {
                 throw new IOException("World save contains invalid Bedrock gamerules.", error);
+            }
+        }
+        if (data.stations != null && data.stations.size() > 65536) {
+            throw new IOException("World save has too many station records.");
+        }
+        if (data.stations != null) for (StationRecord station : data.stations) {
+            if (station == null || station.key == null || station.station == null
+                    || !station.key.matches("(FURNACE|BLAST_FURNACE|SMOKER|CAMPFIRE|STONECUTTER|BREWING_STAND|SMITHING_TABLE):-?[0-9]+:-?[0-9]+:-?[0-9]+")
+                    || !station.key.startsWith(station.station + ":")
+                    || station.remainingFuelTicks < 0 || station.remainingFuelTicks > 100000
+                    || station.brewingCharges < 0 || station.brewingCharges > 20) {
+                throw new IOException("World save contains an invalid station state.");
+            }
+            try {
+                StationRecipeSystem.Station kind = StationRecipeSystem.Station.valueOf(station.station);
+                if (!kind.usesFuel() && station.remainingFuelTicks != 0) {
+                    throw new IOException("Non-fuel station contains fuel ticks.");
+                }
+                if (kind != StationRecipeSystem.Station.BREWING_STAND
+                        && station.brewingCharges != 0) {
+                    throw new IOException("Non-brewing station contains brewing charges.");
+                }
+            } catch (IllegalArgumentException error) {
+                throw new IOException("World save contains an unknown station type.", error);
             }
         }
         if (data.mobs == null || data.mobs.size() > 2048) {
