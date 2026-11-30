@@ -1929,6 +1929,9 @@ public final class VoxelGame extends ApplicationAdapter {
                 }
             } else {
                 JavaUiTheme.drawWindow(shapes,cx-330f,cy-205f,660f,410f);
+                for(int row=0;row<4;row++) {
+                    JavaUiTheme.drawSlot(shapes,cx-300f,cy+52f-row*46f,36f,false);
+                }
                 for(int row=0;row<4;row++) for(int col=0;col<9;col++) {
                     int display=row*9+col;
                     int model=inventoryModelSlot(display);
@@ -1983,6 +1986,16 @@ public final class VoxelGame extends ApplicationAdapter {
                     if(id!=null) drawUiItem(id,inventory.getCount(model),
                             cx-188f+col*42f,cy+91f-row*42f,36f);
                 }
+                font.draw(batch,"Armor",cx-310f,cy+120f);
+                ItemCatalog.ArmorSlot[] armorSlots=ItemCatalog.ArmorSlot.values();
+                for(int row=0;row<armorSlots.length;row++) {
+                    ItemStackSystems.ItemStack armorStack=equipment.getArmor(armorSlots[row]);
+                    if(armorStack!=null) drawUiItem(armorStack.getItemId(),armorStack.getCount(),
+                            cx-300f,cy+52f-row*46f,36f);
+                }
+                font.getData().setScale(0.68f);
+                font.draw(batch,"Armor points: "+equipment.getArmorPoints(),cx-310f,cy-142f);
+                font.getData().setScale(0.75f);
                 font.draw(batch,"Offhand  [F]",cx+190f,cy+18f);
                 if(offhandItemId!=null) drawUiItem(offhandItemId,offhandCount,cx+218f,cy-35f,36f);
                 font.getData().setScale(0.68f);
@@ -2788,6 +2801,11 @@ public final class VoxelGame extends ApplicationAdapter {
                         return true;
                     }
                 } else {
+                    if(x>=cx-322f && x<=cx-278f && y>=cy-94f && y<=cy+88f) {
+                        int row=MathUtils.clamp((int)((cy+88f-y)/46f),0,3);
+                        equipSelectedArmor(ItemCatalog.ArmorSlot.values()[row]);
+                        return true;
+                    }
                     float gridX=cx-188f;
                     if(x>=gridX && x<gridX+9f*42f && y>=cy-38f && y<=cy+130f) {
                         int col=MathUtils.clamp((int)((x-gridX)/42f),0,8);
