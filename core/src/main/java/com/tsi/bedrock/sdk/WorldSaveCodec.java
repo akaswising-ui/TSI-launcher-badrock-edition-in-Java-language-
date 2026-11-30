@@ -29,6 +29,23 @@ public final class WorldSaveCodec {
         }
     }
 
+    /** Persistent state for a placed processing station. */
+    public static final class StationRecord {
+        public String key;
+        public String station;
+        public int remainingFuelTicks;
+        public int brewingCharges;
+
+        public StationRecord() { }
+        public StationRecord(String key, String station, int remainingFuelTicks,
+                             int brewingCharges) {
+            this.key=key;
+            this.station=station;
+            this.remainingFuelTicks=remainingFuelTicks;
+            this.brewingCharges=brewingCharges;
+        }
+    }
+
     /** Sparse player edits; untouched terrain is regenerated from worldSeed. */
     public static final class ChunkEditRecord {
         public int x;
@@ -71,6 +88,7 @@ public final class WorldSaveCodec {
         public String gameMode = "SURVIVAL";
         public boolean hardcoreWorldLocked;
         public List<MobRecord> mobs = new ArrayList<>();
+        public List<StationRecord> stations = new ArrayList<>();
         public Map<String, Boolean> booleanGameRules =
                 new LinkedHashMap<>(BedrockGameRules.standard().copyBooleanValues());
         public Map<String, Integer> integerGameRules =
@@ -198,6 +216,30 @@ public final class WorldSaveCodec {
                         data.integerGameRules, data.playerWaypoints);
             } catch (RuntimeException error) {
                 throw new IOException("World save contains invalid Bedrock gamerules.", error);
+            }
+        }
+        if (data.stations == null || data.stations.size() > 65536) {
+            throw new IOException("World save has too many station records.");
+        }
+        for (StationRecord station : data.stations) {
+            if (station == null || station.key == null || station.station == null
+                    || !station.key.matches("(FURNACE|BLAST_FURNACE|SMOKER|CAMPFIRE|STONECUTTER|BREWING_STAND|SMITHING_TABLE):-?[0-9]+:-?[0-9]+:-?[0-9]+")
+                    || !station.key.startsWith(station.station + ":")
+                    || station.remainingFuelTicks < 0 || station.remainingFuelTicks > 100000
+                    || station.brewingCharges < 0 || station.brewingCharges > 20) {
+                throw new IOException("World save contains an invalid station state.");
+            }
+            try {
+                StationRecipeSystem.Station kind = StationRecipeSystem.Station.valueOf(station.station);
+                if (!kind.usesFuel() && station.remainingFuelTicks != 0) {
+                    throw new IOException("Non-fuel station contains fuel ticks.");
+                }
+                if (kind != StationRecipeSystem.Station.BREWING_STAND
+                        && station.brewingCharges != 0) {
+                    throw new IOException("Non-brewing station contains brewing charges.");
+                }
+            } catch (IllegalArgumentException error) {
+                throw new IOException("World save contains an unknown station type.", error);
             }
         }
         if (data.mobs == null || data.mobs.size() > 2048) {
