@@ -218,10 +218,10 @@ public final class WorldSaveCodec {
                 throw new IOException("World save contains invalid Bedrock gamerules.", error);
             }
         }
-        if (data.stations == null || data.stations.size() > 65536) {
+        if (data.stations != null && data.stations.size() > 65536) {
             throw new IOException("World save has too many station records.");
         }
-        for (StationRecord station : data.stations) {
+        if (data.stations != null) for (StationRecord station : data.stations) {
             if (station == null || station.key == null || station.station == null
                     || !station.key.matches("(FURNACE|BLAST_FURNACE|SMOKER|CAMPFIRE|STONECUTTER|BREWING_STAND|SMITHING_TABLE):-?[0-9]+:-?[0-9]+:-?[0-9]+")
                     || !station.key.startsWith(station.station + ":")
