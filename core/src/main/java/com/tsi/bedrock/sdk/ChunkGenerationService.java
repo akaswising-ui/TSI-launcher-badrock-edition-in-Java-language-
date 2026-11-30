@@ -24,12 +24,15 @@ public final class ChunkGenerationService implements AutoCloseable {
     private final Set<ChunkSystems.ChunkPos> pending = ConcurrentHashMap.newKeySet();
     private final ConcurrentLinkedQueue<ChunkSystems.Chunk> completed =
             new ConcurrentLinkedQueue<>();
+    private final AtomicInteger completedCount = new AtomicInteger();
+    private final int maxCompleted;
     private volatile boolean closed;
 
     public ChunkGenerationService(int workerCount, int queueCapacity) {
         if (workerCount < 1 || workerCount > 8 || queueCapacity < workerCount) {
             throw new IllegalArgumentException("Chunk workers must be 1..8 and queue capacity must cover them.");
         }
+        this.maxCompleted = queueCapacity;
         AtomicInteger threadNumber = new AtomicInteger();
         ThreadFactory factory = task -> {
             Thread thread = new Thread(task,
@@ -53,7 +56,15 @@ public final class ChunkGenerationService implements AutoCloseable {
         try {
             workers.execute(() -> {
                 try {
-                    if (!closed) completed.offer(generator.generate(position));
+                    if (!closed) {
+                        ChunkSystems.Chunk generated = generator.generate(position);
+                        int waiting = completedCount.incrementAndGet();
+                        if (waiting <= maxCompleted && !closed) {
+                            completed.offer(generated);
+                        } else {
+                            completedCount.decrementAndGet();
+                        }
+                    }
                 } finally {
                     pending.remove(position);
                 }
@@ -70,7 +81,10 @@ public final class ChunkGenerationService implements AutoCloseable {
         if (closed) return Collections.emptyList();
         List<ChunkSystems.Chunk> result = new ArrayList<>();
         ChunkSystems.Chunk chunk;
-        while ((chunk = completed.poll()) != null) result.add(chunk);
+        while ((chunk = completed.poll()) != null) {
+            completedCount.decrementAndGet();
+            result.add(chunk);
+        }
         return result;
     }
 
@@ -92,5 +106,6 @@ public final class ChunkGenerationService implements AutoCloseable {
         workers.shutdownNow();
         pending.clear();
         completed.clear();
+        completedCount.set(0);
     }
 }
