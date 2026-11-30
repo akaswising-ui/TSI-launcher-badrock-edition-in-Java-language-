@@ -972,13 +972,19 @@ public final class VoxelGame extends ApplicationAdapter {
         } else status="Inventory is full";
     }
 
+    private FileHandle regionSaveDirectory(String dimension,String mode,long seed) {
+        return Gdx.files.local("saves/regions/"+dimension.toLowerCase(java.util.Locale.ROOT)
+                +"-"+mode.toLowerCase(java.util.Locale.ROOT)+"-"+seed);
+    }
+
     private boolean saveWorld(boolean announce) {
         try {
             WorldSaveCodec.SaveData data=new WorldSaveCodec.SaveData();
             data.worldSeed=worldSeed;
-            for(ChunkSystems.BlockEdit edit:world.exportChunkEdits()) {
-                data.chunkEdits.add(new WorldSaveCodec.ChunkEditRecord(edit.x,edit.y,edit.z,edit.blockId));
-            }
+            data.regionStorage=true;
+            FileHandle regionDirectory=regionSaveDirectory(activeDimension.name(),
+                    gameMode.getMode().name(),worldSeed);
+            world.saveRegionEdits(regionDirectory.file());
             data.booleanGameRules=new HashMap<>(gameRules.copyBooleanValues());
             data.integerGameRules=new HashMap<>(gameRules.copyIntegerValues());
             data.playerWaypoints=gameRules.getPlayerWaypoints();
@@ -1112,11 +1118,16 @@ public final class VoxelGame extends ApplicationAdapter {
                 if(world!=null) world.dispose();
                 worldSeed=data.worldSeed;
                 world=new VoxelWorld(blocks,activeDimension,worldSeed);
-                List<ChunkSystems.BlockEdit> edits=new ArrayList<>();
-                for(WorldSaveCodec.ChunkEditRecord edit:data.chunkEdits) {
-                    edits.add(new ChunkSystems.BlockEdit(edit.x,edit.y,edit.z,edit.blockId));
+                if(data.version>=5 && data.regionStorage) {
+                    world.restoreRegionEdits(regionSaveDirectory(data.dimension,
+                            data.gameMode,data.worldSeed).file());
+                } else {
+                    List<ChunkSystems.BlockEdit> edits=new ArrayList<>();
+                    for(WorldSaveCodec.ChunkEditRecord edit:data.chunkEdits) {
+                        edits.add(new ChunkSystems.BlockEdit(edit.x,edit.y,edit.z,edit.blockId));
+                    }
+                    world.restoreChunkEdits(edits);
                 }
-                world.restoreChunkEdits(edits);
                 gameRules.restore(data.booleanGameRules,data.integerGameRules,data.playerWaypoints);
             } else {
                 if (data.worldWidth!=VoxelWorld.WIDTH||data.worldHeight!=VoxelWorld.HEIGHT
