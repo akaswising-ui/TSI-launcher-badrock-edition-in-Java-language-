@@ -150,6 +150,7 @@ public final class BlockEntitySystems {
                     ItemStackSystems.ItemStack stack=getSlot(i);
                     if(stack!=null && stack.getItemId().equals(ingredient.getKey())) {
                         int take=Math.min(required,available[i]);
+                        available[i]-=take;
                         required-=take;
                     }
                 }
