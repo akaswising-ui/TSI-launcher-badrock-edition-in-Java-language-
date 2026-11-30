@@ -225,7 +225,12 @@ public final class VoxelGame extends ApplicationAdapter {
         loadWorld();
         loadChestContainers();
         loadOffhand();
-        status=loadedMods+" mod(s) loaded  •  survival ready";
+        if(status==null || (!status.startsWith("Recovered world")
+                && !status.startsWith("Recovered saved container/offhand"))) {
+            status=loadedMods+" mod(s) loaded  •  survival ready";
+        } else {
+            status=loadedMods+" mod(s) loaded  •  "+status;
+        }
     }
 
     private void spawnMob(String type,int x,int z) {
@@ -819,19 +824,37 @@ public final class VoxelGame extends ApplicationAdapter {
     private String readTextWithBackup(FileHandle primary,Predicate<String> validator)
             throws IOException {
         FileHandle backup=primary.sibling(primary.name()+".bak");
+        Exception primaryFailure=null;
         if(primary.exists()) {
-            String data=primary.readString("UTF-8");
-            if(validator.test(data)) return data;
-        }
-        if(backup.exists()) {
-            String data=backup.readString("UTF-8");
-            if(validator.test(data)) {
-                status="Recovered saved container/offhand data from backup.";
-                return data;
+            try {
+                String data=primary.readString("UTF-8");
+                if(validator.test(data)) return data;
+                primaryFailure=new IOException("Primary sidecar failed validation.");
+            } catch(Exception error) {
+                primaryFailure=error;
             }
         }
-        if(!primary.exists() && !backup.exists()) return null;
-        throw new IOException("Primary and backup sidecar data are both invalid.");
+        if(backup.exists()) {
+            try {
+                String data=backup.readString("UTF-8");
+                if(validator.test(data)) {
+                    status="Recovered saved container/offhand data from backup.";
+                    return data;
+                }
+                IOException invalidBackup=new IOException("Backup sidecar failed validation.");
+                if(primaryFailure!=null) invalidBackup.addSuppressed(primaryFailure);
+                throw invalidBackup;
+            } catch(IOException error) {
+                if(primaryFailure!=null && error.getSuppressed().length==0) {
+                    error.addSuppressed(primaryFailure);
+                }
+                throw error;
+            }
+        }
+        if(!primary.exists()) return null;
+        IOException failure=new IOException("Primary sidecar could not be read or validated.");
+        if(primaryFailure!=null) failure.addSuppressed(primaryFailure);
+        throw failure;
     }
 
     private boolean isValidChestSave(String data) {
