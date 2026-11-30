@@ -182,9 +182,6 @@ public final class WorldSaveCodec {
                 throw new IOException("World save contains an unknown game mode.", error);
             }
         }
-        if (data.version >= 5 && !data.regionStorage) {
-            throw new IOException("Version 5 worlds must use chunk region storage.");
-        }
         if (data.version >= 4) {
             try {
                 BedrockGameRules.standard().restore(data.booleanGameRules,
