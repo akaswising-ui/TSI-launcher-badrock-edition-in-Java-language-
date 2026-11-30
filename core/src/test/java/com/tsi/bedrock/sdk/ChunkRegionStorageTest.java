@@ -4,7 +4,9 @@ import org.junit.Test;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -24,13 +26,16 @@ public class ChunkRegionStorageTest {
         assertNotNull(snapshot);
         assertTrue(new File(root,snapshot).isDirectory());
 
+        List<ChunkSystems.BlockEdit> expected=new ArrayList<>(edits);
+        expected.sort(Comparator.comparingInt((ChunkSystems.BlockEdit e)->e.x)
+                .thenComparingInt(e->e.z).thenComparingInt(e->e.y));
         List<ChunkSystems.BlockEdit> restored=ChunkRegionStorage.load(root);
-        assertEquals(edits.size(),restored.size());
-        for(int i=0;i<edits.size();i++) {
-            assertEquals(edits.get(i).x,restored.get(i).x);
-            assertEquals(edits.get(i).y,restored.get(i).y);
-            assertEquals(edits.get(i).z,restored.get(i).z);
-            assertEquals(edits.get(i).blockId,restored.get(i).blockId);
+        assertEquals(expected.size(),restored.size());
+        for(int i=0;i<expected.size();i++) {
+            assertEquals(expected.get(i).x,restored.get(i).x);
+            assertEquals(expected.get(i).y,restored.get(i).y);
+            assertEquals(expected.get(i).z,restored.get(i).z);
+            assertEquals(expected.get(i).blockId,restored.get(i).blockId);
         }
     }
 
@@ -46,7 +51,7 @@ public class ChunkRegionStorageTest {
         assertTrue(current.isFile());
         assertTrue(new File(root,"CURRENT.bak").isFile());
 
-        byte[] corrupted=current.toPath().toFile().toPath().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] corrupted="not-a-valid-region-manifest".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         try(java.io.FileOutputStream output=new java.io.FileOutputStream(current)) {
             output.write(corrupted);
         }
