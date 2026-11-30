@@ -213,6 +213,7 @@ public final class ItemStackSystems {
             ItemStack stored=stacks.get(slot);
             if(stored==null || !stored.getItemId().equals(id) || stored.getCount()!=count) {
                 stacks.remove(slot);
+                if(ItemCatalog.standard().get(id)==null) return null;
                 return new ItemStack(id,count);
             }
             return stored.copy();
