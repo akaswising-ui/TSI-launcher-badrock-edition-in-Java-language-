@@ -101,6 +101,7 @@ public final class VoxelGame extends ApplicationAdapter {
     private final BlockStateSystems.Store blockStateStore=new BlockStateSystems.Store();
     private final BlockEntitySystems.Store blockEntityStore=new BlockEntitySystems.Store();
     private final ItemStackSystems.EquipmentInventory equipment=new ItemStackSystems.EquipmentInventory();
+    private final ItemStackSystems.InventoryMetadata inventoryMetadata=new ItemStackSystems.InventoryMetadata();
     private WorldMechanics.Container activeChest;
     private String activeChestKey;
     private StationRecipeSystem.Station activeStation;
@@ -631,6 +632,45 @@ public final class VoxelGame extends ApplicationAdapter {
         mobShapes.end();
     }
 
+    private void equipSelectedArmor(ItemCatalog.ArmorSlot armorSlot) {
+        int inventorySlot=inventory.getSelectedSlot();
+        ItemStackSystems.ItemStack selected=inventoryMetadata.get(inventory,inventorySlot);
+        if(selected==null || selected.getCount()!=1) {
+            status="Select one armor item in the hotbar first";
+            return;
+        }
+        ItemCatalog.ItemDefinition definition=ItemCatalog.standard().get(selected.getItemId());
+        if(definition==null || definition.getArmorSlot()!=armorSlot) {
+            status="This item does not fit the selected armor slot";
+            return;
+        }
+        ItemStackSystems.ItemStack previous=equipment.getArmor(armorSlot);
+        SurvivalSystems.Inventory simulation=new SurvivalSystems.Inventory();
+        simulation.restore(inventory.copyItemIds(),inventory.copyCounts(),inventory.getSelectedSlot());
+        if(!simulation.remove(selected.getItemId(),1)
+                || previous!=null && simulation.add(previous.getItemId(),previous.getCount())
+                        !=previous.getCount()) {
+            status="Not enough inventory space to swap armor";
+            return;
+        }
+        ItemStackSystems.ItemStack replaced=equipment.equip(selected);
+        inventory.remove(selected.getItemId(),1);
+        inventoryMetadata.clearSlot(inventorySlot);
+        if(replaced!=null) {
+            int inserted=inventory.add(replaced.getItemId(),replaced.getCount());
+            if(inserted==replaced.getCount()) {
+                for(int slotIndex=0;slotIndex<SurvivalSystems.Inventory.SIZE;slotIndex++) {
+                    if(replaced.getItemId().equals(inventory.getItemId(slotIndex))
+                            && inventory.getCount(slotIndex)==replaced.getCount()) {
+                        inventoryMetadata.set(inventory,slotIndex,replaced);
+                        break;
+                    }
+                }
+            }
+        }
+        status="Equipped "+definition.getDisplayName();
+    }
+
     private void breakBlock() {
         if(gameMode.isSpectator()) { status="Spectators cannot break blocks"; return; }
         VoxelWorld.RayHit hit=world.raycast(camera.position,camera.direction,5.5f);
@@ -645,6 +685,7 @@ public final class VoxelGame extends ApplicationAdapter {
         }
         removePairedBlock(hit.x,hit.y,hit.z,type.getId());
         world.setBlock(hit.x,hit.y,hit.z,0);
+        if(!gameMode.isCreative()) inventoryMetadata.damage(inventory,inventory.getSelectedSlot(),1);
         if(!gameMode.isCreative() && gameRules.getBoolean("dotiledrops")) {
             String dropId=blockDropId(type.getId());
             int amount=blockDropCount(type.getId());
@@ -911,6 +952,11 @@ public final class VoxelGame extends ApplicationAdapter {
         if(target==null) { status="No mob in reach"; return; }
         float weaponDamage=gameMode.isCreative()?20f:
                 (inventory.getSelectedItemId()!=null&&inventory.getSelectedItemId().contains("sword")?8f:5f);
+        ItemStackSystems.ItemStack weapon=inventoryMetadata.get(inventory,inventory.getSelectedSlot());
+        if(weapon!=null) {
+            weaponDamage+=weapon.getEnchantmentLevel(ItemStackSystems.Enchantment.SHARPNESS)*0.5f;
+            inventoryMetadata.damage(inventory,inventory.getSelectedSlot(),1);
+        }
         target.damage(weaponDamage);
         if(gameMode.usesHunger()) stats.addExhaustion(0.3f);
         if(!target.isAlive()) {
@@ -1245,6 +1291,7 @@ public final class VoxelGame extends ApplicationAdapter {
             data.blockStates=world.getBlockStateStore().exportRecords();
             data.blockEntities=blockEntityStore.exportRecords();
             data.equipment=equipment.toRecords();
+            data.inventoryStackMetadata=inventoryMetadata.toRecords(inventory);
             for(CreatureSystems.Creature mob:mobs) {
                 if(mob.isAlive()) data.mobs.add(new WorldSaveCodec.MobRecord(
                         mob.getKind().name().toLowerCase(java.util.Locale.ROOT),
@@ -1331,6 +1378,7 @@ public final class VoxelGame extends ApplicationAdapter {
             blockStateStore.restoreRecords(java.util.Collections.emptyList());
             blockEntityStore.restoreRecords(java.util.Collections.emptyList(),stationRecipes);
             equipment.restore(java.util.Collections.emptyMap());
+            inventoryMetadata.clear();
             FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)
                     +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+".json");
             if(!file.exists() && gameMode.getMode()==GameplayModes.Mode.SURVIVAL) {
@@ -1404,6 +1452,8 @@ public final class VoxelGame extends ApplicationAdapter {
             world.streamAround(MathUtils.floor(camera.position.x),MathUtils.floor(camera.position.z));
             stats.restore(data.health,data.hunger);
             inventory.restore(data.inventoryIds,data.inventoryCounts,data.selectedSlot);
+            if(data.version>=7) inventoryMetadata.restore(inventory,data.inventoryStackMetadata);
+            else inventoryMetadata.clear();
             if (data.version>=2) {
                 worldClock.setTotalTicks(data.totalWorldTicks);
                 weatherCycle.restore(WorldSystems.Weather.valueOf(data.weather),
