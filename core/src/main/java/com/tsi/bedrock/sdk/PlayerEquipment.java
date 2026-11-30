@@ -112,21 +112,16 @@ public final class PlayerEquipment {
     }
 
     private static int armorPoints(Slot slot,String id) {
-        String material=id.substring(id.indexOf(':')+1);
-        int base=material.startsWith("netherite_")?0
-                :material.startsWith("diamond_")?0
-                :material.startsWith("iron_")?0
-                :material.startsWith("chainmail_")?0
-                :material.startsWith("golden_")?0
-                :material.startsWith("leather_")?0:-1;
-        if(base<0) return 0;
-        int tier=material.startsWith("netherite_")?5
-                :material.startsWith("diamond_")?4
-                :material.startsWith("iron_")?3
-                :material.startsWith("chainmail_")?2
-                :material.startsWith("golden_")?1:0;
-        int[][] points={{1,3,2,1},{2,5,4,1},{2,6,5,2},{3,8,6,3},{3,8,6,3},{1,3,2,1}};
-        int column=slot==Slot.HEAD?0:slot==Slot.CHEST?1:slot==Slot.LEGS?2:3;
-        return points[tier][column];
+        ItemCatalog.ItemDefinition definition=ItemCatalog.standard().get(id);
+        if(definition==null || definition.getArmorSlot()==null) return 0;
+        ItemCatalog.ArmorSlot expected;
+        switch(slot) {
+            case HEAD: expected=ItemCatalog.ArmorSlot.HEAD; break;
+            case CHEST: expected=ItemCatalog.ArmorSlot.CHEST; break;
+            case LEGS: expected=ItemCatalog.ArmorSlot.LEGS; break;
+            case FEET: expected=ItemCatalog.ArmorSlot.FEET; break;
+            default: return 0;
+        }
+        return definition.getArmorSlot()==expected?definition.getArmorPoints():0;
     }
 }
