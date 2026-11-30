@@ -184,7 +184,13 @@ public final class VoxelWorld implements Disposable {
         if (y < MIN_Y) return true;
         if (y > MAX_Y || Math.abs((long)x) > 30_000_000L
                 || Math.abs((long)z) > 30_000_000L) return false;
-        int id = getBlock(x,y,z);
+        ChunkSystems.ChunkPos position = ChunkSystems.ChunkPos.fromBlock(x, z);
+        if (!chunkManager.isChunkLoaded(position)) {
+            generationService.request(generator, position);
+            // A deterministic surface estimate keeps the player supported while terrain streams in.
+            return y <= estimateSurfaceY(x, z);
+        }
+        int id = chunkManager.getBlockIfLoaded(x,y,z);
         if (id == 0) return false;
         BlockRegistry.BlockType type = registry.get(id);
         return type == null || (!type.isFluid() && !type.isTransparent());
