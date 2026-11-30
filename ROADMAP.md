@@ -1,6 +1,6 @@
 # TSI Voxel roadmap
 
-## Implemented in development version 0.6.5
+## Implemented in development version 0.6.6
 
 - [x] Five selectable modes: Survival, Creative, Hardcore, Adventure and Spectator.
 - [x] Mode-specific movement, flight, damage, hunger, block-break and block-placement rules.
@@ -25,7 +25,7 @@
 - [x] Sparse block-edit export/restore API for generated chunks.
 - [x] Active VoxelWorld now uses the chunk generator for rendering, collision, raycasting, mining and placement.
 - [x] Player-relative chunk streaming with chunk mesh creation/disposal as the player explores; negative block coordinates are supported.
-- [x] Version 4 world saves persist the world seed and sparse edits; legacy version 1-3 fixed-world saves migrate into the chunk world.
+- [x] Version 5 world metadata references immutable, checksummed per-chunk snapshots grouped into 32×32-chunk region directories; version 4 sparse-edit JSON saves migrate on the next successful save.
 - [x] In-game Bedrock-style world gamerule screen with boolean, integer and player-waypoint settings.
 - [x] Live gameplay hooks for daylight/weather cycle, mob spawning/drops, tile drops, natural regeneration, fall damage, coordinate and day display.
 - [x] Overworld structure templates including igloos, witch huts, shipwrecks, monuments, mansions, coral reefs, stronghold rooms and trial chambers.
@@ -43,7 +43,7 @@
 
 ## Still incomplete
 
-- [ ] Add a region-file or per-chunk disk backend so world saves are not limited to one 64 MiB JSON file and one million sparse edits; add backup/rollback and corruption recovery.
+- [x] Add an immutable per-chunk disk snapshot backend grouped by region coordinates, with CRC32 validation, staging-directory publication, atomic metadata switching, snapshot retention for the primary save and its .bak, and legacy JSON migration.
 - [ ] Add seed input, world creation/options UI, configurable render distance and chunk generation on a worker thread to avoid generation pauses.
 - [ ] Complete biome-specific decoration, rivers, beaches, full cave carving, lush-cave vegetation, dripstone formations, deep-dark gameplay and Bedrock-equivalent terrain noise.
 - [ ] Full structure blueprints and loot: large villages, strongholds, mansions, monuments, trial chambers, bastions, fortresses and End Cities.
@@ -77,4 +77,4 @@ TSI Voxel is an independent voxel sandbox. It does not use Minecraft source code
 
 The local UDP protocol is a TSI-specific discovery and message format, not Bedrock networking. It is not yet safe for public internet play and does not synchronize the live world. The server metadata probe is not authenticated Bedrock login.
 
-The active game uses deterministic 16×384 streamed chunks (Y=-64..319) and version 4 saves store the world seed plus sparse player edits. The world uses a practical ±30,000,000 block coordinate safety bound; chunk generation/streaming is currently synchronous, and persistent edits are capped at one million in a single 64 MiB JSON save. This is not exact Bedrock world-generation parity. The Bedrock-style rules catalogue is editable and saved, but only a subset of rules has live gameplay hooks. Full block/entity simulation, Bedrock protocol compatibility and network replication remain separate unfinished projects.
+The active game uses deterministic 16×384 streamed chunks (Y=-64..319). Version 5 metadata stores the world seed and a UUID reference to an immutable chunk snapshot; the snapshot stores changed blocks in CRC32-checked binary chunk files under 32×32-chunk region directories. The ±30,000,000 block coordinate safety bound remains. Legacy version 4 JSON saves are read and migrate to the chunk backend on the next successful save. Chunk generation/streaming is still synchronous. This is not exact Bedrock world-generation parity. The Bedrock-style rules catalogue is editable and saved, but only a subset of rules has live gameplay hooks. Full block/entity simulation, Bedrock protocol compatibility and network replication remain separate unfinished projects.
