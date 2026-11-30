@@ -84,6 +84,12 @@ public final class StationRecipeSystem {
         public int getBrewingCharges() { return brewingCharges; }
         public int getProgressTicks() { return progressTicks; }
         public String getActiveRecipeId() { return activeRecipeId; }
+        public void selectRecipe(String outputId) {
+            if(outputId==null) { activeRecipeId=null; progressTicks=0; return; }
+            if(!outputId.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) throw new IllegalArgumentException("Invalid station recipe ID.");
+            activeRecipeId=outputId;
+            progressTicks=0;
+        }
         public ItemStackData getInputSlot(int slot) { checkInputSlot(slot); return copy(inputSlots[slot]); }
         public ItemStackData getFuelSlot() { return copy(fuelSlot); }
         public ItemStackData getOutputSlot() { return copy(outputSlot); }
@@ -276,8 +282,9 @@ public final class StationRecipeSystem {
     }
 
     private Recipe findSlotRecipe(StationSession session,String requestedOutputId) {
+        String selected=requestedOutputId!=null?requestedOutputId:session.activeRecipeId;
         for(Recipe recipe:recipes.get(session.station)) {
-            if(requestedOutputId!=null && !requestedOutputId.equals(recipe.outputId)) continue;
+            if(selected!=null && !selected.equals(recipe.outputId)) continue;
             if(!hasSlotIngredients(session,recipe) || !canFitSlotOutput(session,recipe)) continue;
             return recipe;
         }
