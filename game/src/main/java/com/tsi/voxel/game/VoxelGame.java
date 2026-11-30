@@ -752,7 +752,48 @@ public final class VoxelGame extends ApplicationAdapter {
                 +gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+"-"+worldSeed+".dat");
     }
 
-    private void saveChestContainers() {
+    /** Atomic text sidecar write used for chest and offhand persistence. */
+    private void writeTextAtomically(FileHandle destination,String value) throws IOException {
+        FileHandle temporary=destination.sibling(destination.name()+".tmp");
+        FileHandle backup=destination.sibling(destination.name()+".bak");
+        destination.parent().mkdirs();
+        if(temporary.exists() && !temporary.delete()) {
+            throw new IOException("Could not clear the previous sidecar temporary file.");
+        }
+
+        boolean committed=false;
+        boolean previousMoved=false;
+        try {
+            try(FileOutputStream output=new FileOutputStream(temporary.file())) {
+                output.write(value.getBytes(StandardCharsets.UTF_8));
+                output.flush();
+                output.getFD().sync();
+            }
+            if(destination.exists()) {
+                if(backup.exists() && !backup.delete()) {
+                    throw new IOException("Could not rotate the previous sidecar backup.");
+                }
+                if(!destination.file().renameTo(backup.file())) {
+                    throw new IOException("Could not preserve the previous sidecar file.");
+                }
+                previousMoved=true;
+            }
+            if(!temporary.file().renameTo(destination.file())) {
+                if(previousMoved && !backup.file().renameTo(destination.file())) {
+                    throw new IOException("Sidecar write failed; previous data remains at "+backup.path());
+                }
+                throw new IOException("Could not commit the verified sidecar temporary file.");
+            }
+            committed=true;
+        } finally {
+            if(!committed && temporary.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                temporary.delete();
+            }
+        }
+    }
+
+    private boolean saveChestContainers() {
         try {
             String prefix=chestPrefix();
             StringBuilder data=new StringBuilder();
@@ -770,9 +811,11 @@ public final class VoxelGame extends ApplicationAdapter {
             }
             FileHandle file=chestSaveFile();
             file.parent().mkdirs();
-            file.writeString(data.toString(),false,"UTF-8");
+            writeTextAtomically(file,data.toString());
+            return true;
         } catch(Exception error) {
             Gdx.app.error("TSI Voxel","Container save failed",error);
+            return false;
         }
     }
 
@@ -781,7 +824,11 @@ public final class VoxelGame extends ApplicationAdapter {
         chestContainers.keySet().removeIf(key->key.startsWith(prefix));
         try {
             FileHandle file=chestSaveFile();
-            if(!file.exists()) return;
+            if(!file.exists()) {
+                FileHandle backup=file.sibling(file.name()+".bak");
+                if(!backup.exists()) return;
+                file=backup;
+            }
             String[] lines=file.readString("UTF-8").split("\\r?\\n");
             for(String line:lines) {
                 if(line.isEmpty()) continue;
@@ -859,8 +906,11 @@ public final class VoxelGame extends ApplicationAdapter {
                     +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+".json");
             file.parent().mkdirs();
             writeWorldSaveAtomically(file,WorldSaveCodec.encode(data));
-            saveChestContainers();
-            saveOffhand();
+            boolean chestSaved=saveChestContainers();
+            boolean offhandSaved=saveOffhand();
+            if(!chestSaved || !offhandSaved) {
+                throw new IOException("One or more chest/offhand sidecar files could not be saved.");
+            }
             if (announce) status="World saved locally";
             return true;
         } catch (Exception error) {
@@ -1755,17 +1805,17 @@ public final class VoxelGame extends ApplicationAdapter {
                 +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+"-"+worldSeed+".dat";
     }
 
-    private void saveOffhand() {
+    private boolean saveOffhand() {
         try {
             FileHandle file=Gdx.files.local(offhandSavePath());
             file.parent().mkdirs();
-            if(offhandItemId==null || offhandCount<=0) {
-                if(file.exists()) file.delete();
-                return;
-            }
-            file.writeString(offhandItemId+"|"+offhandCount,false,"UTF-8");
+            String value=offhandItemId==null || offhandCount<=0
+                    ?"":offhandItemId+"|"+offhandCount;
+            writeTextAtomically(file,value);
+            return true;
         } catch(Exception error) {
             Gdx.app.error("TSI Voxel","Offhand save failed",error);
+            return false;
         }
     }
 
@@ -1774,7 +1824,11 @@ public final class VoxelGame extends ApplicationAdapter {
         offhandCount=0;
         try {
             FileHandle file=Gdx.files.local(offhandSavePath());
-            if(!file.exists()) return;
+            if(!file.exists()) {
+                FileHandle backup=file.sibling(file.name()+".bak");
+                if(!backup.exists()) return;
+                file=backup;
+            }
             String[] parts=file.readString("UTF-8").trim().split("\\|",-1);
             if(parts.length!=2) return;
             ItemCatalog.ItemDefinition definition=ItemCatalog.standard().get(parts[0]);
