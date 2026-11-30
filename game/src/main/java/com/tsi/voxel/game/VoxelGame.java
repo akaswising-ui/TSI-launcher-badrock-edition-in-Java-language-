@@ -1194,14 +1194,27 @@ public final class VoxelGame extends ApplicationAdapter {
 
         if (screen==Screen.WORLD) {
             shapes.setColor(0f,0f,0f,0.48f); shapes.rect(12,height-90,Math.min(width-24,310),78);
-            shapes.setColor(0.68f,0.14f,0.12f,0.95f); shapes.rect(24,height-38,stats.getHealth()*12f,8);
-            shapes.setColor(0.82f,0.58f,0.17f,0.95f); shapes.rect(24,height-58,stats.getHunger()*12f,8);
+            for(int i=0;i<10;i++) {
+                float x=24f+i*16f;
+                boolean filled=stats.getHealth()>i*2f;
+                shapes.setColor(filled?0.88f:0.30f,filled?0.12f:0.08f,filled?0.14f:0.08f,1f);
+                shapes.rect(x+1f,height-35f,4f,4f); shapes.rect(x+7f,height-35f,4f,4f);
+                shapes.rect(x,height-31f,12f,5f); shapes.rect(x+2f,height-26f,8f,4f);
+                shapes.rect(x+4f,height-22f,4f,3f);
+                boolean fed=stats.getHunger()>(i*2f);
+                shapes.setColor(fed?0.86f:0.34f,fed?0.59f:0.25f,fed?0.17f:0.10f,1f);
+                shapes.rect(x+2f,height-57f,8f,5f); shapes.rect(x+8f,height-54f,5f,4f);
+                shapes.rect(x,height-56f,3f,3f);
+            }
             panel(12,12,Math.min(width-24,430),56,0xCC17231D);
             panel(width-340,12,328,56,0xCC17231D);
             shapes.setColor(0.17f,0.39f,0.22f,0.95f);
             shapes.circle(72,88,43);
             shapes.setColor(0.65f,0.82f,0.62f,0.95f);
             shapes.circle(72+moveStrafe*22f,88+moveForward*22f,14);
+            shapes.setColor(1f,1f,1f,0.88f);
+            shapes.rect(width*0.5f-1f,height*0.5f-7f,2f,14f);
+            shapes.rect(width*0.5f-7f,height*0.5f-1f,14f,2f);
             float hotbarStart=width*0.5f-158f;
             for (int i=0;i<9;i++) {
                 float x=hotbarStart+i*35f;
@@ -1212,8 +1225,8 @@ public final class VoxelGame extends ApplicationAdapter {
             batch.setProjectionMatrix(hudCamera.combined); batch.begin();
             font.getData().setScale(0.9f);
             font.setColor(Color.WHITE);
-            font.draw(batch,"HEALTH  "+Math.round(stats.getHealth())+"/20",24,height-20);
-            font.draw(batch,"HUNGER  "+Math.round(stats.getHunger())+"/20",24,height-43);
+            font.draw(batch,"HP  "+Math.round(stats.getHealth())+"/20",190,height-20);
+            font.draw(batch,"FOOD  "+Math.round(stats.getHunger())+"/20",190,height-43);
             font.draw(batch,status,24,48);
             if(gameRules.getBoolean("showcoordinates")) {
                 font.draw(batch,"XYZ "+MathUtils.floor(camera.position.x)+" / "
@@ -1239,7 +1252,7 @@ public final class VoxelGame extends ApplicationAdapter {
             font.draw(batch,"PLACE",width-245,91);
             font.draw(batch,"HIT",width-180,91);
             font.draw(batch,"BAG",width-115,91);
-            font.draw(batch,"CRAFT",width-65,91);
+            font.draw(batch,"USE",width-65,91);
             font.draw(batch,"SAVE",width-65,145);
             font.draw(batch,"DIM",width-65,height-180);
             font.draw(batch,"EAT",width-65,height-105);
@@ -1283,7 +1296,8 @@ public final class VoxelGame extends ApplicationAdapter {
         batch.setProjectionMatrix(hudCamera.combined); batch.begin();
         font.setColor(0.12f,0.12f,0.12f,1f); font.getData().setScale(1.4f);
         String title=screen==Screen.INVENTORY?(gameMode.isCreative()?"CREATIVE INVENTORY":"INVENTORY")
-                :screen==Screen.CRAFTING?"CRAFTING":screen==Screen.CHEST?"CHEST"
+                :screen==Screen.CRAFTING?(activeStation==null?"CRAFTING":activeStation.name().replace('_',' '))
+                :screen==Screen.CHEST?"CHEST"
                 :screen==Screen.DEATH?"YOU DIED":screen==Screen.PAUSE?"GAME MENU"
                 :screen==Screen.SETTINGS?"OPTIONS":screen==Screen.GAMERULES?"WORLD RULES":"BEDROCK SERVERS";
         font.draw(batch,title,width/2f-105,height/2f+155);
@@ -1307,18 +1321,21 @@ public final class VoxelGame extends ApplicationAdapter {
                     int col=i%9,row=i/9;
                     float x=width/2f-198f+col*44f;
                     float y=height/2f+56f-row*44f;
+                    if(id!=null) batch.draw(textureAtlas.region(textureForItem(id)),x+7f,y-31f,22f,22f);
                     font.draw(batch,(i+1)+". "+label,x,y);
                 }
             } else {
                 font.draw(batch,"Tap an item row to select a hotbar slot",width/2f-180,height/2f+118);
                 for(int i=0;i<SurvivalSystems.Inventory.SIZE;i++) {
                     int col=i%9,row=i/9;
+                    int modelSlot=row==3?col:9+row*9+col;
                     float x=width/2f-198f+col*44f;
                     float y=height/2f+56f-row*44f;
-                    String id=inventory.getItemId(i);
+                    String id=inventory.getItemId(modelSlot);
                     String label=id==null?"Empty":id.substring(id.indexOf(':')+1);
                     if(label.length()>6) label=label.substring(0,6);
-                    font.draw(batch,(i+1)+". "+label+" x"+inventory.getCount(i),x,y);
+                    if(id!=null) batch.draw(textureAtlas.region(textureForItem(id)),x+7f,y-31f,22f,22f);
+                    font.draw(batch,(modelSlot+1)+". "+label+" x"+inventory.getCount(modelSlot),x,y);
                 }
             }
         } else if (screen==Screen.CRAFTING) {
