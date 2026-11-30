@@ -1000,6 +1000,12 @@ public final class VoxelGame extends ApplicationAdapter {
                         mob.getKind().name().toLowerCase(java.util.Locale.ROOT),
                         mob.getX(),mob.getY(),mob.getZ(),mob.getHealth()));
             }
+            for(Map.Entry<String,StationRecipeSystem.StationSession> entry:stationSessions.entrySet()) {
+                StationRecipeSystem.StationSession session=entry.getValue();
+                data.stations.add(new WorldSaveCodec.StationRecord(
+                        entry.getKey(),session.getStation().name(),
+                        session.getRemainingFuelTicks(),session.getBrewingCharges()));
+            }
             FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)
                     +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+".json");
             file.parent().mkdirs();
@@ -1105,6 +1111,7 @@ public final class VoxelGame extends ApplicationAdapter {
     }
 
     private void loadWorld() {
+        stationSessions.clear();
         try {
             FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)
                     +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+".json");
@@ -1203,6 +1210,16 @@ public final class VoxelGame extends ApplicationAdapter {
                 CreatureSystems.Creature mob=new CreatureSystems.Creature(kind,record.x,record.y,record.z);
                 mob.restoreHealth(record.health);
                 mobs.add(mob);
+            }
+            if(data.stations!=null) {
+                for(WorldSaveCodec.StationRecord record:data.stations) {
+                    StationRecipeSystem.Station station=
+                            StationRecipeSystem.Station.valueOf(record.station);
+                    StationRecipeSystem.StationSession session=
+                            new StationRecipeSystem.StationSession(station);
+                    session.restoreState(record.remainingFuelTicks,record.brewingCharges);
+                    stationSessions.put(record.key,session);
+                }
             }
             status=recoveredFromBackup
                     ?"Recovered world from the last valid backup save"
