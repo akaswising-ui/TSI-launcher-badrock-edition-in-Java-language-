@@ -56,7 +56,7 @@ public final class BlockEntitySystems {
             if(existing==null) {
                 int amount=Math.min(stack.getCount(),stack.getMaximumStack());
                 ItemStackSystems.ItemStack added=stack.copy();
-                if(amount<added.getCount()) added.remove(amount);
+                if(amount<added.getCount()) added.remove(added.getCount()-amount);
                 slots.put(slot,added);
                 return amount;
             }
@@ -208,6 +208,7 @@ public final class BlockEntitySystems {
         /** Advances one game tick; a missing fuel item pauses instead of deleting progress. */
         public synchronized boolean tick() {
             if(activeRecipeId==null) return false;
+            if(progressTicks>=totalProgressTicks && !canFitOutput()) return false;
             if(station.usesFuel()) {
                 if(remainingFuelTicks<=0 && !consumeFuelFor(1)) return false;
                 remainingFuelTicks--;
@@ -228,6 +229,14 @@ public final class BlockEntitySystems {
             activeRecipeId=null; activeOutputId=null; activeOutputCount=0;
             progressTicks=0; totalProgressTicks=0;
             return true;
+        }
+
+        private boolean canFitOutput() {
+            ItemStackSystems.ItemStack output=getSlot(7);
+            if(output==null) return activeOutputCount>0
+                    && activeOutputCount<=ItemCatalog.standard().getMaxStack(activeOutputId);
+            return output.canStackWith(new ItemStackSystems.ItemStack(activeOutputId,1))
+                    && output.getCount()+activeOutputCount<=output.getMaximumStack();
         }
 
         private boolean consumeFuelFor(int minimumTicks) {
