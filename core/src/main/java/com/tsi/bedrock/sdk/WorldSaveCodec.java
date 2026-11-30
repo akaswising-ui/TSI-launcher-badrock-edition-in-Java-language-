@@ -57,6 +57,7 @@ public final class WorldSaveCodec {
         public Map<String,ItemStackData.Snapshot> equipmentStacks = new LinkedHashMap<>();
         public List<BlockStateStore.StateRecord> blockStates = new ArrayList<>();
         public List<BlockEntityData.Record> blockEntities = new ArrayList<>();
+        public Map<String,StationRecipeSystem.StationSession.Snapshot> stationSessions = new LinkedHashMap<>();
         public float playerX;
         public float playerY;
         public float playerZ;
@@ -167,7 +168,8 @@ public final class WorldSaveCodec {
             if(data.inventoryStacks==null || data.inventoryStacks.size()>SurvivalSystems.Inventory.SIZE
                     || data.equipmentStacks==null || data.equipmentStacks.size()>PlayerEquipment.Slot.values().length
                     || data.blockStates==null || data.blockStates.size()>1_000_000
-                    || data.blockEntities==null || data.blockEntities.size()>1_000_000) {
+                    || data.blockEntities==null || data.blockEntities.size()>1_000_000
+                    || data.stationSessions==null || data.stationSessions.size()>10000) {
                 throw new IOException("Version 6 world component data exceeds its safety limits.");
             }
             boolean[] inventorySlots=new boolean[SurvivalSystems.Inventory.SIZE];
@@ -190,6 +192,18 @@ public final class WorldSaveCodec {
             try {
                 new PlayerEquipment().restoreSnapshots(data.equipmentStacks);
                 new BlockStateStore().restore(data.blockStates,data.blockEntities);
+                for(Map.Entry<String,StationRecipeSystem.StationSession.Snapshot> entry:data.stationSessions.entrySet()) {
+                    StationRecipeSystem.StationSession.Snapshot snapshot=entry.getValue();
+                    if(entry.getKey()==null || entry.getKey().length()>160 || snapshot==null) {
+                        throw new IllegalArgumentException("Station session key or state is invalid.");
+                    }
+                    StationRecipeSystem.Station station=StationRecipeSystem.Station.valueOf(snapshot.station);
+                    StationRecipeSystem.StationSession session=new StationRecipeSystem.StationSession(station);
+                    session.restore(snapshot);
+                    if(!entry.getKey().startsWith(station.name()+":")) {
+                        throw new IllegalArgumentException("Station session key does not match its station type.");
+                    }
+                }
             } catch(RuntimeException error) {
                 throw new IOException("Saved equipment or block entity data is invalid.",error);
             }
