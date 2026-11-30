@@ -281,6 +281,8 @@ public final class ItemStackSystems {
             stacks.putAll(restored);
         }
 
+        public synchronized void clearSlot(int slot) { stacks.remove(slot); }
+
         public synchronized void clear() { stacks.clear(); }
 
         private static void checkInventorySlot(SurvivalSystems.Inventory inventory,int slot) {
