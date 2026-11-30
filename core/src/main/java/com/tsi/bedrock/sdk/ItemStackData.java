@@ -40,6 +40,10 @@ public final class ItemStackData {
 
     public String getItemId() { return itemId; }
     public int getCount() { return count; }
+    public void setCount(int value) {
+        if(value<1 || value>maxStack) throw new IllegalArgumentException("Invalid item stack count.");
+        count=value;
+    }
     public int getMaxStack() { return maxStack; }
     public int getDamage() { return damage; }
     public int getMaxDamage() { return maxDamage; }
