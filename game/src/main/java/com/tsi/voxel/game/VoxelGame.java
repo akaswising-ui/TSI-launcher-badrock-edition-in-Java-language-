@@ -2667,6 +2667,55 @@ public final class VoxelGame extends ApplicationAdapter {
                         return true;
                     }
                 }
+                if(activeStation==null) {
+                    float gridX=cx-330f, gridY=cy+76f;
+                    if(x>=gridX && x<=gridX+manualGridSize*42f
+                            && y>=gridY-(manualGridSize-1)*42f
+                            && y<=gridY+36f) {
+                        int col=(int)((x-gridX)/42f);
+                        int row=(int)((gridY+36f-y)/42f);
+                        if(col>=0 && col<manualGridSize && row>=0 && row<manualGridSize) {
+                            selectedManualCraftingSlot=row*manualGridSize+col;
+                            if(button==Input.Buttons.RIGHT) returnManualGridStack(selectedManualCraftingSlot);
+                            return true;
+                        }
+                    }
+                    if(x>=cx-208f && x<=cx-168f && y>=cy+25f && y<=cy+65f) {
+                        craftManualGrid();
+                        return true;
+                    }
+                } else if(activeStationEntity!=null) {
+                    float inputX=cx-340f;
+                    if(x>=inputX && x<inputX+3f*42f && y>=cy+16f && y<=cy+94f) {
+                        int col=MathUtils.clamp((int)((x-inputX)/42f),0,2);
+                        int row=y>=cy+58f?0:1;
+                        selectedStationSlot=row*3+col;
+                        if(button==Input.Buttons.RIGHT) extractStationSlot(selectedStationSlot);
+                        return true;
+                    }
+                    if(x>=cx-340f && x<=cx-300f && y>=cy-40f && y<=cy) {
+                        selectedStationSlot=6;
+                        if(button==Input.Buttons.RIGHT) extractStationSlot(6);
+                        return true;
+                    }
+                    if(x>=cx-225f && x<=cx-185f && y>=cy+20f && y<=cy+60f) {
+                        extractStationSlot(7);
+                        return true;
+                    }
+                    if(x>=cx-225f && x<=cx-185f && y>=cy-30f && y<=cy+10f) {
+                        extractStationSlot(8);
+                        return true;
+                    }
+                }
+                float inventoryX=cx-350f;
+                if(x>=inventoryX && x<inventoryX+9f*38f && y>=cy-190f && y<=cy-40f) {
+                    int col=MathUtils.clamp((int)((x-inventoryX)/38f),0,8);
+                    int row=MathUtils.clamp((int)((cy-40f-y)/38f),0,3);
+                    int inventorySlot=inventoryModelSlot(row*9+col);
+                    if(activeStation!=null) moveInventoryToStation(inventorySlot);
+                    else moveInventoryToManualGrid(inventorySlot);
+                    return true;
+                }
                 if(x>=cx+32f && x<=cx+340f && y>=cy-132f && y<=cy+139f) {
                     int row=MathUtils.clamp((int)Math.floor((cy+138f-y)/39f),0,6);
                     int index=craftingPage*7+row;
