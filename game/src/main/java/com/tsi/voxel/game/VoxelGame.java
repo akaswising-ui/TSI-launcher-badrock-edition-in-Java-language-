@@ -170,7 +170,10 @@ public final class VoxelGame extends ApplicationAdapter {
     /** Saves the active world before rebuilding the registry and renderer for newly imported mods. */
     public void reloadMods() {
         if (Gdx.app!=null) Gdx.app.postRunnable(() -> {
-            if (world!=null && camera!=null) saveWorld(false);
+            if (world!=null && camera!=null && !saveWorld(false)) {
+                status="Mod reload cancelled because the active world could not be saved.";
+                return;
+            }
             loadModsAndWorld();
         });
     }
@@ -820,7 +823,7 @@ public final class VoxelGame extends ApplicationAdapter {
         } else status="Inventory is full";
     }
 
-    private void saveWorld(boolean announce) {
+    private boolean saveWorld(boolean announce) {
         try {
             WorldSaveCodec.SaveData data=new WorldSaveCodec.SaveData();
             data.worldSeed=worldSeed;
@@ -857,10 +860,11 @@ public final class VoxelGame extends ApplicationAdapter {
             saveChestContainers();
             saveOffhand();
             if (announce) status="World saved locally";
+            return true;
         } catch (Exception error) {
             status="Save failed: "+error.getMessage();
+            return false;
         }
-    }
 
     /**
      * Writes a verified temporary save, rotates the last valid save to .bak,
@@ -1015,7 +1019,10 @@ public final class VoxelGame extends ApplicationAdapter {
     private void switchDimension() {
         WorldSystems.Dimension[] dimensions=WorldSystems.Dimension.values();
         int next=(activeDimension.ordinal()+1)%dimensions.length;
-        saveWorld(false);
+        if(!saveWorld(false)) {
+            status="Dimension switch cancelled because the active world could not be saved.";
+            return;
+        }
         if (world!=null) world.dispose();
         activeDimension=dimensions[next];
         worldSeed=VoxelWorld.DEFAULT_SEED;
