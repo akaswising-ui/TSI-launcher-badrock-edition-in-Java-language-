@@ -11,7 +11,7 @@ import java.util.Map;
 
 /** Versioned, validated JSON save format for local TSI Voxel worlds. */
 public final class WorldSaveCodec {
-    public static final int SAVE_VERSION = 4;
+    public static final int SAVE_VERSION = 5;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private WorldSaveCodec() { }
@@ -51,6 +51,8 @@ public final class WorldSaveCodec {
         public int[] blocks;
         public long worldSeed;
         public List<ChunkEditRecord> chunkEdits = new ArrayList<>();
+        /** True when sparse edits live in compressed region files instead of this metadata document. */
+        public boolean regionStorage;
         public float playerX;
         public float playerY;
         public float playerZ;
@@ -179,6 +181,9 @@ public final class WorldSaveCodec {
             } catch (IllegalArgumentException error) {
                 throw new IOException("World save contains an unknown game mode.", error);
             }
+        }
+        if (data.version >= 5 && !data.regionStorage) {
+            throw new IOException("Version 5 worlds must use chunk region storage.");
         }
         if (data.version >= 4) {
             try {
