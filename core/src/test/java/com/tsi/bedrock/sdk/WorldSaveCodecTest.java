@@ -138,6 +138,28 @@ public class WorldSaveCodecTest {
         assertTrue(decoded.chunkEdits.isEmpty());
     }
 
+    @Test
+    public void stationFuelAndBrewingCountersRoundTrip() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.stations.add(new WorldSaveCodec.StationRecord(
+                "FURNACE:-17:64:33", "FURNACE", 1200, 0));
+        data.stations.add(new WorldSaveCodec.StationRecord(
+                "BREWING_STAND:4:70:-9", "BREWING_STAND", 0, 13));
+        WorldSaveCodec.SaveData decoded =
+                WorldSaveCodec.decode(WorldSaveCodec.encode(data));
+        assertEquals(2, decoded.stations.size());
+        assertEquals(1200, decoded.stations.get(0).remainingFuelTicks);
+        assertEquals(13, decoded.stations.get(1).brewingCharges);
+    }
+
+    @Test(expected = java.io.IOException.class)
+    public void stationRecordRejectsFuelOnNonFuelStation() throws Exception {
+        WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.stations.add(new WorldSaveCodec.StationRecord(
+                "STONECUTTER:0:0:0", "STONECUTTER", 30, 0));
+        WorldSaveCodec.encode(data);
+    }
+
     @Test(expected = java.io.IOException.class)
     public void versionFiveRequiresAValidSnapshotIdentifier() throws Exception {
         WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
