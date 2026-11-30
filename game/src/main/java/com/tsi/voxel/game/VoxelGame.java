@@ -2719,16 +2719,13 @@ public final class VoxelGame extends ApplicationAdapter {
                 if(x>=cx+32f && x<=cx+340f && y>=cy-132f && y<=cy+139f) {
                     int row=MathUtils.clamp((int)Math.floor((cy+138f-y)/39f),0,6);
                     int index=craftingPage*7+row;
-                    if(activeStation!=null && activeStationSession!=null) {
+                    if(activeStation!=null && activeStationEntity!=null) {
                         List<StationRecipeSystem.Recipe> recipes=stationRecipesForUi();
                         if(index<recipes.size()) {
                             StationRecipeSystem.Recipe recipe=recipes.get(index);
-                            StationRecipeSystem.ProcessResult result=stationRecipes.processOne(
-                                    activeStationSession,inventory,recipe.getOutputId());
-                            status=result==null
-                                    ?"Missing ingredients, fuel or output space"
-                                    :"Processed "+formatItemName(result.getOutputId())
-                                            +" ×"+result.getOutputCount();
+                            status=activeStationEntity.start(recipe)
+                                    ?"Station started "+formatItemName(recipe.getOutputId())
+                                    :"Insert the correct ingredients/fuel and clear output space";
                         }
                     } else {
                         List<CraftingSystem.Recipe> recipes=craftingRecipesForUi();
