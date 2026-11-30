@@ -286,7 +286,9 @@ public final class VoxelGame extends ApplicationAdapter {
             tickEnvironment(delta);
             world.streamAround(MathUtils.floor(camera.position.x),MathUtils.floor(camera.position.z));
             autosaveTimer+=delta;
-            if (autosaveTimer>=90f) { autosaveTimer=0f; saveWorld(false); }
+            if (autosaveTimer>=90f) {
+                autosaveTimer=saveWorld(false)?0f:85f;
+            }
         }
 
         float daylight=daylightFactor();
@@ -2358,8 +2360,8 @@ public final class VoxelGame extends ApplicationAdapter {
                     if(x<cx) { settingsFromTitle=false; screen=Screen.SETTINGS; }
                     else { gamerulePage=0; screen=Screen.GAMERULES; }
                 } else if(y>=cy-84f && y<=cy-40f) {
-                    saveWorld(true);
-                    screen=Screen.TITLE;
+                    if(saveWorld(true)) screen=Screen.TITLE;
+                    else status="Cannot leave this world until its save succeeds.";
                 } else {
                     screen=Screen.WORLD;
                 }
