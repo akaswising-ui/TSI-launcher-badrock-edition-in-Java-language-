@@ -28,6 +28,7 @@ import com.tsi.bedrock.sdk.BlockStateSystems;
 import com.tsi.bedrock.sdk.BlockEntitySystems;
 import com.tsi.bedrock.sdk.ItemStackSystems;
 import com.tsi.bedrock.sdk.MobPathfinder;
+import com.tsi.bedrock.sdk.MobVisualCatalog;
 import com.tsi.bedrock.sdk.CreatureSystems;
 import com.tsi.bedrock.sdk.GameplayModes;
 import com.tsi.bedrock.sdk.ItemCatalog;
@@ -594,1055 +595,146 @@ public final class VoxelGame extends ApplicationAdapter {
         mobShapes.begin(ShapeRenderer.ShapeType.Filled);
         for(CreatureSystems.Creature mob:mobs) {
             if(!mob.isAlive()) continue;
-            CreatureSystems.Temperament temperament=mob.getDefinition().getTemperament();
-            if(temperament==CreatureSystems.Temperament.HOSTILE) mobShapes.setColor(0.55f,0.22f,0.18f,1f);
-            else if(temperament==CreatureSystems.Temperament.BOSS) mobShapes.setColor(0.31f,0.14f,0.42f,1f);
-            else if(temperament==CreatureSystems.Temperament.UTILITY) mobShapes.setColor(0.58f,0.64f,0.68f,1f);
-            else if(temperament==CreatureSystems.Temperament.NEUTRAL) mobShapes.setColor(0.68f,0.52f,0.26f,1f);
-            else mobShapes.setColor(0.83f,0.83f,0.77f,1f);
-            float height=mob.getDefinition().isBoss()?2.8f:
-                    (temperament==CreatureSystems.Temperament.HOSTILE?1.65f:1.05f);
-            float width=mob.getDefinition().isBoss()?1.5f:
-                    (temperament==CreatureSystems.Temperament.HOSTILE?0.58f:0.82f);
-            float x=mob.getX(), y=mob.getY(), z=mob.getZ();
-            float phase=worldClock.getTotalTicks()*0.42f+(x+z)*0.8f+mob.getKind().ordinal();
+            MobVisualCatalog.Model model=MobVisualCatalog.modelFor(mob.getKind());
+            MobVisualCatalog.BodyType bodyType=model.getBodyType();
+            MobVisualCatalog.Animation animation=model.getAnimation();
+            int primary=model.getPrimaryRgb(),secondary=model.getSecondaryRgb();
+            float r=((primary>>16)&0xff)/255f;
+            float g=((primary>>8)&0xff)/255f;
+            float b=(primary&0xff)/255f;
+            float sr=((secondary>>16)&0xff)/255f;
+            float sg=((secondary>>8)&0xff)/255f;
+            float sb=(secondary&0xff)/255f;
+            float x=mob.getX(),y=mob.getY(),z=mob.getZ();
+            float phase=worldClock.getTotalTicks()*0.42f+(x+z)*0.8f
+                    +mob.getKind().ordinal()*0.71f;
             float gait=MathUtils.sin(phase)*0.20f;
-            float bodyY=y+height*0.34f;
-            float bodyH=height*0.43f;
-            float bodyW=width*0.72f;
-            mobShapes.box(x-bodyW/2f,bodyY,z-width*0.36f,bodyW,bodyH,width*0.72f);
-            mobShapes.setColor(0.78f,0.70f,0.59f,1f);
-            float head=width*(mob.getDefinition().isBoss()?0.58f:0.46f);
-            mobShapes.box(x-head/2f,y+height*0.70f,z-head/2f,head,height*0.25f,head);
-            mobShapes.setColor(0.24f,0.22f,0.20f,1f);
-            float legW=width*0.20f, legH=height*0.34f;
-            for(int leg=0;leg<4;leg++) {
-                float swing=(leg%2==0)?gait:-gait;
-                float legY=y+0.08f+swing*0.35f;
-                mobShapes.box(x+MOB_LEG_X[leg]*width-legW/2f,legY,
-                        z+MOB_LEG_Z[leg]*width-legW/2f,
-                        legW,legH-Math.abs(swing)*0.25f,legW);
+            float bob=animation==MobVisualCatalog.Animation.FLOAT
+                    ?MathUtils.sin(phase*0.55f)*0.11f
+                    :animation==MobVisualCatalog.Animation.HOP
+                    ?Math.abs(MathUtils.sin(phase*0.7f))*0.14f:0f;
+            float height=model.getHeight();
+            float width=model.getWidth();
+            float length=model.getBodyLength();
+            float bodyY=y+height*0.32f+bob;
+            float bodyH=height*(bodyType==MobVisualCatalog.BodyType.AQUATIC?0.55f:0.42f);
+            float bodyW=width*(bodyType==MobVisualCatalog.BodyType.BOSS?0.92f:0.72f);
+
+            mobShapes.setColor(r,g,b,1f);
+            mobShapes.box(x-bodyW*0.5f,bodyY,z-length*0.36f,
+                    bodyW,bodyH,length*0.72f);
+
+            float head=model.getHeadScale();
+            float headY=y+height*0.69f+bob;
+            float headZ=z+length*(bodyType==MobVisualCatalog.BodyType.AQUATIC?0.30f:0.34f);
+            mobShapes.setColor(sr,sg,sb,1f);
+            if(bodyType==MobVisualCatalog.BodyType.SLIME) {
+                mobShapes.box(x-width*0.45f,y+0.08f+bob,z-length*0.42f,
+                        width*0.90f,height*0.80f,length*0.84f);
+            } else if(bodyType==MobVisualCatalog.BodyType.AQUATIC) {
+                mobShapes.box(x-head*0.42f,headY-head*0.42f,z+length*0.22f,
+                        head*0.84f,head*0.84f,head*0.76f);
+                mobShapes.box(x-width*0.42f,bodyY+bodyH*0.18f,z-length*0.68f,
+                        width*0.84f,bodyH*0.62f,length*0.34f);
+            } else {
+                mobShapes.box(x-head*0.5f,headY-head*0.5f,headZ-head*0.5f,
+                        head,head,head);
             }
-            if(temperament==CreatureSystems.Temperament.HOSTILE) {
-                mobShapes.setColor(0.92f,0.24f,0.18f,1f);
-                mobShapes.box(x-width*0.20f,y+height*0.78f,z+width*0.34f,width*0.12f,height*0.07f,width*0.10f);
-                mobShapes.box(x+width*0.08f,y+height*0.78f,z+width*0.34f,width*0.12f,height*0.07f,width*0.10f);
+
+            if(bodyType==MobVisualCatalog.BodyType.ARACHNID) {
+                mobShapes.setColor(r*0.72f,g*0.72f,b*0.72f,1f);
+                for(int leg=0;leg<8;leg++) {
+                    float side=(leg<4?-1f:1f);
+                    float forward=(leg%4-1.5f)*0.28f;
+                    float swing=MathUtils.sin(phase+(leg%2)*MathUtils.PI)*0.12f;
+                    float legX=x+side*(width*0.34f+Math.abs(forward)*0.25f);
+                    float legZ=z+forward+swing;
+                    mobShapes.box(legX-0.055f,y+height*0.18f,legZ-0.055f,
+                            0.11f,height*0.10f,0.11f);
+                    mobShapes.box(legX-side*0.09f,y+height*0.10f,
+                            legZ+(forward>0?0.10f:-0.10f),0.10f,height*0.09f,0.10f);
+                }
+            } else if(bodyType==MobVisualCatalog.BodyType.BIRD) {
+                float flap=MathUtils.sin(phase*2.8f)*model.getWingSpan()*0.24f;
+                mobShapes.setColor(r*0.82f,g*0.82f,b*0.82f,1f);
+                mobShapes.box(x-model.getWingSpan()*0.5f,y+height*0.40f+flap,z,
+                        model.getWingSpan()*0.40f,0.10f,length*0.55f);
+                mobShapes.box(x+model.getWingSpan()*0.10f,y+height*0.40f-flap,z,
+                        model.getWingSpan()*0.40f,0.10f,length*0.55f);
+                mobShapes.setColor(0.92f,0.66f,0.22f,1f);
+                mobShapes.box(x-head*0.14f,headY-head*0.12f,headZ+head*0.38f,
+                        head*0.28f,head*0.16f,head*0.42f);
+            } else if(bodyType==MobVisualCatalog.BodyType.AQUATIC) {
+                mobShapes.setColor(sr,sg,sb,1f);
+                float tail=MathUtils.sin(phase*1.7f)*0.13f;
+                mobShapes.box(x-width*0.18f,bodyY,z-length*0.92f+tail,
+                        width*0.36f,bodyH*0.62f,length*0.28f);
+                mobShapes.box(x-width*0.55f,bodyY+bodyH*0.20f,z+length*0.02f,
+                        width*0.28f,0.07f,length*0.25f);
+            } else if(bodyType==MobVisualCatalog.BodyType.FLOATING) {
+                mobShapes.setColor(sr,sg,sb,1f);
+                for(int limb=0;limb<4;limb++) {
+                    float angle=limb*MathUtils.PI/2f+phase*0.15f;
+                    float limbX=x+MathUtils.cos(angle)*width*0.34f;
+                    float limbZ=z+MathUtils.sin(angle)*length*0.28f;
+                    mobShapes.box(limbX-0.06f,y+height*0.08f+bob,limbZ-0.06f,
+                            0.12f,height*0.26f,0.12f);
+                }
+                if(model.getWingSpan()>0.5f) {
+                    mobShapes.box(x-model.getWingSpan()*0.50f,y+height*0.48f+bob,z,
+                            model.getWingSpan()*0.35f,0.12f,length*0.34f);
+                    mobShapes.box(x+model.getWingSpan()*0.15f,y+height*0.48f+bob,z,
+                            model.getWingSpan()*0.35f,0.12f,length*0.34f);
+                }
+            } else if(bodyType==MobVisualCatalog.BodyType.BOSS) {
+                mobShapes.setColor(r*0.66f,g*0.66f,b*0.66f,1f);
+                mobShapes.box(x-width*0.68f,y+height*0.60f,z-length*0.24f,
+                        width*1.36f,height*0.13f,length*0.48f);
+                mobShapes.box(x-width*0.12f,y+height*0.28f,z-length*0.76f,
+                        width*0.24f,height*0.20f,length*0.60f);
             }
+
+            if(bodyType==MobVisualCatalog.BodyType.BIPED
+                    || bodyType==MobVisualCatalog.BodyType.BOSS) {
+                mobShapes.setColor(r*0.68f,g*0.68f,b*0.68f,1f);
+                for(int arm=0;arm<2;arm++) {
+                    float side=arm==0?-1f:1f;
+                    float swing=(arm==0?gait:-gait)*0.45f;
+                    mobShapes.box(x+side*width*0.42f-0.07f,
+                            y+height*0.34f+swing,z-0.06f,
+                            0.14f,height*0.38f,0.14f);
+                }
+            }
+
+            int legCount=model.getLegCount();
+            if(legCount>0 && bodyType!=MobVisualCatalog.BodyType.ARACHNID) {
+                mobShapes.setColor(r*0.62f,g*0.62f,b*0.62f,1f);
+                for(int leg=0;leg<legCount;leg++) {
+                    float lx,lz;
+                    if(legCount==2) {
+                        lx=(leg==0?-0.22f:0.22f)*width;
+                        lz=0f;
+                    } else {
+                        lx=(leg%2==0?-0.28f:0.28f)*width;
+                        lz=(leg<2?-0.24f:0.24f)*length;
+                    }
+                    float swing=(leg%2==0)?gait:-gait;
+                    float legY=y+0.04f+bob+Math.abs(swing)*0.08f;
+                    mobShapes.box(x+lx-0.07f,legY+swing*0.30f,z+lz-0.07f,
+                            0.14f,height*0.31f,0.14f);
+                }
+            }
+
+            boolean hostile=mob.getDefinition().isHostile();
+            mobShapes.setColor(hostile?0.98f:0.08f,hostile?0.20f:0.08f,
+                    hostile?0.14f:0.08f,1f);
+            float eye=head*0.08f;
+            mobShapes.box(x-head*0.23f,headY+head*0.05f,headZ+head*0.46f,
+                    eye,eye,eye);
+            mobShapes.box(x+head*0.13f,headY+head*0.05f,headZ+head*0.46f,
+                    eye,eye,eye);
         }
         mobShapes.end();
-    }
-
-    private void equipSelectedArmor(ItemCatalog.ArmorSlot armorSlot) {
-        int inventorySlot=inventory.getSelectedSlot();
-        ItemStackSystems.ItemStack selected=inventoryMetadata.get(inventory,inventorySlot);
-        if(selected==null || selected.getCount()!=1) {
-            status="Select one armor item in the hotbar first";
-            return;
-        }
-        ItemCatalog.ItemDefinition definition=ItemCatalog.standard().get(selected.getItemId());
-        if(definition==null || definition.getArmorSlot()!=armorSlot) {
-            status="This item does not fit the selected armor slot";
-            return;
-        }
-        ItemStackSystems.ItemStack previous=equipment.getArmor(armorSlot);
-        SurvivalSystems.Inventory simulation=new SurvivalSystems.Inventory();
-        simulation.restore(inventory.copyItemIds(),inventory.copyCounts(),inventory.getSelectedSlot());
-        if(!simulation.remove(selected.getItemId(),1)
-                || previous!=null && simulation.add(previous.getItemId(),previous.getCount())
-                        !=previous.getCount()) {
-            status="Not enough inventory space to swap armor";
-            return;
-        }
-        ItemStackSystems.ItemStack replaced=equipment.equip(selected);
-        inventory.remove(selected.getItemId(),1);
-        inventoryMetadata.clearSlot(inventorySlot);
-        if(replaced!=null) {
-            int inserted=inventory.add(replaced.getItemId(),replaced.getCount());
-            if(inserted==replaced.getCount()) {
-                for(int slotIndex=0;slotIndex<SurvivalSystems.Inventory.SIZE;slotIndex++) {
-                    if(replaced.getItemId().equals(inventory.getItemId(slotIndex))
-                            && inventory.getCount(slotIndex)==replaced.getCount()) {
-                        inventoryMetadata.set(inventory,slotIndex,replaced);
-                        break;
-                    }
-                }
-            }
-        }
-        status="Equipped "+definition.getDisplayName();
-    }
-
-    private void breakBlock() {
-        if(gameMode.isSpectator()) { status="Spectators cannot break blocks"; return; }
-        VoxelWorld.RayHit hit=world.raycast(camera.position,camera.direction,5.5f);
-        if(hit==null) return;
-        BlockRegistry.BlockType type=blocks.get(world.getBlock(hit.x,hit.y,hit.z));
-        if(type==null) return;
-        boolean toolReady=correctToolFor(type);
-        if(!gameMode.canBreakBlock(toolReady)) {
-            status=gameMode.getMode()==GameplayModes.Mode.ADVENTURE
-                    ?"Adventure mode requires the correct tool":"Block cannot be broken in this mode";
-            return;
-        }
-        removePairedBlock(hit.x,hit.y,hit.z,type.getId());
-        world.setBlock(hit.x,hit.y,hit.z,0);
-        if(!gameMode.isCreative()) inventoryMetadata.damage(inventory,inventory.getSelectedSlot(),1);
-        if(!gameMode.isCreative() && gameRules.getBoolean("dotiledrops")) {
-            String dropId=blockDropId(type.getId());
-            int amount=blockDropCount(type.getId());
-            int received=inventory.add(dropId,amount);
-            if(gameMode.usesHunger()) stats.addExhaustion(0.15f);
-            status=received==amount?"Collected "+dropId+" x"+amount:"Inventory is full";
-        } else status=gameMode.isCreative()?"Creative block removed":"Block broken • tile drops disabled";
-    }
-
-    private void removePairedBlock(int x,int y,int z,String blockId) {
-        boolean paired=blockId.endsWith("_door") || blockId.endsWith("_bed")
-                || blockId.endsWith("sunflower") || blockId.endsWith("lilac")
-                || blockId.endsWith("rose_bush") || blockId.endsWith("peony")
-                || blockId.endsWith("large_fern") || blockId.endsWith("tall_grass")
-                || blockId.endsWith("large_dripleaf");
-        if(!paired) return;
-        int[][] offsets={{0,1,0},{0,-1,0},{1,0,0},{-1,0,0},{0,0,1},{0,0,-1}};
-        int id=blocks.getNumericId(blockId);
-        for(int[] offset:offsets) {
-            int px=x+offset[0],py=y+offset[1],pz=z+offset[2];
-            if(world.getBlock(px,py,pz)==id) {
-                world.setBlock(px,py,pz,0);
-                return;
-            }
-        }
-    }
-
-    private String blockDropId(String blockId) {
-        if(blockId.contains("coal_ore")) return "tsi:coal";
-        if(blockId.contains("iron_ore")) return "tsi:raw_iron";
-        if(blockId.contains("gold_ore")||blockId.contains("nether_gold_ore")) return "tsi:raw_gold";
-        if(blockId.contains("copper_ore")) return "tsi:raw_copper";
-        if(blockId.contains("redstone_ore")) return "tsi:redstone_dust";
-        if(blockId.contains("lapis_ore")) return "tsi:lapis_lazuli";
-        if(blockId.contains("diamond_ore")) return "tsi:diamond";
-        if(blockId.contains("emerald_ore")) return "tsi:emerald";
-        if(blockId.contains("quartz_ore")) return "tsi:quartz";
-        return blockId;
-    }
-
-    private int blockDropCount(String blockId) {
-        if(blockId.contains("redstone_ore")) return 4;
-        if(blockId.contains("lapis_ore")) return 4;
-        return 1;
-    }
-
-    private void placeBlock() {
-        if(gameMode.isSpectator()) { status="Spectators cannot place blocks"; return; }
-        VoxelWorld.RayHit hit=world.raycast(camera.position,camera.direction,5.5f);
-        if(hit==null) return;
-        String itemId=inventory.getSelectedItemId();
-        if(itemId==null) { status="Select a block in the hotbar"; return; }
-        int blockId=blocks.getNumericId(itemId);
-        if(blockId==0) { status="Selected item cannot be placed"; return; }
-        if(!gameMode.canPlaceBlock(adventurePlaceAllowed(itemId))) {
-            status="Adventure mode: this item is not marked placeable";
-            return;
-        }
-        BlockBuildingSystem.Facing facing=BlockBuildingSystem.Facing.fromDirection(
-                camera.direction.x,camera.direction.z);
-        BlockBuildingSystem.WorldAccess adapter=new BlockBuildingSystem.WorldAccess() {
-            @Override public int getMinY() { return VoxelWorld.MIN_Y; }
-            @Override public int getMaxY() { return VoxelWorld.MAX_Y; }
-            @Override public int getBlock(int x,int y,int z) { return world.getBlock(x,y,z); }
-            @Override public boolean isReplaceable(int x,int y,int z) {
-                if(y<VoxelWorld.MIN_Y||y>VoxelWorld.MAX_Y) return false;
-                int current=world.getBlock(x,y,z);
-                if(current==0) return Math.abs((long)x)<=30_000_000L&&Math.abs((long)z)<=30_000_000L;
-                BlockRegistry.BlockType type=blocks.get(current);
-                if(type==null) return false;
-                if(type.isFluid()) return true;
-                String id=type.getId();
-                return id.contains("short_grass")||id.contains("tall_grass")
-                        ||id.equals("tsi:flower")||id.endsWith("_flower")||id.endsWith("_flowers")
-                        ||id.contains("fern")||id.contains("sapling")
-                        ||id.contains("vine")||id.contains("crop")||id.contains("mushroom")
-                        ||id.contains("dead_bush")||id.contains("snow_layer")
-                        ||id.contains("pink_petals")||id.contains("seagrass");
-            }
-            @Override public boolean isSolid(int x,int y,int z) { return world.isSolid(x,y,z); }
-            @Override public boolean canOccupy(int x,int y,int z) {
-                return !collides(x+0.5f,camera.position.y,z+0.5f);
-            }
-            @Override public void setBlock(int x,int y,int z,String id) {
-                int numeric=blocks.getNumericId(id);
-                if(numeric>0) world.setBlock(x,y,z,numeric);
-            }
-        };
-        BlockBuildingSystem.PlacementPlan plan=BlockBuildingSystem.plan(
-                adapter,itemId,hit.previousX,hit.previousY,hit.previousZ,facing);
-        if(plan==null) {
-            status="Placement blocked: need support or free space";
-            return;
-        }
-        if(!plan.commit(adapter)) {
-            status="Placement failed: target changed or collides with player";
-            return;
-        }
-        if(gameMode.consumesPlacedBlocks()) inventory.removeSelected(1);
-        if(gameMode.usesHunger()) stats.addExhaustion(0.05f);
-        status=plan.getParts().size()>1?"Multi-block structure placed":"Block placed";
-    }
-
-    private void moveInventoryToManualGrid(int inventorySlot) {
-        if(selectedManualCraftingSlot<0 || selectedManualCraftingSlot>=manualGridSize*manualGridSize) {
-            status="Select a crafting slot first";
-            return;
-        }
-        String incomingId=inventory.getItemId(inventorySlot);
-        int incomingCount=inventory.getCount(inventorySlot);
-        if(incomingId==null || incomingCount<=0) return;
-        CraftingSystem.Stack existing=manualCraftingGrid.get(selectedManualCraftingSlot);
-        if(existing==null) {
-            manualCraftingGrid.set(selectedManualCraftingSlot,incomingId,incomingCount);
-            inventory.setSlot(inventorySlot,null,0);
-            status="Placed "+formatItemName(incomingId)+" in crafting grid";
-            return;
-        }
-        SurvivalSystems.Inventory simulation=new SurvivalSystems.Inventory();
-        simulation.restore(inventory.copyItemIds(),inventory.copyCounts(),inventory.getSelectedSlot());
-        simulation.setSlot(inventorySlot,existing.getItemId(),existing.getCount());
-        if(!incomingId.equals(existing.getItemId())
-                && simulation.count(existing.getItemId())<existing.getCount()) {
-            // The replaced grid stack occupies exactly this inventory slot after the swap.
-            simulation.setSlot(inventorySlot,existing.getItemId(),existing.getCount());
-        }
-        inventory.setSlot(inventorySlot,existing.getItemId(),existing.getCount());
-        manualCraftingGrid.set(selectedManualCraftingSlot,incomingId,incomingCount);
-        status="Swapped crafting grid ingredient";
-    }
-
-    private void returnManualGridStack(int gridSlot) {
-        if(gridSlot<0 || gridSlot>=manualGridSize*manualGridSize) return;
-        CraftingSystem.Stack stack=manualCraftingGrid.get(gridSlot);
-        if(stack==null) return;
-        int moved=inventory.add(stack.getItemId(),stack.getCount());
-        if(moved>0) {
-            manualCraftingGrid.set(gridSlot,stack.getItemId(),stack.getCount()-moved);
-            if(manualCraftingGrid.get(gridSlot)!=null
-                    && manualCraftingGrid.get(gridSlot).getCount()==0) {
-                manualCraftingGrid.set(gridSlot,null,0);
-            }
-            status="Returned "+formatItemName(stack.getItemId())+" to inventory";
-        } else status="Inventory is full";
-    }
-
-    private void craftManualGrid() {
-        String stationTag=manualGridSize==2
-                ?CraftingSystem.INVENTORY_STATION:CraftingSystem.TABLE_STATION;
-        CraftingSystem.Match match=crafting.findMatch(manualCraftingGrid,stationTag);
-        if(match==null) { status="No matching recipe in the manual grid"; return; }
-        CraftingSystem.Recipe recipe=match.getRecipe();
-        SurvivalSystems.Inventory simulation=new SurvivalSystems.Inventory();
-        simulation.restore(inventory.copyItemIds(),inventory.copyCounts(),inventory.getSelectedSlot());
-        if(simulation.add(recipe.getOutputId(),recipe.getOutputCount())!=recipe.getOutputCount()) {
-            status="Inventory is full; crafting output was not consumed";
-            return;
-        }
-        CraftingSystem.CraftResult result=crafting.craft(manualCraftingGrid,stationTag);
-        if(result==null) { status="Crafting pattern changed"; return; }
-        inventory.add(result.getItemId(),result.getCount());
-        for(int slot=0;slot<manualGridSize*manualGridSize;slot++) {
-            CraftingSystem.Stack remaining=manualCraftingGrid.get(slot);
-            if(remaining==null || remaining.getCount()<=0) continue;
-            int moved=inventory.add(remaining.getItemId(),remaining.getCount());
-            if(moved>0) manualCraftingGrid.set(slot,remaining.getItemId(),remaining.getCount()-moved);
-        }
-        status="Crafted "+formatItemName(result.getItemId())+" ×"+result.getCount();
-    }
-
-    private void moveInventoryToStation(int inventorySlot) {
-        if(activeStationEntity==null || selectedStationSlot<0 || selectedStationSlot>6) {
-            status="Select a station input or fuel slot first";
-            return;
-        }
-        String id=inventory.getItemId(inventorySlot);
-        int count=inventory.getCount(inventorySlot);
-        if(id==null || count<=0) return;
-        ItemStackSystems.ItemStack stack=new ItemStackSystems.ItemStack(id,count);
-        int moved=activeStationEntity.insert(selectedStationSlot,stack);
-        if(moved>0) {
-            inventory.setSlot(inventorySlot,id,count-moved);
-            status="Moved "+formatItemName(id)+" ×"+moved+" into station";
-        } else status="Station slot cannot accept that item";
-    }
-
-    private void extractStationSlot(int stationSlot) {
-        if(activeStationEntity==null || stationSlot<0 || stationSlot>8) return;
-        ItemStackSystems.ItemStack stack=activeStationEntity.getSlot(stationSlot);
-        if(stack==null) { status="Station slot is empty"; return; }
-        SurvivalSystems.Inventory simulation=new SurvivalSystems.Inventory();
-        simulation.restore(inventory.copyItemIds(),inventory.copyCounts(),inventory.getSelectedSlot());
-        int accepted=simulation.add(stack.getItemId(),stack.getCount());
-        if(accepted<=0) { status="Inventory is full"; return; }
-        ItemStackSystems.ItemStack result=activeStationEntity.extract(stationSlot,accepted);
-        inventory.add(result.getItemId(),result.getCount());
-        status="Collected "+formatItemName(result.getItemId())+" ×"+result.getCount();
-    }
-
-    private void openCraftingScreen() {
-        activeStation=null;
-        activeStationSession=null;
-        activeStationEntity=null;
-        activeStationKey=null;
-        activeChest=null;
-        activeChestKey=null;
-        VoxelWorld.RayHit target=world.raycast(camera.position,camera.direction,5.5f);
-        if(target!=null) {
-            BlockRegistry.BlockType selected=blocks.get(world.getBlock(target.x,target.y,target.z));
-            if(selected!=null && (selected.getId().contains("chest") || selected.getId().contains("barrel"))) {
-                activeChestKey=chestKey(target.x,target.y,target.z);
-                activeChest=chestContainers.computeIfAbsent(activeChestKey,
-                        ignored->new WorldMechanics.Container());
-                screen=Screen.CHEST;
-                return;
-            }
-            if(selected!=null) {
-                for(StationRecipeSystem.Station station:StationRecipeSystem.Station.values()) {
-                    if(station.getBlockId().equals(selected.getId())) {
-                        activeStation=station;
-                        activeStationKey=station.name()+":"+target.x+":"+target.y+":"+target.z;
-                        activeStationSession=stationSessions.computeIfAbsent(activeStationKey,
-                                ignored->new StationRecipeSystem.StationSession(station));
-                        BlockEntitySystems.BlockEntity existing=blockEntityStore.get(target.x,target.y,target.z);
-                        if(existing instanceof BlockEntitySystems.StationBlockEntity) {
-                            activeStationEntity=(BlockEntitySystems.StationBlockEntity)existing;
-                        } else {
-                            activeStationEntity=blockEntityStore.createStation(station,target.x,target.y,target.z);
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-        manualGridSize=activeStation==null?craftingGridSize():3;
-        manualCraftingGrid=new CraftingSystem.Grid(manualGridSize);
-        selectedManualCraftingSlot=-1;
-        selectedStationSlot=-1;
-        craftingPage=0;
-        screen=Screen.CRAFTING;
-    }
-
-    private int craftingGridSize() {
-        VoxelWorld.RayHit target=world.raycast(camera.position,camera.direction,5.5f);
-        if(target==null) return 2;
-        BlockRegistry.BlockType selected=blocks.get(world.getBlock(target.x,target.y,target.z));
-        return selected!=null && "tsi:crafting_table".equals(selected.getId()) ? 3 : 2;
-    }
-
-    private void attackMob() {
-        if(gameMode.isSpectator()) { status="Spectators cannot attack mobs"; return; }
-        CreatureSystems.Creature target=null;
-        float best=3.4f;
-        Vector3 to=new Vector3();
-        for(CreatureSystems.Creature mob:mobs) {
-            if(!mob.isAlive()) continue;
-            to.set(mob.getX()-camera.position.x,(mob.getY()+0.6f)-camera.position.y,
-                    mob.getZ()-camera.position.z);
-            float distance=to.len();
-            if(distance>=best) continue;
-            to.nor();
-            if(camera.direction.dot(to)>0.72f) { best=distance; target=mob; }
-        }
-        if(target==null) { status="No mob in reach"; return; }
-        float weaponDamage=gameMode.isCreative()?20f:
-                (inventory.getSelectedItemId()!=null&&inventory.getSelectedItemId().contains("sword")?8f:5f);
-        ItemStackSystems.ItemStack weapon=inventoryMetadata.get(inventory,inventory.getSelectedSlot());
-        if(weapon!=null) {
-            weaponDamage+=weapon.getEnchantmentLevel(ItemStackSystems.Enchantment.SHARPNESS)*0.5f;
-            inventoryMetadata.damage(inventory,inventory.getSelectedSlot(),1);
-        }
-        target.damage(weaponDamage);
-        if(gameMode.usesHunger()) stats.addExhaustion(0.3f);
-        if(!target.isAlive()) {
-            if(gameRules.getBoolean("domobloot") && gameRules.getBoolean("doentitydrops")) {
-                for(String drop:target.getDrops()) inventory.add(drop,1);
-            }
-            status=target.getKind().name()+" defeated • loot collected";
-        } else status="Mob hit";
-    }
-
-    private void eatSelected() {
-        if(!gameMode.usesHunger()) { status="Hunger is disabled in this game mode"; return; }
-        String item=inventory.getSelectedItemId();
-        float food="tsi:beef".equals(item)?6f:("tsi:rotten_flesh".equals(item)?3f:0f);
-        if (food<=0f) { status="Select beef or rotten flesh to eat"; return; }
-        if (stats.consumeFood(food)) {
-            inventory.removeSelected(1);
-            status="Food eaten • hunger restored";
-        } else {
-            status="Hunger bar is already full";
-        }
-    }
-
-    private void respawn() {
-        int ground=world.getTopSolidY(VoxelWorld.DEFAULT_SPAWN_X,VoxelWorld.DEFAULT_SPAWN_Z);
-        camera.position.set(VoxelWorld.DEFAULT_SPAWN_X,ground+2.62f,VoxelWorld.DEFAULT_SPAWN_Z+2f);
-        verticalVelocity=0f;
-        onGround=true;
-        stats.restore(20f,15f);
-        status="Respawned at world spawn";
-    }
-
-    private String chestPrefix() {
-        return activeDimension.name()+"|"+gameMode.getMode().name()+"|"+worldSeed+"|";
-    }
-
-    private String chestKey(int x,int y,int z) {
-        return chestPrefix()+x+"|"+y+"|"+z;
-    }
-
-    private FileHandle chestSaveFile() {
-        return Gdx.files.local("saves/containers-"
-                +activeDimension.name().toLowerCase(java.util.Locale.ROOT)+"-"
-                +gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+"-"+worldSeed+".dat");
-    }
-
-    /** Atomic text sidecar write; never replaces a known-good backup with corrupt data. */
-    private void writeTextAtomically(FileHandle destination,String value,
-                                     Predicate<String> validator) throws IOException {
-        FileHandle temporary=destination.sibling(destination.name()+".tmp");
-        FileHandle backup=destination.sibling(destination.name()+".bak");
-        FileHandle corrupt=destination.sibling(destination.name()+".corrupt-"+System.currentTimeMillis());
-        destination.parent().mkdirs();
-        if(temporary.exists() && !temporary.delete()) {
-            throw new IOException("Could not clear the previous sidecar temporary file.");
-        }
-
-        boolean committed=false;
-        FileHandle previousLocation=null;
-        try {
-            try(FileOutputStream output=new FileOutputStream(temporary.file())) {
-                output.write(value.getBytes(StandardCharsets.UTF_8));
-                output.flush();
-                output.getFD().sync();
-            }
-            if(!validator.test(temporary.readString("UTF-8"))) {
-                throw new IOException("New sidecar data failed validation before commit.");
-            }
-
-            if(destination.exists()) {
-                boolean previousIsValid;
-                try {
-                    previousIsValid=validator.test(destination.readString("UTF-8"));
-                } catch(Exception invalidPreviousSidecar) {
-                    previousIsValid=false;
-                }
-                previousLocation=previousIsValid?backup:corrupt;
-                if(previousIsValid && backup.exists() && !backup.delete()) {
-                    throw new IOException("Could not rotate the previous valid sidecar backup.");
-                }
-                if(previousLocation.exists() && !previousLocation.equals(destination)
-                        && previousLocation.equals(corrupt) && !previousLocation.delete()) {
-                    throw new IOException("Could not preserve the corrupt sidecar for diagnosis.");
-                }
-                if(!destination.file().renameTo(previousLocation.file())) {
-                    throw new IOException("Could not preserve the previous sidecar file.");
-                }
-            }
-
-            if(!temporary.file().renameTo(destination.file())) {
-                if(previousLocation!=null && !previousLocation.file().renameTo(destination.file())) {
-                    throw new IOException("Sidecar commit failed; previous data remains at "
-                            +previousLocation.path());
-                }
-                previousLocation=null;
-                throw new IOException("Could not commit the validated sidecar temporary file.");
-            }
-            committed=true;
-        } finally {
-            if(!committed && temporary.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                temporary.delete();
-            }
-        }
-    }
-
-    /** Returns valid primary data or falls back to its validated backup. */
-    private String readTextWithBackup(FileHandle primary,Predicate<String> validator)
-            throws IOException {
-        FileHandle backup=primary.sibling(primary.name()+".bak");
-        Exception primaryFailure=null;
-        if(primary.exists()) {
-            try {
-                String data=primary.readString("UTF-8");
-                if(validator.test(data)) return data;
-                primaryFailure=new IOException("Primary sidecar failed validation.");
-            } catch(Exception error) {
-                primaryFailure=error;
-            }
-        }
-        if(backup.exists()) {
-            try {
-                String data=backup.readString("UTF-8");
-                if(validator.test(data)) {
-                    status="Recovered saved container/offhand data from backup.";
-                    return data;
-                }
-                IOException invalidBackup=new IOException("Backup sidecar failed validation.");
-                if(primaryFailure!=null) invalidBackup.addSuppressed(primaryFailure);
-                throw invalidBackup;
-            } catch(IOException error) {
-                if(primaryFailure!=null && error.getSuppressed().length==0) {
-                    error.addSuppressed(primaryFailure);
-                }
-                throw error;
-            }
-        }
-        if(!primary.exists()) return null;
-        IOException failure=new IOException("Primary sidecar could not be read or validated.");
-        if(primaryFailure!=null) failure.addSuppressed(primaryFailure);
-        throw failure;
-    }
-
-    private boolean isValidChestSave(String data) {
-        if(data==null) return false;
-        String[] lines=data.split("\\r?\\n");
-        for(String line:lines) {
-            if(line.isEmpty()) continue;
-            String[] parts=line.split("\\|",-1);
-            if(parts.length!=9 || parts[0].isEmpty() || parts[1].isEmpty()
-                    || parts[2].isEmpty() || parts[7].isEmpty()) return false;
-            try {
-                Long.parseLong(parts[2]);
-                Integer.parseInt(parts[3]);
-                Integer.parseInt(parts[4]);
-                Integer.parseInt(parts[5]);
-                int slot=Integer.parseInt(parts[6]);
-                int count=Integer.parseInt(parts[8]);
-                if(slot<0 || slot>=WorldMechanics.Container.CHEST_SLOTS
-                        || count<1 || count>64) return false;
-            } catch(NumberFormatException invalidRecord) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private boolean isValidOffhandSave(String data) {
-        if(data==null) return false;
-        if(data.trim().isEmpty()) return true;
-        String[] parts=data.trim().split("\\|",-1);
-        if(parts.length!=2) return false;
-        ItemCatalog.ItemDefinition definition=ItemCatalog.standard().get(parts[0]);
-        if(definition==null) return false;
-        try {
-            int count=Integer.parseInt(parts[1]);
-            return count>=1 && count<=definition.getMaxStack();
-        } catch(NumberFormatException invalidCount) {
-            return false;
-        }
-    }
-
-    private boolean saveChestContainers() {
-        try {
-            String prefix=chestPrefix();
-            StringBuilder data=new StringBuilder();
-            for(Map.Entry<String,WorldMechanics.Container> entry:chestContainers.entrySet()) {
-                if(!entry.getKey().startsWith(prefix)) continue;
-                WorldMechanics.Container container=entry.getValue();
-                for(int slot=0;slot<container.size();slot++) {
-                    String id=container.getItemId(slot);
-                    int count=container.getCount(slot);
-                    if(id!=null && count>0) {
-                        data.append(entry.getKey()).append('|').append(slot).append('|')
-                                .append(id).append('|').append(count).append('\n');
-                    }
-                }
-            }
-            FileHandle file=chestSaveFile();
-            file.parent().mkdirs();
-            writeTextAtomically(file,data.toString(),this::isValidChestSave);
-            return true;
-        } catch(Exception error) {
-            Gdx.app.error("TSI Voxel","Container save failed",error);
-            return false;
-        }
-    }
-
-    private void loadChestContainers() {
-        String prefix=chestPrefix();
-        try {
-            FileHandle file=chestSaveFile();
-            String data=readTextWithBackup(file,this::isValidChestSave);
-            if(data==null) return;
-            Map<String,WorldMechanics.Container> restored=new HashMap<>();
-            String[] lines=data.split("\\r?\\n");
-            for(String line:lines) {
-                if(line.isEmpty()) continue;
-                String[] part=line.split("\\|",-1);
-                String key=part[0]+"|"+part[1]+"|"+part[2]+"|"+part[3]+"|"+part[4]+"|"+part[5];
-                if(!key.startsWith(prefix)) continue;
-                int slot=Integer.parseInt(part[6]);
-                int count=Integer.parseInt(part[8]);
-                WorldMechanics.Container container=restored.computeIfAbsent(key,
-                        ignored->new WorldMechanics.Container());
-                if(container.getItemId(slot)==null) container.setSlot(slot,part[7],count);
-            }
-            chestContainers.keySet().removeIf(key->key.startsWith(prefix));
-            chestContainers.putAll(restored);
-        } catch(Exception error) {
-            Gdx.app.error("TSI Voxel","Container load failed",error);
-        }
-    }
-
-    private void transferInventoryToChest(int inventorySlot) {
-        if(activeChest==null || inventorySlot<0 || inventorySlot>=SurvivalSystems.Inventory.SIZE) return;
-        String id=inventory.getItemId(inventorySlot);
-        int count=inventory.getCount(inventorySlot);
-        if(id==null || count<=0) return;
-        int moved=activeChest.add(id,count);
-        if(moved>0) inventory.setSlot(inventorySlot,id,count-moved);
-        status=moved>0?"Moved "+id+" x"+moved+" into chest":"Chest is full";
-        if(moved>0) saveChestContainers();
-    }
-
-    private void transferChestToInventory(int chestSlot) {
-        if(activeChest==null || chestSlot<0 || chestSlot>=activeChest.size()) return;
-        String id=activeChest.getItemId(chestSlot);
-        int count=activeChest.getCount(chestSlot);
-        if(id==null || count<=0) return;
-        int moved=inventory.add(id,count);
-        if(moved>0) {
-            activeChest.setSlot(chestSlot,id,count-moved);
-            status="Moved "+id+" x"+moved+" into inventory";
-            saveChestContainers();
-        } else status="Inventory is full";
-    }
-
-    private FileHandle chunkRegionDirectory() {
-        String folder="saves/regions-"
-                +activeDimension.name().toLowerCase(java.util.Locale.ROOT)+"-"
-                +gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+"-"+worldSeed;
-        FileHandle handle=Gdx.files.local(folder);
-        handle.mkdirs();
-        return handle;
-    }
-
-    /** Writes the current sparse edit set into independent compressed 32x32 region files. */
-    private void saveChunkRegions(List<ChunkSystems.BlockEdit> edits) throws IOException {
-        if(edits==null) throw new IOException("World chunk edit data is missing.");
-        Map<ChunkSystems.ChunkPos,List<ChunkSystems.BlockEdit>> grouped=new java.util.LinkedHashMap<>();
-        for(ChunkSystems.BlockEdit edit:edits) {
-            ChunkSystems.ChunkPos position=ChunkSystems.ChunkPos.fromBlock(edit.x,edit.z);
-            grouped.computeIfAbsent(position,ignored->new ArrayList<>()).add(edit);
-        }
-        try(ChunkRegionStore store=new ChunkRegionStore(chunkRegionDirectory().file().toPath())) {
-            java.util.Set<ChunkSystems.ChunkPos> currentChunks=grouped.keySet();
-            for(ChunkRegionStore.ChunkCoordinate stored:store.listStoredChunks()) {
-                ChunkSystems.ChunkPos position=new ChunkSystems.ChunkPos(stored.x,stored.z);
-                if(!currentChunks.contains(position)) store.removeChunk(stored.x,stored.z);
-            }
-            for(Map.Entry<ChunkSystems.ChunkPos,List<ChunkSystems.BlockEdit>> entry:grouped.entrySet()) {
-                ChunkSystems.ChunkPos position=entry.getKey();
-                byte[] encoded=ChunkEditRegionCodec.encode(position.x,position.z,entry.getValue());
-                store.writeChunk(position.x,position.z,encoded);
-            }
-        }
-    }
-
-    /** Restores sparse edits from region files; corrupt chunks are reported and skipped individually. */
-    private List<ChunkSystems.BlockEdit> loadChunkRegions() throws IOException {
-        List<ChunkSystems.BlockEdit> restored=new ArrayList<>();
-        FileHandle directory=chunkRegionDirectory();
-        try(ChunkRegionStore store=new ChunkRegionStore(directory.file().toPath())) {
-            for(ChunkRegionStore.StoredChunk record:store.readAllChunks()) {
-                ChunkRegionStore.ChunkCoordinate coordinate=record.getCoordinate();
-                try {
-                    restored.addAll(ChunkEditRegionCodec.decode(coordinate.x,coordinate.z,record.getData()));
-                } catch(IOException corruptChunk) {
-                    Gdx.app.error("TSI Voxel","Skipping corrupt chunk region "
-                            +coordinate+": "+corruptChunk.getMessage());
-                }
-            }
-        }
-        return restored;
-    }
-
-    private boolean saveWorld(boolean announce) {
-        try {
-            WorldSaveCodec.SaveData data=new WorldSaveCodec.SaveData();
-            data.worldSeed=worldSeed;
-            saveChunkRegions(world.exportChunkEdits());
-            data.chunkStorage="REGION_V1";
-            data.booleanGameRules=new HashMap<>(gameRules.copyBooleanValues());
-            data.integerGameRules=new HashMap<>(gameRules.copyIntegerValues());
-            data.playerWaypoints=gameRules.getPlayerWaypoints();
-            data.playerX=camera.position.x;
-            data.playerY=camera.position.y;
-            data.playerZ=camera.position.z;
-            data.health=stats.getHealth();
-            data.hunger=stats.getHunger();
-            data.inventoryIds=inventory.copyItemIds();
-            data.inventoryCounts=inventory.copyCounts();
-            data.selectedSlot=inventory.getSelectedSlot();
-            data.totalWorldTicks=worldClock.getTotalTicks();
-            data.dimension=activeDimension.name();
-            data.weather=weatherCycle.getWeather().name();
-            data.weatherTicksUntilChange=weatherCycle.getTicksUntilChange();
-            data.weatherTransition=weatherCycle.getTransitionCount();
-            data.gameMode=gameMode.getMode().name();
-            data.hardcoreWorldLocked=gameMode.isHardcoreWorldLocked();
-            data.blockStates=world.getBlockStateStore().exportRecords();
-            data.blockEntities=blockEntityStore.exportRecords();
-            data.equipment=equipment.toRecords();
-            data.inventoryStackMetadata=inventoryMetadata.toRecords(inventory);
-            for(CreatureSystems.Creature mob:mobs) {
-                if(mob.isAlive()) data.mobs.add(new WorldSaveCodec.MobRecord(
-                        mob.getKind().name().toLowerCase(java.util.Locale.ROOT),
-                        mob.getX(),mob.getY(),mob.getZ(),mob.getHealth()));
-            }
-            FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)
-                    +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+".json");
-            file.parent().mkdirs();
-            writeWorldSaveAtomically(file,WorldSaveCodec.encode(data));
-            boolean chestSaved=saveChestContainers();
-            boolean offhandSaved=saveOffhand();
-            if(!chestSaved || !offhandSaved) {
-                throw new IOException("One or more chest/offhand sidecar files could not be saved.");
-            }
-            if (announce) status="World saved locally";
-            return true;
-        } catch (Exception error) {
-            status="Save failed: "+error.getMessage();
-            return false;
-        }
-    }
-
-    /**
-     * Writes a verified temporary save, rotates the last valid save to .bak,
-     * then renames the new file into place on the same filesystem.
-     */
-    private void writeWorldSaveAtomically(FileHandle destination,String json) throws IOException {
-        FileHandle temporary=destination.sibling(destination.name()+".tmp");
-        FileHandle backup=destination.sibling(destination.name()+".bak");
-        FileHandle corrupt=destination.sibling(destination.name()+".corrupt-"+System.currentTimeMillis());
-        destination.parent().mkdirs();
-        if(temporary.exists() && !temporary.delete()) {
-            throw new IOException("Could not clear the previous temporary save.");
-        }
-
-        boolean committed=false;
-        boolean previousMoved=false;
-        FileHandle previousLocation=null;
-        try {
-            try(FileOutputStream output=new FileOutputStream(temporary.file())) {
-                output.write(json.getBytes(StandardCharsets.UTF_8));
-                output.flush();
-                output.getFD().sync();
-            }
-            WorldSaveCodec.decode(temporary.readString("UTF-8"));
-
-            if(destination.exists()) {
-                boolean previousIsValid;
-                try {
-                    WorldSaveCodec.decode(destination.readString("UTF-8"));
-                    previousIsValid=true;
-                } catch(Exception invalidPreviousSave) {
-                    previousIsValid=false;
-                }
-                previousLocation=previousIsValid?backup:corrupt;
-                if(previousLocation.exists() && !previousLocation.delete()) {
-                    throw new IOException("Could not rotate the previous save backup.");
-                }
-                if(!destination.file().renameTo(previousLocation.file())) {
-                    throw new IOException("Could not preserve the previous world save.");
-                }
-                previousMoved=true;
-            }
-
-            if(!temporary.file().renameTo(destination.file())) {
-                if(previousMoved && !previousLocation.file().renameTo(destination.file())) {
-                    throw new IOException("Save commit failed and the previous save remains at "
-                            +previousLocation.path());
-                }
-                previousMoved=false;
-                throw new IOException("Could not commit the verified temporary world save.");
-            }
-            committed=true;
-        } finally {
-            if(!committed && temporary.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                temporary.delete();
-            }
-        }
-    }
-
-    private void loadWorld() {
-        try {
-            blockStateStore.restoreRecords(java.util.Collections.emptyList());
-            blockEntityStore.restoreRecords(java.util.Collections.emptyList(),stationRecipes);
-            equipment.restore(java.util.Collections.emptyMap());
-            inventoryMetadata.clear();
-            FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)
-                    +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+".json");
-            if(!file.exists() && gameMode.getMode()==GameplayModes.Mode.SURVIVAL) {
-                FileHandle legacy=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)+".json");
-                if(legacy.exists()) file=legacy;
-            }
-            FileHandle backupFile=file.sibling(file.name()+".bak");
-            if (!file.exists() && !backupFile.exists()) return;
-
-            boolean recoveredFromBackup=false;
-            WorldSaveCodec.SaveData data;
-            try {
-                if(!file.exists()) throw new IOException("Primary world save is missing.");
-                data=WorldSaveCodec.decode(file.readString("UTF-8"));
-            } catch(Exception primarySaveError) {
-                if(!backupFile.exists()) throw primarySaveError;
-                try {
-                    data=WorldSaveCodec.decode(backupFile.readString("UTF-8"));
-                    recoveredFromBackup=true;
-                } catch(Exception backupSaveError) {
-                    primarySaveError.addSuppressed(backupSaveError);
-                    throw primarySaveError;
-                }
-            }
-            if (data.version>=2 && !activeDimension.name().equals(data.dimension)) {
-                status="Save belongs to a different dimension";
-                return;
-            }
-            if (data.version>=4) {
-                if(world!=null) world.dispose();
-                worldSeed=data.worldSeed;
-                world=new VoxelWorld(blocks,activeDimension,worldSeed,blockStateStore);
-                if(data.version>=6) {
-                    blockStateStore.restoreRecords(data.blockStates);
-                    blockEntityStore.restoreRecords(data.blockEntities,stationRecipes);
-                    equipment.restore(data.equipment);
-                } else {
-                    blockStateStore.restoreRecords(java.util.Collections.emptyList());
-                    blockEntityStore.restoreRecords(java.util.Collections.emptyList(),stationRecipes);
-                    equipment.restore(java.util.Collections.emptyMap());
-                }
-                List<ChunkSystems.BlockEdit> edits;
-                if(data.version>=5 && "REGION_V1".equals(data.chunkStorage)) {
-                    edits=loadChunkRegions();
-                    // Preserve a recovery path for a hand-authored/early v5 save with inline edits.
-                    if(edits.isEmpty() && data.chunkEdits!=null && !data.chunkEdits.isEmpty()) {
-                        edits=new ArrayList<>();
-                        for(WorldSaveCodec.ChunkEditRecord edit:data.chunkEdits) {
-                            edits.add(new ChunkSystems.BlockEdit(edit.x,edit.y,edit.z,edit.blockId));
-                        }
-                    }
-                } else {
-                    edits=new ArrayList<>();
-                    for(WorldSaveCodec.ChunkEditRecord edit:data.chunkEdits) {
-                        edits.add(new ChunkSystems.BlockEdit(edit.x,edit.y,edit.z,edit.blockId));
-                    }
-                }
-                world.restoreChunkEdits(edits);
-                gameRules.restore(data.booleanGameRules,data.integerGameRules,data.playerWaypoints);
-            } else {
-                if (data.worldWidth!=VoxelWorld.WIDTH||data.worldHeight!=VoxelWorld.HEIGHT
-                        ||data.worldDepth!=VoxelWorld.DEPTH) {
-                    status="Legacy save dimensions differ from the 32-cube migration format";
-                    return;
-                }
-                world.restoreBlockData(data.blocks);
-                worldSeed=VoxelWorld.DEFAULT_SEED;
-                gameRules=BedrockGameRules.standard();
-            }
-            camera.position.set(data.playerX,data.playerY,data.playerZ);
-            world.streamAround(MathUtils.floor(camera.position.x),MathUtils.floor(camera.position.z));
-            stats.restore(data.health,data.hunger);
-            inventory.restore(data.inventoryIds,data.inventoryCounts,data.selectedSlot);
-            if(data.version>=7) inventoryMetadata.restore(inventory,data.inventoryStackMetadata);
-            else inventoryMetadata.clear();
-            if (data.version>=2) {
-                worldClock.setTotalTicks(data.totalWorldTicks);
-                weatherCycle.restore(WorldSystems.Weather.valueOf(data.weather),
-                        data.weatherTicksUntilChange,data.weatherTransition);
-            } else {
-                worldClock.setTotalTicks(0L);
-                weatherCycle.restore(WorldSystems.Weather.CLEAR,12000L,0L);
-            }
-            if(data.version>=3) {
-                if(!gameMode.getMode().name().equals(data.gameMode)) {
-                    status="Save belongs to a different game mode";
-                    return;
-                }
-                gameMode.restore(GameplayModes.Mode.valueOf(data.gameMode),data.hardcoreWorldLocked);
-                selectedMode=gameMode.getMode();
-            }
-            worldTickAccumulator=0f;
-            verticalVelocity=0f;
-            onGround=false;
-            fallStartHeight=camera.position.y;
-            mobs.clear();
-            for(WorldSaveCodec.MobRecord record:data.mobs) {
-                CreatureSystems.MobKind kind=CreatureSystems.MobKind.valueOf(
-                        record.type.toUpperCase(java.util.Locale.ROOT));
-                CreatureSystems.Creature mob=new CreatureSystems.Creature(kind,record.x,record.y,record.z);
-                mob.restoreHealth(record.health);
-                mobs.add(mob);
-            }
-            status=recoveredFromBackup
-                    ?"Recovered world from the last valid backup save"
-                    :(gameMode.isHardcoreWorldLocked()
-                    ?"Hardcore world is permanently locked after death":"World save loaded");
-        } catch (Exception error) {
-            status="Save load failed: "+error.getMessage();
-        }
-    }
-
-    private void switchDimension() {
-        WorldSystems.Dimension[] dimensions=WorldSystems.Dimension.values();
-        int next=(activeDimension.ordinal()+1)%dimensions.length;
-        if(!saveWorld(false)) {
-            status="Dimension switch cancelled because the active world could not be saved.";
-            return;
-        }
-        if (world!=null) world.dispose();
-        activeDimension=dimensions[next];
-        worldSeed=VoxelWorld.DEFAULT_SEED;
-        world=new VoxelWorld(blocks,activeDimension,worldSeed,blockStateStore);
-        int ground=world.getTopSolidY(VoxelWorld.DEFAULT_SPAWN_X,VoxelWorld.DEFAULT_SPAWN_Z);
-        camera.position.set(VoxelWorld.DEFAULT_SPAWN_X,ground+2.62f,VoxelWorld.DEFAULT_SPAWN_Z+2f);
-        verticalVelocity=0f;
-        onGround=true;
-        fallStartHeight=camera.position.y;
-        mobs.clear();
-        mobPaths.clear();
-        populateWorldMobs();
-        loadWorld();
-        loadChestContainers();
-        loadOffhand();
-        status="Entered "+activeDimension.name()+" dimension";
-    }
-
-    private void openLanScreen() {
-        screen=Screen.LAN;
-        ensureLanEndpoint();
-    }
-
-    private void ensureLanEndpoint() {
-        if(lanEndpoint!=null&&lanEndpoint.isRunning()) return;
-        try {
-            lanEndpoint=new LanMultiplayerSystems.UdpEndpoint(LanMultiplayerSystems.DEFAULT_PORT);
-            lanEndpoint.start(this::onLanMessage);
-            lanStatus="Listening on UDP port "+LanMultiplayerSystems.DEFAULT_PORT;
-        } catch(Exception error) {
-            lanEndpoint=null;
-            lanStatus="LAN discovery could not start: "+error.getMessage();
-        }
-    }
-
-    private void discoverLan() {
-        ensureLanEndpoint();
-        if(lanEndpoint==null||!lanEndpoint.isRunning()) return;
-        lanPeers.expire(System.currentTimeMillis(),12000L);
-        try {
-            LanMultiplayerSystems.Message discover=LanMultiplayerSystems.Message.discover(
-                    lanPlayerId,"TSI Voxel Player",System.currentTimeMillis());
-            lanEndpoint.broadcast(discover,LanMultiplayerSystems.DEFAULT_PORT);
-            lanStatus="Searching local Wi-Fi/LAN for TSI Voxel hosts...";
-        } catch(Exception error) {
-            lanStatus="LAN discovery failed: "+error.getMessage();
-        }
-    }
-
-    private void onLanMessage(LanMultiplayerSystems.Message message) {
-        if(message==null||message.playerId.equals(lanPlayerId)) return;
-        if(message.type==LanMultiplayerSystems.Type.DISCOVER) {
-            LanMultiplayerSystems.UdpEndpoint endpoint=lanEndpoint;
-            if(endpoint!=null&&endpoint.isRunning()) {
-                try {
-                    endpoint.broadcast(LanMultiplayerSystems.Message.advertise(
-                            lanSessionId,lanPlayerId,"TSI Voxel World",
-                            LanMultiplayerSystems.DEFAULT_PORT,System.currentTimeMillis()),
-                            LanMultiplayerSystems.DEFAULT_PORT);
-                } catch(Exception error) {
-                    lanStatus="Could not advertise local world: "+error.getMessage();
-                }
-            }
-        } else if(message.type==LanMultiplayerSystems.Type.ADVERTISE
-                ||message.type==LanMultiplayerSystems.Type.PLAYER_STATE
-                ||message.type==LanMultiplayerSystems.Type.HEARTBEAT) {
-            lanPeers.update(message,"local-network",System.currentTimeMillis());
-            Gdx.app.postRunnable(() -> lanStatus="Found "+lanPeers.size()+" local peer(s).");
-        } else if(message.type==LanMultiplayerSystems.Type.JOIN
-                &&lanSessionId.equals(message.sessionId)) {
-            LanMultiplayerSystems.UdpEndpoint endpoint=lanEndpoint;
-            if(endpoint!=null&&endpoint.isRunning()) {
-                try {
-                    endpoint.broadcast(LanMultiplayerSystems.Message.welcome(
-                            lanSessionId,lanPlayerId,"TSI Voxel Host",System.currentTimeMillis()),
-                            LanMultiplayerSystems.DEFAULT_PORT);
-                    Gdx.app.postRunnable(() -> lanStatus=message.displayName+" requested to join. "
-                            +"Discovery handshake sent; gameplay sync is not enabled yet.");
-                } catch(Exception error) {
-                    lanStatus="Could not reply to LAN join: "+error.getMessage();
-                }
-            }
-        } else if(message.type==LanMultiplayerSystems.Type.WELCOME) {
-            lanPeers.update(message,"local-network",System.currentTimeMillis());
-            if(joiningLanSession!=null&&joiningLanSession.equals(message.sessionId)) {
-                Gdx.app.postRunnable(() -> lanStatus="LAN handshake with "+message.displayName
-                        +" succeeded. Shared-world replication is not enabled yet.");
-            }
-        } else if(message.type==LanMultiplayerSystems.Type.LEAVE) {
-            lanPeers.update(message,"local-network",System.currentTimeMillis());
-            Gdx.app.postRunnable(() -> lanStatus="A peer left the local session.");
-        }
-    }
-
-    private void joinLanPeer(int index) {
-        List<LanMultiplayerSystems.Peer> peers=lanPeers.all();
-        if(index<0||index>=peers.size()) return;
-        LanMultiplayerSystems.Peer peer=peers.get(index);
-        if(peer.getPlayerId().equals(lanPlayerId)) return;
-        ensureLanEndpoint();
-        if(lanEndpoint==null||!lanEndpoint.isRunning()) return;
-        joiningLanSession=peer.getSessionId();
-        try {
-            lanEndpoint.broadcast(LanMultiplayerSystems.Message.join(
-                    peer.getSessionId(),lanPlayerId,"TSI Voxel Player",System.currentTimeMillis()),
-                    LanMultiplayerSystems.DEFAULT_PORT);
-            lanStatus="Join request broadcast to "+peer.getDisplayName()+"...";
-        } catch(Exception error) {
-            lanStatus="LAN join request failed: "+error.getMessage();
-        }
-    }
-
-    private void openServerCheck() {
-        Gdx.input.getTextInput(new com.badlogic.gdx.Input.TextInputListener() {
-            @Override public void input(String text) {
-                String url=text==null?"":text.trim();
-                if (!(url.startsWith("http://")||url.startsWith("https://"))) {
-                    serverStatus="Use a server signalling URL beginning with http:// or https://.";
-                    return;
-                }
-                pendingServerUrl=url;
-                checkBedrockServer(url);
-            }
-            @Override public void canceled() { serverStatus="Server check cancelled."; }
-        },"Bedrock server signalling URL","https://example.org","https://");
-    }
-
-    private void checkBedrockServer(String url) {
-        if (networkBusy) return;
-        networkBusy=true;
-        serverStatus="Checking NetherNet capability endpoint...";
-        networkExecutor.execute(() -> {
-            String result;
-            try {
-                com.tsi.bedrock.sdk.BedrockServerProbe.ServerInfo info=
-                        com.tsi.bedrock.sdk.BedrockServerProbe.probe(url);
-                result="NetherNet endpoint detected: "+info.getName()+" • "+info.getVersion()
-                        +" • "+info.getPlayers()+"/"+info.getMaxPlayers()
-                        +". Authenticated login and gameplay transport are not yet wired in this build.";
-            } catch (Exception error) {
-                result="Server check failed: "+error.getMessage();
-            }
-            final String message=result;
-            Gdx.app.postRunnable(() -> { serverStatus=message; networkBusy=false; });
-        });
     }
 
     private void renderHud() {
