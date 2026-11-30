@@ -15,5 +15,12 @@ dependencies {
 }
 
 application {
+    applicationName = 'tsi-voxel'
     mainClass = 'com.tsi.voxel.desktop.DesktopLauncher'
+}
+
+tasks.named('jar') {
+    manifest {
+        attributes('Main-Class': 'com.tsi.voxel.desktop.DesktopLauncher')
+    }
 }
