@@ -96,6 +96,7 @@ public final class SurvivalSystems {
 
         private final String[] itemIds = new String[SIZE];
         private final int[] counts = new int[SIZE];
+        private final ItemStackData[] detailedStacks = new ItemStackData[SIZE];
         private int selectedSlot;
 
         public int getSelectedSlot() { return selectedSlot; }
@@ -109,23 +110,72 @@ public final class SurvivalSystems {
         public String getSelectedItemId() { return itemIds[selectedSlot]; }
         public int getSelectedCount() { return counts[selectedSlot]; }
 
+        /** Returns a detached stack snapshot so callers cannot mutate inventory internals. */
+        public ItemStackData getStack(int slot) {
+            checkSlot(slot);
+            return detailedStacks[slot]==null?null:detailedStacks[slot].copy();
+        }
+
+        public void setStack(int slot,ItemStackData stack) {
+            checkSlot(slot);
+            if(stack==null) {
+                itemIds[slot]=null;
+                counts[slot]=0;
+                detailedStacks[slot]=null;
+                return;
+            }
+            itemIds[slot]=stack.getItemId();
+            counts[slot]=stack.getCount();
+            detailedStacks[slot]=stack.copy();
+        }
+
+        public List<ItemStackData.Snapshot> copyStackSnapshots() {
+            List<ItemStackData.Snapshot> result=new ArrayList<>();
+            for(int slot=0;slot<SIZE;slot++) {
+                if(detailedStacks[slot]!=null) result.add(detailedStacks[slot].snapshot(slot));
+            }
+            return Collections.unmodifiableList(result);
+        }
+
+        public void restoreStackSnapshots(List<ItemStackData.Snapshot> snapshots) {
+            if(snapshots==null || snapshots.size()>SIZE) {
+                throw new IllegalArgumentException("Inventory metadata snapshot list is invalid.");
+            }
+            for(ItemStackData.Snapshot snapshot:snapshots) {
+                if(snapshot==null || snapshot.slot<0 || snapshot.slot>=SIZE) {
+                    throw new IllegalArgumentException("Inventory metadata slot is invalid.");
+                }
+                ItemStackData stack=ItemStackData.fromSnapshot(snapshot);
+                if(!stack.getItemId().equals(itemIds[snapshot.slot])
+                        || stack.getCount()!=counts[snapshot.slot]) {
+                    throw new IllegalArgumentException("Inventory metadata does not match its item stack.");
+                }
+                detailedStacks[snapshot.slot]=stack;
+            }
+        }
+
         /** Replaces one inventory slot after validating the namespaced item ID and stack size. */
         public void setSlot(int slot,String itemId,int amount) {
             checkSlot(slot);
             if (amount<0 || amount>MAX_STACK || (amount>0 && itemId==null)) {
                 throw new IllegalArgumentException("Invalid inventory slot content.");
             }
-            if (amount==0) { itemIds[slot]=null; counts[slot]=0; return; }
+            if (amount==0) { itemIds[slot]=null; counts[slot]=0; detailedStacks[slot]=null; return; }
             requireItemId(itemId);
             if(amount>ItemCatalog.standard().getMaxStack(itemId)) {
                 throw new IllegalArgumentException("Item exceeds its catalogue stack limit.");
+            }
+            if(itemIds[slot]==null || !itemId.equals(itemIds[slot]) || detailedStacks[slot]==null) {
+                detailedStacks[slot]=ItemStackData.plain(itemId,amount);
+            } else {
+                detailedStacks[slot].setCount(amount);
             }
             itemIds[slot]=itemId;
             counts[slot]=amount;
         }
 
         public void clear() {
-            for(int i=0;i<SIZE;i++) { itemIds[i]=null; counts[i]=0; }
+            for(int i=0;i<SIZE;i++) { itemIds[i]=null; counts[i]=0; detailedStacks[i]=null; }
             selectedSlot=0;
         }
 
@@ -143,9 +193,12 @@ public final class SurvivalSystems {
             int remaining = amount;
             int stackLimit=ItemCatalog.standard().getMaxStack(itemId);
             for (int i = 0; i < SIZE && remaining > 0; i++) {
-                if (itemId.equals(itemIds[i]) && counts[i] < stackLimit) {
+                if (itemId.equals(itemIds[i]) && detailedStacks[i]!=null
+                        && detailedStacks[i].isStackCompatible(ItemStackData.plain(itemId,1))
+                        && counts[i] < stackLimit) {
                     int moved = Math.min(remaining, stackLimit - counts[i]);
                     counts[i] += moved;
+                    detailedStacks[i].addCount(moved);
                     remaining -= moved;
                 }
             }
@@ -154,6 +207,7 @@ public final class SurvivalSystems {
                     int moved = Math.min(remaining, stackLimit);
                     itemIds[i] = itemId;
                     counts[i] = moved;
+                    detailedStacks[i]=ItemStackData.plain(itemId,moved);
                     remaining -= moved;
                 }
             }
@@ -170,7 +224,8 @@ public final class SurvivalSystems {
                     int removed = Math.min(remaining, counts[i]);
                     counts[i] -= removed;
                     remaining -= removed;
-                    if (counts[i] == 0) itemIds[i] = null;
+                    if (counts[i] == 0) { itemIds[i] = null; detailedStacks[i]=null; }
+                    else if(detailedStacks[i]!=null) detailedStacks[i].removeCount(removed);
                 }
             }
             return true;
@@ -180,7 +235,8 @@ public final class SurvivalSystems {
             if (amount <= 0) return true;
             if (counts[selectedSlot] < amount) return false;
             counts[selectedSlot] -= amount;
-            if (counts[selectedSlot] == 0) itemIds[selectedSlot] = null;
+            if (counts[selectedSlot] == 0) { itemIds[selectedSlot] = null; detailedStacks[selectedSlot]=null; }
+            else if(detailedStacks[selectedSlot]!=null) detailedStacks[selectedSlot].removeCount(amount);
             return true;
         }
 
@@ -189,6 +245,7 @@ public final class SurvivalSystems {
             checkSlot(second);
             String id=itemIds[first]; itemIds[first]=itemIds[second]; itemIds[second]=id;
             int count=counts[first]; counts[first]=counts[second]; counts[second]=count;
+            ItemStackData stack=detailedStacks[first]; detailedStacks[first]=detailedStacks[second]; detailedStacks[second]=stack;
         }
 
         public String[] copyItemIds() { return itemIds.clone(); }
@@ -207,10 +264,12 @@ public final class SurvivalSystems {
                 if (amount == 0) {
                     itemIds[i] = null;
                     counts[i] = 0;
+                    detailedStacks[i] = null;
                 } else {
                     requireItemId(ids[i]);
                     itemIds[i] = ids[i];
                     counts[i] = amount;
+                    detailedStacks[i] = ItemStackData.plain(ids[i],amount);
                 }
             }
             selectedSlot = selected;
