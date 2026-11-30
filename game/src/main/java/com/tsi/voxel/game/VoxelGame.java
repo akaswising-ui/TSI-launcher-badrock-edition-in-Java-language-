@@ -24,6 +24,9 @@ import com.tsi.bedrock.sdk.ChunkSystems;
 import com.tsi.bedrock.sdk.CraftingSystem;
 import com.tsi.bedrock.sdk.StationRecipeSystem;
 import com.tsi.bedrock.sdk.BlockBuildingSystem;
+import com.tsi.bedrock.sdk.BlockStateSystems;
+import com.tsi.bedrock.sdk.BlockEntitySystems;
+import com.tsi.bedrock.sdk.ItemStackSystems;
 import com.tsi.bedrock.sdk.CreatureSystems;
 import com.tsi.bedrock.sdk.GameplayModes;
 import com.tsi.bedrock.sdk.ItemCatalog;
@@ -94,6 +97,9 @@ public final class VoxelGame extends ApplicationAdapter {
     private final StationRecipeSystem stationRecipes=StationRecipeSystem.standard();
     private final Map<String,StationRecipeSystem.StationSession> stationSessions=new HashMap<>();
     private final Map<String,WorldMechanics.Container> chestContainers=new HashMap<>();
+    private final BlockStateSystems.Store blockStateStore=new BlockStateSystems.Store();
+    private final BlockEntitySystems.Store blockEntityStore=new BlockEntitySystems.Store();
+    private final ItemStackSystems.EquipmentInventory equipment=new ItemStackSystems.EquipmentInventory();
     private WorldMechanics.Container activeChest;
     private String activeChestKey;
     private StationRecipeSystem.Station activeStation;
@@ -210,7 +216,7 @@ public final class VoxelGame extends ApplicationAdapter {
 
         if(textureAtlas!=null) textureAtlas.dispose();
         textureAtlas=new VoxelTextureAtlas(blocks);
-        world=new VoxelWorld(blocks,activeDimension,worldSeed);
+        world=new VoxelWorld(blocks,activeDimension,worldSeed,blockStateStore);
         inventory.add("tsi:grass",16);
         inventory.add("tsi:wood",8);
         inventory.add("tsi:stone",8);
@@ -295,6 +301,8 @@ public final class VoxelGame extends ApplicationAdapter {
             if (gameMode.usesHunger()) stats.tick(delta,gameRules.getBoolean("naturalregeneration"));
             tickEnvironment(delta);
             world.streamAround(MathUtils.floor(camera.position.x),MathUtils.floor(camera.position.z));
+            world.tickFluids(24);
+            tickStationBlockEntities();
             autosaveTimer+=delta;
             if (autosaveTimer>=90f) {
                 autosaveTimer=saveWorld(false)?0f:85f;
@@ -314,6 +322,15 @@ public final class VoxelGame extends ApplicationAdapter {
         world.render(worldShader);
         renderMobs();
         renderHud();
+    }
+
+    private void tickStationBlockEntities() {
+        for(BlockEntitySystems.BlockEntityRecord record:blockEntityStore.exportRecords()) {
+            BlockEntitySystems.BlockEntity entity=blockEntityStore.get(record.x,record.y,record.z);
+            if(entity instanceof BlockEntitySystems.StationBlockEntity) {
+                ((BlockEntitySystems.StationBlockEntity)entity).tick();
+            }
+        }
     }
 
     private void tickEnvironment(float delta) {
@@ -1042,6 +1059,9 @@ public final class VoxelGame extends ApplicationAdapter {
             data.weatherTransition=weatherCycle.getTransitionCount();
             data.gameMode=gameMode.getMode().name();
             data.hardcoreWorldLocked=gameMode.isHardcoreWorldLocked();
+            data.blockStates=world.getBlockStateStore().exportRecords();
+            data.blockEntities=blockEntityStore.exportRecords();
+            data.equipment=equipment.toRecords();
             for(CreatureSystems.Creature mob:mobs) {
                 if(mob.isAlive()) data.mobs.add(new WorldSaveCodec.MobRecord(
                         mob.getKind().name().toLowerCase(java.util.Locale.ROOT),
@@ -1156,7 +1176,16 @@ public final class VoxelGame extends ApplicationAdapter {
             if (data.version>=4) {
                 if(world!=null) world.dispose();
                 worldSeed=data.worldSeed;
-                world=new VoxelWorld(blocks,activeDimension,worldSeed);
+                world=new VoxelWorld(blocks,activeDimension,worldSeed,blockStateStore);
+                if(data.version>=6) {
+                    blockStateStore.restoreRecords(data.blockStates);
+                    blockEntityStore.restoreRecords(data.blockEntities,stationRecipes);
+                    equipment.restore(data.equipment);
+                } else {
+                    blockStateStore.restoreRecords(java.util.Collections.emptyList());
+                    blockEntityStore.restoreRecords(java.util.Collections.emptyList(),stationRecipes);
+                    equipment.restore(java.util.Collections.emptyMap());
+                }
                 List<ChunkSystems.BlockEdit> edits;
                 if(data.version>=5 && "REGION_V1".equals(data.chunkStorage)) {
                     edits=loadChunkRegions();
@@ -1236,7 +1265,7 @@ public final class VoxelGame extends ApplicationAdapter {
         if (world!=null) world.dispose();
         activeDimension=dimensions[next];
         worldSeed=VoxelWorld.DEFAULT_SEED;
-        world=new VoxelWorld(blocks,activeDimension,worldSeed);
+        world=new VoxelWorld(blocks,activeDimension,worldSeed,blockStateStore);
         int ground=world.getTopSolidY(VoxelWorld.DEFAULT_SPAWN_X,VoxelWorld.DEFAULT_SPAWN_Z);
         camera.position.set(VoxelWorld.DEFAULT_SPAWN_X,ground+2.62f,VoxelWorld.DEFAULT_SPAWN_Z+2f);
         verticalVelocity=0f;
