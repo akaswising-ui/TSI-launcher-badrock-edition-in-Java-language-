@@ -42,6 +42,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -170,7 +171,10 @@ public final class VoxelGame extends ApplicationAdapter {
     /** Saves the active world before rebuilding the registry and renderer for newly imported mods. */
     public void reloadMods() {
         if (Gdx.app!=null) Gdx.app.postRunnable(() -> {
-            if (world!=null && camera!=null) saveWorld(false);
+            if (world!=null && camera!=null && !saveWorld(false)) {
+                status="Mod reload cancelled because the active world could not be saved.";
+                return;
+            }
             loadModsAndWorld();
         });
     }
@@ -219,7 +223,14 @@ public final class VoxelGame extends ApplicationAdapter {
         fallStartHeight=camera.position.y;
         populateWorldMobs();
         loadWorld();
-        status=loadedMods+" mod(s) loaded  •  survival ready";
+        loadChestContainers();
+        loadOffhand();
+        if(status==null || (!status.startsWith("Recovered world")
+                && !status.startsWith("Recovered saved container/offhand"))) {
+            status=loadedMods+" mod(s) loaded  •  survival ready";
+        } else {
+            status=loadedMods+" mod(s) loaded  •  "+status;
+        }
     }
 
     private void spawnMob(String type,int x,int z) {
@@ -283,7 +294,9 @@ public final class VoxelGame extends ApplicationAdapter {
             tickEnvironment(delta);
             world.streamAround(MathUtils.floor(camera.position.x),MathUtils.floor(camera.position.z));
             autosaveTimer+=delta;
-            if (autosaveTimer>=90f) { autosaveTimer=0f; saveWorld(false); }
+            if (autosaveTimer>=90f) {
+                autosaveTimer=saveWorld(false)?0f:85f;
+            }
         }
 
         float daylight=daylightFactor();
@@ -747,7 +760,143 @@ public final class VoxelGame extends ApplicationAdapter {
                 +gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+"-"+worldSeed+".dat");
     }
 
-    private void saveChestContainers() {
+    /** Atomic text sidecar write; never replaces a known-good backup with corrupt data. */
+    private void writeTextAtomically(FileHandle destination,String value,
+                                     Predicate<String> validator) throws IOException {
+        FileHandle temporary=destination.sibling(destination.name()+".tmp");
+        FileHandle backup=destination.sibling(destination.name()+".bak");
+        FileHandle corrupt=destination.sibling(destination.name()+".corrupt-"+System.currentTimeMillis());
+        destination.parent().mkdirs();
+        if(temporary.exists() && !temporary.delete()) {
+            throw new IOException("Could not clear the previous sidecar temporary file.");
+        }
+
+        boolean committed=false;
+        FileHandle previousLocation=null;
+        try {
+            try(FileOutputStream output=new FileOutputStream(temporary.file())) {
+                output.write(value.getBytes(StandardCharsets.UTF_8));
+                output.flush();
+                output.getFD().sync();
+            }
+            if(!validator.test(temporary.readString("UTF-8"))) {
+                throw new IOException("New sidecar data failed validation before commit.");
+            }
+
+            if(destination.exists()) {
+                boolean previousIsValid;
+                try {
+                    previousIsValid=validator.test(destination.readString("UTF-8"));
+                } catch(Exception invalidPreviousSidecar) {
+                    previousIsValid=false;
+                }
+                previousLocation=previousIsValid?backup:corrupt;
+                if(previousIsValid && backup.exists() && !backup.delete()) {
+                    throw new IOException("Could not rotate the previous valid sidecar backup.");
+                }
+                if(previousLocation.exists() && !previousLocation.equals(destination)
+                        && previousLocation.equals(corrupt) && !previousLocation.delete()) {
+                    throw new IOException("Could not preserve the corrupt sidecar for diagnosis.");
+                }
+                if(!destination.file().renameTo(previousLocation.file())) {
+                    throw new IOException("Could not preserve the previous sidecar file.");
+                }
+            }
+
+            if(!temporary.file().renameTo(destination.file())) {
+                if(previousLocation!=null && !previousLocation.file().renameTo(destination.file())) {
+                    throw new IOException("Sidecar commit failed; previous data remains at "
+                            +previousLocation.path());
+                }
+                previousLocation=null;
+                throw new IOException("Could not commit the validated sidecar temporary file.");
+            }
+            committed=true;
+        } finally {
+            if(!committed && temporary.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                temporary.delete();
+            }
+        }
+    }
+
+    /** Returns valid primary data or falls back to its validated backup. */
+    private String readTextWithBackup(FileHandle primary,Predicate<String> validator)
+            throws IOException {
+        FileHandle backup=primary.sibling(primary.name()+".bak");
+        Exception primaryFailure=null;
+        if(primary.exists()) {
+            try {
+                String data=primary.readString("UTF-8");
+                if(validator.test(data)) return data;
+                primaryFailure=new IOException("Primary sidecar failed validation.");
+            } catch(Exception error) {
+                primaryFailure=error;
+            }
+        }
+        if(backup.exists()) {
+            try {
+                String data=backup.readString("UTF-8");
+                if(validator.test(data)) {
+                    status="Recovered saved container/offhand data from backup.";
+                    return data;
+                }
+                IOException invalidBackup=new IOException("Backup sidecar failed validation.");
+                if(primaryFailure!=null) invalidBackup.addSuppressed(primaryFailure);
+                throw invalidBackup;
+            } catch(IOException error) {
+                if(primaryFailure!=null && error.getSuppressed().length==0) {
+                    error.addSuppressed(primaryFailure);
+                }
+                throw error;
+            }
+        }
+        if(!primary.exists()) return null;
+        IOException failure=new IOException("Primary sidecar could not be read or validated.");
+        if(primaryFailure!=null) failure.addSuppressed(primaryFailure);
+        throw failure;
+    }
+
+    private boolean isValidChestSave(String data) {
+        if(data==null) return false;
+        String[] lines=data.split("\\r?\\n");
+        for(String line:lines) {
+            if(line.isEmpty()) continue;
+            String[] parts=line.split("\\|",-1);
+            if(parts.length!=9 || parts[0].isEmpty() || parts[1].isEmpty()
+                    || parts[2].isEmpty() || parts[7].isEmpty()) return false;
+            try {
+                Long.parseLong(parts[2]);
+                Integer.parseInt(parts[3]);
+                Integer.parseInt(parts[4]);
+                Integer.parseInt(parts[5]);
+                int slot=Integer.parseInt(parts[6]);
+                int count=Integer.parseInt(parts[8]);
+                if(slot<0 || slot>=WorldMechanics.Container.CHEST_SLOTS
+                        || count<1 || count>64) return false;
+            } catch(NumberFormatException invalidRecord) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isValidOffhandSave(String data) {
+        if(data==null) return false;
+        if(data.trim().isEmpty()) return true;
+        String[] parts=data.trim().split("\\|",-1);
+        if(parts.length!=2) return false;
+        ItemCatalog.ItemDefinition definition=ItemCatalog.standard().get(parts[0]);
+        if(definition==null) return false;
+        try {
+            int count=Integer.parseInt(parts[1]);
+            return count>=1 && count<=definition.getMaxStack();
+        } catch(NumberFormatException invalidCount) {
+            return false;
+        }
+    }
+
+    private boolean saveChestContainers() {
         try {
             String prefix=chestPrefix();
             StringBuilder data=new StringBuilder();
@@ -765,32 +914,35 @@ public final class VoxelGame extends ApplicationAdapter {
             }
             FileHandle file=chestSaveFile();
             file.parent().mkdirs();
-            file.writeString(data.toString(),false,"UTF-8");
+            writeTextAtomically(file,data.toString(),this::isValidChestSave);
+            return true;
         } catch(Exception error) {
             Gdx.app.error("TSI Voxel","Container save failed",error);
+            return false;
         }
     }
 
     private void loadChestContainers() {
         String prefix=chestPrefix();
-        chestContainers.keySet().removeIf(key->key.startsWith(prefix));
         try {
             FileHandle file=chestSaveFile();
-            if(!file.exists()) return;
-            String[] lines=file.readString("UTF-8").split("\\r?\\n");
+            String data=readTextWithBackup(file,this::isValidChestSave);
+            if(data==null) return;
+            Map<String,WorldMechanics.Container> restored=new HashMap<>();
+            String[] lines=data.split("\\r?\\n");
             for(String line:lines) {
                 if(line.isEmpty()) continue;
                 String[] part=line.split("\\|",-1);
-                if(part.length!=9) continue;
                 String key=part[0]+"|"+part[1]+"|"+part[2]+"|"+part[3]+"|"+part[4]+"|"+part[5];
                 if(!key.startsWith(prefix)) continue;
                 int slot=Integer.parseInt(part[6]);
                 int count=Integer.parseInt(part[8]);
-                if(slot<0 || slot>=WorldMechanics.Container.CHEST_SLOTS || count<1 || count>64) continue;
-                WorldMechanics.Container container=chestContainers.computeIfAbsent(key,
+                WorldMechanics.Container container=restored.computeIfAbsent(key,
                         ignored->new WorldMechanics.Container());
                 if(container.getItemId(slot)==null) container.setSlot(slot,part[7],count);
             }
+            chestContainers.keySet().removeIf(key->key.startsWith(prefix));
+            chestContainers.putAll(restored);
         } catch(Exception error) {
             Gdx.app.error("TSI Voxel","Container load failed",error);
         }
@@ -820,7 +972,7 @@ public final class VoxelGame extends ApplicationAdapter {
         } else status="Inventory is full";
     }
 
-    private void saveWorld(boolean announce) {
+    private boolean saveWorld(boolean announce) {
         try {
             WorldSaveCodec.SaveData data=new WorldSaveCodec.SaveData();
             data.worldSeed=worldSeed;
@@ -854,11 +1006,16 @@ public final class VoxelGame extends ApplicationAdapter {
                     +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+".json");
             file.parent().mkdirs();
             writeWorldSaveAtomically(file,WorldSaveCodec.encode(data));
-            saveChestContainers();
-            saveOffhand();
+            boolean chestSaved=saveChestContainers();
+            boolean offhandSaved=saveOffhand();
+            if(!chestSaved || !offhandSaved) {
+                throw new IOException("One or more chest/offhand sidecar files could not be saved.");
+            }
             if (announce) status="World saved locally";
+            return true;
         } catch (Exception error) {
             status="Save failed: "+error.getMessage();
+            return false;
         }
     }
 
@@ -1015,7 +1172,10 @@ public final class VoxelGame extends ApplicationAdapter {
     private void switchDimension() {
         WorldSystems.Dimension[] dimensions=WorldSystems.Dimension.values();
         int next=(activeDimension.ordinal()+1)%dimensions.length;
-        saveWorld(false);
+        if(!saveWorld(false)) {
+            status="Dimension switch cancelled because the active world could not be saved.";
+            return;
+        }
         if (world!=null) world.dispose();
         activeDimension=dimensions[next];
         worldSeed=VoxelWorld.DEFAULT_SEED;
@@ -1746,17 +1906,17 @@ public final class VoxelGame extends ApplicationAdapter {
                 +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+"-"+worldSeed+".dat";
     }
 
-    private void saveOffhand() {
+    private boolean saveOffhand() {
         try {
             FileHandle file=Gdx.files.local(offhandSavePath());
             file.parent().mkdirs();
-            if(offhandItemId==null || offhandCount<=0) {
-                if(file.exists()) file.delete();
-                return;
-            }
-            file.writeString(offhandItemId+"|"+offhandCount,false,"UTF-8");
+            String value=offhandItemId==null || offhandCount<=0
+                    ?"":offhandItemId+"|"+offhandCount;
+            writeTextAtomically(file,value,this::isValidOffhandSave);
+            return true;
         } catch(Exception error) {
             Gdx.app.error("TSI Voxel","Offhand save failed",error);
+            return false;
         }
     }
 
@@ -1765,14 +1925,11 @@ public final class VoxelGame extends ApplicationAdapter {
         offhandCount=0;
         try {
             FileHandle file=Gdx.files.local(offhandSavePath());
-            if(!file.exists()) return;
-            String[] parts=file.readString("UTF-8").trim().split("\\|",-1);
-            if(parts.length!=2) return;
-            ItemCatalog.ItemDefinition definition=ItemCatalog.standard().get(parts[0]);
-            int count=Integer.parseInt(parts[1]);
-            if(definition==null || count<1 || count>definition.getMaxStack()) return;
+            String data=readTextWithBackup(file,this::isValidOffhandSave);
+            if(data==null || data.trim().isEmpty()) return;
+            String[] parts=data.trim().split("\\|",-1);
             offhandItemId=parts[0];
-            offhandCount=count;
+            offhandCount=Integer.parseInt(parts[1]);
         } catch(Exception error) {
             Gdx.app.error("TSI Voxel","Offhand load failed",error);
         }
@@ -2351,8 +2508,8 @@ public final class VoxelGame extends ApplicationAdapter {
                     if(x<cx) { settingsFromTitle=false; screen=Screen.SETTINGS; }
                     else { gamerulePage=0; screen=Screen.GAMERULES; }
                 } else if(y>=cy-84f && y<=cy-40f) {
-                    saveWorld(true);
-                    screen=Screen.TITLE;
+                    if(saveWorld(true)) screen=Screen.TITLE;
+                    else status="Cannot leave this world until its save succeeds.";
                 } else {
                     screen=Screen.WORLD;
                 }
