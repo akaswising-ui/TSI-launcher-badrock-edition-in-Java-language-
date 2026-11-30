@@ -10,6 +10,18 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 - Android ABIs: arm64-v8a and armeabi-v7a
 - Runtime-generated 2048-slot atlas; each registered block receives its own 16×16 procedural texture
 
+## Java-style interface
+
+- The previous prototype-style screen layout has been replaced with an original Java-inspired GUI theme: raised grey buttons, inset item slots, framed windows, a centered 9-slot hotbar, and a world panorama behind the title menu. It uses TSI artwork and does not copy Minecraft's proprietary textures, logo, or font.
+- Main menu, singleplayer mode selection, multiplayer/LAN tools, options, pause menu, world rules, death/respawn, survival inventory, creative inventory, chest, crafting, and workstation screens use the same interface system.
+- Survival inventory presents 27 storage slots, 9 hotbar slots, and a separate saved offhand slot. Press **F** to swap the selected hotbar stack with the offhand.
+- Creative inventory includes category tabs, text search, paged item results, and hotbar selection.
+- Chest screens show 27 container slots and the player's 36 inventory slots. Tapping a slot transfers its full stack; container contents are saved separately per world/dimension/mode.
+- Crafting and workstation screens use a recipe-book layout with recipe search and paging. Station recipes currently consume required ingredients and fuel from the player's inventory; these are not yet independent input/fuel/output block-entity slots.
+- Desktop controls: **WASD** move, **Space** jump, left mouse button mine, right mouse button use/place, **E** inventory, **Esc** pause/close, **1–9** select hotbar slot, **F** offhand swap, mouse wheel change hotbar slot.
+- Android keeps a touch movement/look overlay and touch action buttons; this is an adaptation for mobile input rather than a copy of Java Edition's desktop mouse controls.
+- Inventory, chest, and crafting screens keep the singleplayer world simulation ticking. The Game Menu pauses the world.
+
 ## Game modes
 
 - **Survival:** health, hunger, starter inventory, resource gathering, block placement, crafting, hostile mobs, damage and respawn.
@@ -31,7 +43,7 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 - Player movement streams a 5×5 chunk area around the player; chunk meshes are created and disposed as the player explores.
 - Version 4 saves store the seed and sparse block edits rather than serializing every generated terrain block. Legacy version 1-3 finite-world saves are imported into the new chunk world.
 - Separate saves by dimension and game mode, including player position, inventory, environment, mobs and gamerule settings.
-- In-game Bedrock-style world rules screen with 32 boolean rules, 5 integer rules and the player-waypoint setting.
+- Java-style World Rules screen exposing the TSI gamerule catalogue with 32 boolean rules, 5 integer rules and the player-waypoint setting.
 
 ## Blocks, items and crafting
 
