@@ -18,6 +18,8 @@ import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
 import com.tsi.bedrock.sdk.SurvivalSystems;
 import com.tsi.bedrock.sdk.BedrockGameRules;
+import com.tsi.bedrock.sdk.ChunkEditRegionCodec;
+import com.tsi.bedrock.sdk.ChunkRegionStore;
 import com.tsi.bedrock.sdk.ChunkSystems;
 import com.tsi.bedrock.sdk.CraftingSystem;
 import com.tsi.bedrock.sdk.StationRecipeSystem;
@@ -972,13 +974,56 @@ public final class VoxelGame extends ApplicationAdapter {
         } else status="Inventory is full";
     }
 
+    private FileHandle chunkRegionDirectory() {
+        String folder="saves/regions-"
+                +activeDimension.name().toLowerCase(java.util.Locale.ROOT)+"-"
+                +gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+"-"+worldSeed;
+        FileHandle handle=Gdx.files.local(folder);
+        handle.mkdirs();
+        return handle;
+    }
+
+    /** Writes the current sparse edit set into independent compressed 32x32 region files. */
+    private void saveChunkRegions(List<ChunkSystems.BlockEdit> edits) throws IOException {
+        if(edits==null) throw new IOException("World chunk edit data is missing.");
+        Map<ChunkSystems.ChunkPos,List<ChunkSystems.BlockEdit>> grouped=new java.util.LinkedHashMap<>();
+        for(ChunkSystems.BlockEdit edit:edits) {
+            ChunkSystems.ChunkPos position=ChunkSystems.ChunkPos.fromBlock(edit.x,edit.z);
+            grouped.computeIfAbsent(position,ignored->new ArrayList<>()).add(edit);
+        }
+        try(ChunkRegionStore store=new ChunkRegionStore(chunkRegionDirectory().file().toPath())) {
+            for(Map.Entry<ChunkSystems.ChunkPos,List<ChunkSystems.BlockEdit>> entry:grouped.entrySet()) {
+                ChunkSystems.ChunkPos position=entry.getKey();
+                byte[] encoded=ChunkEditRegionCodec.encode(position.x,position.z,entry.getValue());
+                store.writeChunk(position.x,position.z,encoded);
+            }
+        }
+    }
+
+    /** Restores sparse edits from region files; corrupt chunks are reported and skipped individually. */
+    private List<ChunkSystems.BlockEdit> loadChunkRegions() throws IOException {
+        List<ChunkSystems.BlockEdit> restored=new ArrayList<>();
+        FileHandle directory=chunkRegionDirectory();
+        try(ChunkRegionStore store=new ChunkRegionStore(directory.file().toPath())) {
+            for(ChunkRegionStore.StoredChunk record:store.readAllChunks()) {
+                ChunkRegionStore.ChunkCoordinate coordinate=record.getCoordinate();
+                try {
+                    restored.addAll(ChunkEditRegionCodec.decode(coordinate.x,coordinate.z,record.getData()));
+                } catch(IOException corruptChunk) {
+                    Gdx.app.error("TSI Voxel","Skipping corrupt chunk region "
+                            +coordinate+": "+corruptChunk.getMessage());
+                }
+            }
+        }
+        return restored;
+    }
+
     private boolean saveWorld(boolean announce) {
         try {
             WorldSaveCodec.SaveData data=new WorldSaveCodec.SaveData();
             data.worldSeed=worldSeed;
-            for(ChunkSystems.BlockEdit edit:world.exportChunkEdits()) {
-                data.chunkEdits.add(new WorldSaveCodec.ChunkEditRecord(edit.x,edit.y,edit.z,edit.blockId));
-            }
+            saveChunkRegions(world.exportChunkEdits());
+            data.chunkStorage="REGION_V1";
             data.booleanGameRules=new HashMap<>(gameRules.copyBooleanValues());
             data.integerGameRules=new HashMap<>(gameRules.copyIntegerValues());
             data.playerWaypoints=gameRules.getPlayerWaypoints();
@@ -1112,9 +1157,21 @@ public final class VoxelGame extends ApplicationAdapter {
                 if(world!=null) world.dispose();
                 worldSeed=data.worldSeed;
                 world=new VoxelWorld(blocks,activeDimension,worldSeed);
-                List<ChunkSystems.BlockEdit> edits=new ArrayList<>();
-                for(WorldSaveCodec.ChunkEditRecord edit:data.chunkEdits) {
-                    edits.add(new ChunkSystems.BlockEdit(edit.x,edit.y,edit.z,edit.blockId));
+                List<ChunkSystems.BlockEdit> edits;
+                if(data.version>=5 && "REGION_V1".equals(data.chunkStorage)) {
+                    edits=loadChunkRegions();
+                    // Preserve a recovery path for a hand-authored/early v5 save with inline edits.
+                    if(edits.isEmpty() && data.chunkEdits!=null && !data.chunkEdits.isEmpty()) {
+                        edits=new ArrayList<>();
+                        for(WorldSaveCodec.ChunkEditRecord edit:data.chunkEdits) {
+                            edits.add(new ChunkSystems.BlockEdit(edit.x,edit.y,edit.z,edit.blockId));
+                        }
+                    }
+                } else {
+                    edits=new ArrayList<>();
+                    for(WorldSaveCodec.ChunkEditRecord edit:data.chunkEdits) {
+                        edits.add(new ChunkSystems.BlockEdit(edit.x,edit.y,edit.z,edit.blockId));
+                    }
                 }
                 world.restoreChunkEdits(edits);
                 gameRules.restore(data.booleanGameRules,data.integerGameRules,data.playerWaypoints);
