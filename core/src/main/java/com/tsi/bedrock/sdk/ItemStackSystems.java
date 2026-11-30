@@ -194,6 +194,102 @@ public final class ItemStackSystems {
         public StackRecord() { }
     }
 
+    /**
+     * Metadata companion for the existing fast ID/count inventory. It preserves
+     * per-slot damage, enchantments and item components without changing legacy
+     * inventory save formats or network packet layouts.
+     */
+    public static final class InventoryMetadata {
+        private final Map<Integer,ItemStack> stacks=new LinkedHashMap<>();
+
+        public synchronized ItemStack get(SurvivalSystems.Inventory inventory,int slot) {
+            checkInventorySlot(inventory,slot);
+            String id=inventory.getItemId(slot);
+            int count=inventory.getCount(slot);
+            if(id==null || count<=0) {
+                stacks.remove(slot);
+                return null;
+            }
+            ItemStack stored=stacks.get(slot);
+            if(stored==null || !stored.getItemId().equals(id) || stored.getCount()!=count) {
+                stacks.remove(slot);
+                return new ItemStack(id,count);
+            }
+            return stored.copy();
+        }
+
+        public synchronized void set(SurvivalSystems.Inventory inventory,int slot,ItemStack stack) {
+            checkInventorySlot(inventory,slot);
+            if(stack==null || stack.isEmpty()) {
+                inventory.setSlot(slot,null,0);
+                stacks.remove(slot);
+                return;
+            }
+            if(!stack.getItemId().equals(inventory.getItemId(slot))
+                    || stack.getCount()!=inventory.getCount(slot)) {
+                throw new IllegalArgumentException("Metadata stack must match the inventory slot.");
+            }
+            stacks.put(slot,stack.copy());
+        }
+
+        /** Returns true when the selected item breaks and is removed from inventory. */
+        public synchronized boolean damage(SurvivalSystems.Inventory inventory,int slot,int amount) {
+            ItemStack stack=get(inventory,slot);
+            if(stack==null) return false;
+            boolean broken=stack.damageBy(amount);
+            if(broken) {
+                inventory.setSlot(slot,null,0);
+                stacks.remove(slot);
+            } else if(stack.getDamage()>0 || !stack.getEnchantments().isEmpty()
+                    || !stack.getComponents().isEmpty()) {
+                stacks.put(slot,stack);
+            }
+            return broken;
+        }
+
+        public synchronized Map<Integer,StackRecord> toRecords(SurvivalSystems.Inventory inventory) {
+            if(inventory==null) throw new IllegalArgumentException("Inventory is required.");
+            Map<Integer,StackRecord> result=new LinkedHashMap<>();
+            for(int slot=0;slot<SurvivalSystems.Inventory.SIZE;slot++) {
+                ItemStack stack=get(inventory,slot);
+                if(stack==null) continue;
+                if(stack.getDamage()>0 || !stack.getEnchantments().isEmpty()
+                        || !stack.getComponents().isEmpty()) {
+                    result.put(slot,stack.toRecord());
+                }
+            }
+            return result;
+        }
+
+        public synchronized void restore(SurvivalSystems.Inventory inventory,
+                                         Map<Integer,StackRecord> records) {
+            if(inventory==null || records==null || records.size()>SurvivalSystems.Inventory.SIZE) {
+                throw new IllegalArgumentException("Inventory metadata save is invalid.");
+            }
+            Map<Integer,ItemStack> restored=new LinkedHashMap<>();
+            for(Map.Entry<Integer,StackRecord> entry:records.entrySet()) {
+                int slot=entry.getKey();
+                checkInventorySlot(inventory,slot);
+                ItemStack stack=ItemStack.fromRecord(entry.getValue());
+                if(!stack.getItemId().equals(inventory.getItemId(slot))
+                        || stack.getCount()!=inventory.getCount(slot)) {
+                    throw new IllegalArgumentException("Saved stack metadata does not match its inventory slot.");
+                }
+                restored.put(slot,stack);
+            }
+            stacks.clear();
+            stacks.putAll(restored);
+        }
+
+        public synchronized void clear() { stacks.clear(); }
+
+        private static void checkInventorySlot(SurvivalSystems.Inventory inventory,int slot) {
+            if(inventory==null || slot<0 || slot>=SurvivalSystems.Inventory.SIZE) {
+                throw new IndexOutOfBoundsException("Inventory metadata slot "+slot);
+            }
+        }
+    }
+
     public static final class EquipmentInventory {
         private final Map<ItemCatalog.ArmorSlot,ItemStack> armor=
                 new EnumMap<>(ItemCatalog.ArmorSlot.class);
