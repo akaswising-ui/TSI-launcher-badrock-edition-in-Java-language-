@@ -1117,13 +1117,23 @@ public final class VoxelGame extends ApplicationAdapter {
 
             boolean recoveredFromBackup=false;
             WorldSaveCodec.SaveData data;
+            List<ChunkSystems.BlockEdit> snapshotEdits=null;
             try {
                 if(!file.exists()) throw new IOException("Primary world save is missing.");
                 data=WorldSaveCodec.decode(file.readString("UTF-8"));
+                if(data.version>=5 && data.externalChunkStorage) {
+                    FileHandle chunkStorage=file.sibling(file.name()+".chunks");
+                    snapshotEdits=ChunkRegionStorage.readSnapshot(chunkStorage.file(),data.chunkStorageId);
+                }
             } catch(Exception primarySaveError) {
                 if(!backupFile.exists()) throw primarySaveError;
                 try {
                     data=WorldSaveCodec.decode(backupFile.readString("UTF-8"));
+                    snapshotEdits=null;
+                    if(data.version>=5 && data.externalChunkStorage) {
+                        FileHandle chunkStorage=backupFile.sibling(file.name()+".chunks");
+                        snapshotEdits=ChunkRegionStorage.readSnapshot(chunkStorage.file(),data.chunkStorageId);
+                    }
                     recoveredFromBackup=true;
                 } catch(Exception backupSaveError) {
                     primarySaveError.addSuppressed(backupSaveError);
@@ -1140,8 +1150,10 @@ public final class VoxelGame extends ApplicationAdapter {
                 world=new VoxelWorld(blocks,activeDimension,worldSeed);
                 List<ChunkSystems.BlockEdit> edits;
                 if(data.version>=5 && data.externalChunkStorage) {
-                    FileHandle chunkStorage=file.sibling(file.name()+".chunks");
-                    edits=ChunkRegionStorage.readSnapshot(chunkStorage.file(),data.chunkStorageId);
+                    if(snapshotEdits==null) {
+                        throw new IOException("The selected world metadata has no validated chunk snapshot.");
+                    }
+                    edits=snapshotEdits;
                 } else {
                     edits=new ArrayList<>();
                     for(WorldSaveCodec.ChunkEditRecord edit:data.chunkEdits) {
