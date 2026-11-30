@@ -4,7 +4,7 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 ## Development build
 
-- App version: **0.6.4**
+- App version: **0.6.5**
 - Java 17 + LibGDX renderer
 - Android debug APK and desktop developer JAR
 - Android ABIs: arm64-v8a and armeabi-v7a
@@ -14,6 +14,8 @@ TSI Voxel is an independent Java voxel sandbox for Android and desktop. It uses 
 
 - The previous prototype-style screen layout has been replaced with an original Java-inspired GUI theme: raised grey buttons, inset item slots, framed windows, a centered 9-slot hotbar, and a world panorama behind the title menu. It uses TSI artwork and does not copy Minecraft's proprietary textures, logo, or font.
 - Main menu, singleplayer mode selection, multiplayer/LAN tools, options, pause menu, world rules, death/respawn, survival inventory, creative inventory, chest, crafting, and workstation screens use the same interface system.
+- Android exposes `.tmod` import from the title screen instead of placing a native button over gameplay. Imports are staged, size-limited, parsed before replacement, and committed without deleting the existing working archive on validation failure.
+- Import-triggered registry rebuilds save the active world first. World JSON saves are written to a verified temporary file and retain a previous valid `.bak` for recovery after an interrupted or corrupt save.
 - Survival inventory presents 27 storage slots, 9 hotbar slots, and a separate saved offhand slot. Press **F** to swap the selected hotbar stack with the offhand.
 - Creative inventory includes category tabs, text search, paged item results, and hotbar selection.
 - Chest screens show 27 container slots and the player's 36 inventory slots. Tapping a slot transfers its full stack; container contents are saved separately per world/dimension/mode.

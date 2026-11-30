@@ -1,6 +1,6 @@
 # TSI Voxel crafting and building gap audit
 
-Audit basis: repository Java sources and README/ROADMAP for version 0.6.4. This is a source-level audit, not a claim of full in-game parity.
+Audit basis: repository Java sources and README/ROADMAP for version 0.6.5. This is a source-level audit, not a claim of full in-game parity.
 
 ## Crafting gaps found
 
@@ -44,6 +44,15 @@ Audit basis: repository Java sources and README/ROADMAP for version 0.6.4. This 
 - Chunk mesh sections are generated/disposed as the streamed area changes; collision, raycasts, mining and placement query the chunk world.
 - Version 4 saves persist sparse edits, seed and Bedrock-style rules. Legacy version 1-3 worlds migrate from the old fixed-size block array.
 - In-game gamerule screen exposes the Bedrock-style bool/integer/waypoint catalogue; daylight/weather, mob spawning/drops, tile drops, natural regeneration, fall damage, coordinates and day display have live hooks.
+
+## Additional runtime audit fixes in 0.6.5
+
+- The Android title screen now owns the `.tmod` import action; the old native overlay button no longer covers gameplay.
+- Import resolves the document-provider display name, validates the archive before replacing a file, stages it beside the destination, enforces the 8 MiB archive limit and preserves/restores the previous file when a rename transaction is interrupted.
+- Registry reload saves the active world before rebuilding it. A mod with a duplicate or already registered block ID is rejected as a whole instead of leaving a partially registered mod behind.
+- Primary world saves now use a synced temporary file, JSON verification and a last-valid `.bak` rotation. Loading falls back to the backup when the primary file is missing or invalid.
+- Chunk edits are indexed by owning chunk during live edits and save restoration; chunk generation no longer scans the entire global edit map for every new chunk.
+- Removed a duplicate `Application` import from `VoxelGame.java`; updated README and roadmap version metadata to 0.6.5.
 
 ## Still open
 

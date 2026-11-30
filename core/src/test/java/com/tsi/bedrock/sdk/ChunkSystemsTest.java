@@ -115,4 +115,23 @@ public class ChunkSystemsTest {
         assertEquals(77, manager.getBlock(2, 90, 3));
     }
 
+    @Test public void restoredEditsAreIndexedPerChunkAndLatestDuplicateWins() {
+        ChunkSystems.ChunkManager manager = new ChunkSystems.ChunkManager(
+                generator(77L, WorldSystems.Dimension.OVERWORLD), 1);
+        java.util.List<ChunkSystems.BlockEdit> edits = java.util.Arrays.asList(
+                new ChunkSystems.BlockEdit(-1, 90, -1, 4),
+                new ChunkSystems.BlockEdit(-1, 90, -1, 8),
+                new ChunkSystems.BlockEdit(33, 91, 31, 9),
+                new ChunkSystems.BlockEdit(-33, 92, 17, 10));
+        manager.restoreEdits(edits);
+        assertEquals(8, manager.getBlock(-1, 90, -1));
+        assertEquals(9, manager.getBlock(33, 91, 31));
+        assertEquals(10, manager.getBlock(-33, 92, 17));
+
+        manager.streamAround(4096, 4096);
+        manager.streamAround(-1, -1);
+        assertEquals(8, manager.getBlock(-1, 90, -1));
+        assertEquals(10, manager.getBlock(-33, 92, 17));
+    }
+
 }

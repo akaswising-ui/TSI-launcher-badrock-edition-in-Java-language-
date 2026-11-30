@@ -23,6 +23,7 @@ import java.util.zip.ZipInputStream;
 public final class VoxelModLoader {
     private static final int MAX_JSON_BYTES = 1024 * 1024;
     private static final long MAX_ARCHIVE_BYTES = 8L * 1024L * 1024L;
+    private static final int MAX_ARCHIVE_ENTRIES = 512;
 
     private VoxelModLoader() { }
 
@@ -73,19 +74,26 @@ public final class VoxelModLoader {
         byte[] manifestBytes = null;
         byte[] blocksBytes = null;
         long total = 0;
+        int entryCount = 0;
 
         try (ZipInputStream zip = new ZipInputStream(input)) {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
+                entryCount++;
+                if (entryCount > MAX_ARCHIVE_ENTRIES) {
+                    throw new IOException("Mod archive contains more than 512 ZIP entries.");
+                }
                 if (entry.isDirectory()) {
                     zip.closeEntry();
                     continue;
                 }
                 String entryName = entry.getName();
                 if ("mod.json".equals(entryName)) {
+                    if (manifestBytes != null) throw new IOException("Mod archive contains duplicate mod.json entries.");
                     manifestBytes = readBounded(zip, MAX_JSON_BYTES, "mod.json");
                     total += manifestBytes.length;
                 } else if ("blocks.json".equals(entryName)) {
+                    if (blocksBytes != null) throw new IOException("Mod archive contains duplicate blocks.json entries.");
                     blocksBytes = readBounded(zip, MAX_JSON_BYTES, "blocks.json");
                     total += blocksBytes.length;
                 } else {
@@ -103,7 +111,7 @@ public final class VoxelModLoader {
         String id = requiredString(manifest, "id", "mod.json");
         String name = requiredString(manifest, "name", "mod.json");
         String version = requiredString(manifest, "version", "mod.json");
-        if (!id.matches("[a-z0-9][a-z0-9._-]{1,63}")) {
+        if (!id.matches("[a-z0-9][a-z0-9._-]{0,63}")) {
             throw new IOException("Mod ID must use lowercase letters, digits, dot, underscore or hyphen.");
         }
         if (name.length() > 64) throw new IOException("Mod name must be 64 characters or less.");
