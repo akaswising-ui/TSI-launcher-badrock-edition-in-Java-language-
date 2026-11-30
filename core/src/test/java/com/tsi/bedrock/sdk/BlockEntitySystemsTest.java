@@ -23,10 +23,15 @@ public class BlockEntitySystemsTest {
         BlockEntitySystems.Store store=new BlockEntitySystems.Store();
         BlockEntitySystems.StationBlockEntity furnace=store.createStation(
                 StationRecipeSystem.Station.FURNACE,2,64,2);
-        furnace.setSlot(0,new ItemStackSystems.ItemStack("tsi:iron_ore",1));
-        furnace.setSlot(6,new ItemStackSystems.ItemStack("tsi:coal",1));
         StationRecipeSystem.Recipe recipe=recipes.getRecipes(StationRecipeSystem.Station.FURNACE)
                 .get(0);
+        int inputSlot=0;
+        for(java.util.Map.Entry<String,Integer> ingredient:recipe.getIngredients().entrySet()) {
+            assertTrue(inputSlot<6);
+            furnace.setSlot(inputSlot++,new ItemStackSystems.ItemStack(
+                    ingredient.getKey(),ingredient.getValue()));
+        }
+        furnace.setSlot(6,new ItemStackSystems.ItemStack("tsi:coal",1));
         assertTrue(furnace.start(recipe));
         for(int i=0;i<Math.min(3,recipe.getCookTicks());i++) furnace.tick();
         BlockEntitySystems.Store restored=new BlockEntitySystems.Store();
