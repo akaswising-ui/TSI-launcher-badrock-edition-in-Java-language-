@@ -330,6 +330,34 @@ public final class ChunkSystems {
                     getOrGenerate(position);
                 }
             }
+            retainAround(blockX, blockZ);
+        }
+
+        public synchronized Chunk getChunk(ChunkPos position) {
+            return getOrGenerate(position);
+        }
+
+        /** Checks residency without triggering synchronous terrain generation. */
+        public synchronized boolean isChunkLoaded(ChunkPos position) {
+            return position != null && loaded.containsKey(position);
+        }
+
+        /**
+         * Installs a CPU-generated chunk on the caller thread. Player edits are
+         * applied before the chunk becomes visible to world queries.
+         */
+        public synchronized boolean installGeneratedChunk(Chunk chunk) {
+            if (chunk == null) throw new IllegalArgumentException("Generated chunk is required.");
+            ChunkPos position = chunk.getPosition();
+            if (loaded.containsKey(position)) return false;
+            applyEdits(chunk);
+            loaded.put(position, chunk);
+            return true;
+        }
+
+        /** Evicts chunks outside the one-chunk mesh safety margin without generating any. */
+        public synchronized void retainAround(int blockX, int blockZ) {
+            ChunkPos center = ChunkPos.fromBlock(blockX, blockZ);
             List<ChunkPos> remove = new ArrayList<>();
             for (ChunkPos position : loaded.keySet()) {
                 if (Math.abs(position.x - center.x) > loadRadius + 1
@@ -338,8 +366,12 @@ public final class ChunkSystems {
             for (ChunkPos position : remove) loaded.remove(position);
         }
 
-        public synchronized Chunk getChunk(ChunkPos position) {
-            return getOrGenerate(position);
+        /** Returns a biome only when its chunk is resident; null means not generated yet. */
+        public synchronized WorldSystems.Biome getBiomeIfLoaded(int blockX, int blockZ) {
+            Chunk chunk = loaded.get(ChunkPos.fromBlock(blockX, blockZ));
+            if (chunk == null) return null;
+            return chunk.getBiome(Math.floorMod(blockX, CHUNK_SIZE),
+                    Math.floorMod(blockZ, CHUNK_SIZE));
         }
 
         public synchronized List<Chunk> getLoadedChunks() {
@@ -395,8 +427,8 @@ public final class ChunkSystems {
         }
 
         public synchronized void restoreEdits(List<BlockEdit> savedEdits) {
-            if (savedEdits == null || savedEdits.size() > 1_000_000) {
-                throw new IllegalArgumentException("Saved chunk edits are missing or exceed the safety limit.");
+            if (savedEdits == null) {
+                throw new IllegalArgumentException("Saved chunk edits are missing.");
             }
             edits.clear();
             editsByChunk.clear();
