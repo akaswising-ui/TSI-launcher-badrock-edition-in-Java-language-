@@ -11,7 +11,7 @@ import java.util.Map;
 
 /** Versioned, validated JSON save format for local TSI Voxel worlds. */
 public final class WorldSaveCodec {
-    public static final int SAVE_VERSION = 4;
+    public static final int SAVE_VERSION = 5;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private WorldSaveCodec() { }
@@ -51,6 +51,8 @@ public final class WorldSaveCodec {
         public int[] blocks;
         public long worldSeed;
         public List<ChunkEditRecord> chunkEdits = new ArrayList<>();
+        /** Version 5 moves sparse edits into checksummed region files. */
+        public String chunkStorage = "REGION_V1";
         public float playerX;
         public float playerY;
         public float playerZ;
@@ -122,8 +124,12 @@ public final class WorldSaveCodec {
                 throw new IOException("World block array does not match its dimensions.");
             }
         } else {
-            if (data.chunkEdits == null || data.chunkEdits.size() > 1_000_000) {
-                throw new IOException("Chunk edit data is missing or exceeds one million edits.");
+            if (data.chunkEdits == null || (data.version < 5 && data.chunkEdits.size() > 1_000_000)
+                    || (data.version >= 5 && data.chunkEdits.size() > 1_000_000)) {
+                throw new IOException("Chunk edit data is missing or exceeds its safety limit.");
+            }
+            if(data.version>=5 && !"REGION_V1".equals(data.chunkStorage)) {
+                throw new IOException("World save references an unsupported chunk storage format.");
             }
             for (ChunkEditRecord edit : data.chunkEdits) {
                 if (edit == null || edit.x < -30_000_000 || edit.x > 30_000_000
