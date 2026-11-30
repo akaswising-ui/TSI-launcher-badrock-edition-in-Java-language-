@@ -312,6 +312,7 @@ public final class ChunkSystems {
         private final int loadRadius;
         private final Map<ChunkPos, Chunk> loaded = new LinkedHashMap<>();
         private final Map<BlockPos, Integer> edits = new HashMap<>();
+        private final Map<ChunkPos, Map<BlockPos, Integer>> editsByChunk = new HashMap<>();
 
         public ChunkManager(Generator generator, int loadRadius) {
             if (generator == null || loadRadius < 1 || loadRadius > 8) {
@@ -372,7 +373,10 @@ public final class ChunkSystems {
             int lx = Math.floorMod(x, CHUNK_SIZE), lz = Math.floorMod(z, CHUNK_SIZE);
             chunk.setBlock(lx, y, lz, blockId);
             BlockPos position = new BlockPos(x, y, z);
+            ChunkPos chunkPosition=ChunkPos.fromBlock(x,z);
             edits.put(position, blockId);
+            editsByChunk.computeIfAbsent(chunkPosition,ignored->new HashMap<>())
+                    .put(position,blockId);
         }
 
         public synchronized List<BlockEdit> exportEdits() {
@@ -395,9 +399,14 @@ public final class ChunkSystems {
                 throw new IllegalArgumentException("Saved chunk edits are missing or exceed the safety limit.");
             }
             edits.clear();
+            editsByChunk.clear();
             for (BlockEdit edit : savedEdits) {
                 if (edit == null) throw new IllegalArgumentException("Saved chunk edit is null.");
-                edits.put(new BlockPos(edit.x, edit.y, edit.z), edit.blockId);
+                BlockPos position=new BlockPos(edit.x,edit.y,edit.z);
+                ChunkPos chunkPosition=ChunkPos.fromBlock(edit.x,edit.z);
+                edits.put(position,edit.blockId);
+                editsByChunk.computeIfAbsent(chunkPosition,ignored->new HashMap<>())
+                        .put(position,edit.blockId);
             }
             for (Chunk chunk : loaded.values()) applyEdits(chunk);
         }
@@ -412,15 +421,12 @@ public final class ChunkSystems {
         }
 
         private void applyEdits(Chunk chunk) {
-            int ox = chunk.position.x * CHUNK_SIZE;
-            int oz = chunk.position.z * CHUNK_SIZE;
-            for (Map.Entry<BlockPos, Integer> entry : edits.entrySet()) {
-                BlockPos p = entry.getKey();
-                if (Math.floorDiv(p.x, CHUNK_SIZE) == chunk.position.x
-                        && Math.floorDiv(p.z, CHUNK_SIZE) == chunk.position.z) {
-                    chunk.setBlock(Math.floorMod(p.x, CHUNK_SIZE), p.y,
-                            Math.floorMod(p.z, CHUNK_SIZE), entry.getValue());
-                }
+            Map<BlockPos,Integer> chunkEdits=editsByChunk.get(chunk.position);
+            if(chunkEdits==null || chunkEdits.isEmpty()) return;
+            for(Map.Entry<BlockPos,Integer> entry:chunkEdits.entrySet()) {
+                BlockPos position=entry.getKey();
+                chunk.setBlock(Math.floorMod(position.x,CHUNK_SIZE),position.y,
+                        Math.floorMod(position.z,CHUNK_SIZE),entry.getValue());
             }
         }
     }
