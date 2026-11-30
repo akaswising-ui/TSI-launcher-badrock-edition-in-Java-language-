@@ -766,7 +766,7 @@ public final class VoxelGame extends ApplicationAdapter {
     }
 
     private void extractStationSlot(int stationSlot) {
-        if(activeStationEntity==null || stationSlot<7 || stationSlot>8) return;
+        if(activeStationEntity==null || stationSlot<0 || stationSlot>8) return;
         ItemStackSystems.ItemStack stack=activeStationEntity.getSlot(stationSlot);
         if(stack==null) { status="Station slot is empty"; return; }
         SurvivalSystems.Inventory simulation=new SurvivalSystems.Inventory();
@@ -1121,6 +1121,11 @@ public final class VoxelGame extends ApplicationAdapter {
             grouped.computeIfAbsent(position,ignored->new ArrayList<>()).add(edit);
         }
         try(ChunkRegionStore store=new ChunkRegionStore(chunkRegionDirectory().file().toPath())) {
+            java.util.Set<ChunkSystems.ChunkPos> currentChunks=grouped.keySet();
+            for(ChunkRegionStore.ChunkCoordinate stored:store.listStoredChunks()) {
+                ChunkSystems.ChunkPos position=new ChunkSystems.ChunkPos(stored.x,stored.z);
+                if(!currentChunks.contains(position)) store.removeChunk(stored.x,stored.z);
+            }
             for(Map.Entry<ChunkSystems.ChunkPos,List<ChunkSystems.BlockEdit>> entry:grouped.entrySet()) {
                 ChunkSystems.ChunkPos position=entry.getKey();
                 byte[] encoded=ChunkEditRegionCodec.encode(position.x,position.z,entry.getValue());
@@ -1257,6 +1262,9 @@ public final class VoxelGame extends ApplicationAdapter {
 
     private void loadWorld() {
         try {
+            blockStateStore.restoreRecords(java.util.Collections.emptyList());
+            blockEntityStore.restoreRecords(java.util.Collections.emptyList(),stationRecipes);
+            equipment.restore(java.util.Collections.emptyMap());
             FileHandle file=Gdx.files.local("saves/"+activeDimension.name().toLowerCase(java.util.Locale.ROOT)
                     +"-"+gameMode.getMode().name().toLowerCase(java.util.Locale.ROOT)+".json");
             if(!file.exists() && gameMode.getMode()==GameplayModes.Mode.SURVIVAL) {
