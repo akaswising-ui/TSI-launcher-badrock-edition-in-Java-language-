@@ -11,7 +11,7 @@ import java.util.Map;
 
 /** Versioned, validated JSON save format for local TSI Voxel worlds. */
 public final class WorldSaveCodec {
-    public static final int SAVE_VERSION = 6;
+    public static final int SAVE_VERSION = 7;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private WorldSaveCodec() { }
@@ -56,6 +56,7 @@ public final class WorldSaveCodec {
         public List<BlockStateSystems.StateRecord> blockStates = new ArrayList<>();
         public List<BlockEntitySystems.BlockEntityRecord> blockEntities = new ArrayList<>();
         public Map<String, ItemStackSystems.StackRecord> equipment = new LinkedHashMap<>();
+        public Map<Integer, ItemStackSystems.StackRecord> inventoryStackMetadata = new LinkedHashMap<>();
         public float playerX;
         public float playerY;
         public float playerZ;
@@ -225,6 +226,27 @@ public final class WorldSaveCodec {
                 equipmentInventory.restore(data.equipment);
             } catch(RuntimeException error) {
                 throw new IOException("World save contains invalid block entities or equipment.",error);
+            }
+        }
+        if(data.version>=7) {
+            if(data.inventoryStackMetadata==null
+                    || data.inventoryStackMetadata.size()>SurvivalSystems.Inventory.SIZE) {
+                throw new IOException("Inventory stack metadata exceeds its slot limit.");
+            }
+            try {
+                for(Map.Entry<Integer,ItemStackSystems.StackRecord> entry:data.inventoryStackMetadata.entrySet()) {
+                    int slot=entry.getKey();
+                    if(slot<0 || slot>=SurvivalSystems.Inventory.SIZE) {
+                        throw new IllegalArgumentException("Inventory metadata slot is out of range.");
+                    }
+                    ItemStackSystems.ItemStack stack=ItemStackSystems.ItemStack.fromRecord(entry.getValue());
+                    if(!stack.getItemId().equals(data.inventoryIds[slot])
+                            || stack.getCount()!=data.inventoryCounts[slot]) {
+                        throw new IllegalArgumentException("Inventory metadata does not match its saved stack.");
+                    }
+                }
+            } catch(RuntimeException error) {
+                throw new IOException("World save contains invalid per-stack item metadata.",error);
             }
         }
         if (data.mobs == null || data.mobs.size() > 2048) {
