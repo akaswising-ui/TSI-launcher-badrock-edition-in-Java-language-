@@ -214,6 +214,31 @@ public final class SurvivalSystems {
             return amount - remaining;
         }
 
+        /** Adds a metadata-bearing stack without merging it into incompatible damaged/enhanted stacks. */
+        public int add(ItemStackData offered) {
+            if(offered==null) return 0;
+            int remaining=offered.getCount();
+            for(int i=0;i<SIZE && remaining>0;i++) {
+                ItemStackData current=detailedStacks[i];
+                if(current==null || !current.isStackCompatible(offered)
+                        || current.getCount()>=current.getMaxStack()) continue;
+                int moved=current.addCount(remaining);
+                counts[i]=current.getCount();
+                remaining-=moved;
+            }
+            for(int i=0;i<SIZE && remaining>0;i++) {
+                if(itemIds[i]!=null && counts[i]>0) continue;
+                int moved=Math.min(remaining,offered.getMaxStack());
+                ItemStackData inserted=offered.copy();
+                inserted.setCount(moved);
+                detailedStacks[i]=inserted;
+                itemIds[i]=inserted.getItemId();
+                counts[i]=moved;
+                remaining-=moved;
+            }
+            return offered.getCount()-remaining;
+        }
+
         public boolean remove(String itemId, int amount) {
             requireItemId(itemId);
             if (amount <= 0) return true;
