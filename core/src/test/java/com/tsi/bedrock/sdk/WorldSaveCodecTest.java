@@ -130,6 +130,8 @@ public class WorldSaveCodecTest {
         WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
         data.externalChunkStorage = true;
         data.chunkStorageId = "12345678-1234-1234-1234-123456789abc";
+        data.inventoryIds = new String[36];
+        data.inventoryCounts = new int[36];
         data.chunkEdits.clear();
         WorldSaveCodec.SaveData decoded = WorldSaveCodec.decode(WorldSaveCodec.encode(data));
         assertEquals(5, decoded.version);
@@ -141,6 +143,8 @@ public class WorldSaveCodecTest {
     @Test
     public void stationFuelAndBrewingCountersRoundTrip() throws Exception {
         WorldSaveCodec.SaveData data = new WorldSaveCodec.SaveData();
+        data.inventoryIds = new String[36];
+        data.inventoryCounts = new int[36];
         data.stations.add(new WorldSaveCodec.StationRecord(
                 "FURNACE:-17:64:33", "FURNACE", 1200, 0));
         data.stations.add(new WorldSaveCodec.StationRecord(
