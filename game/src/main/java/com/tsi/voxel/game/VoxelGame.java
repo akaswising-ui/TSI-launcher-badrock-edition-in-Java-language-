@@ -1,6 +1,7 @@
 package com.tsi.voxel.game;
 
 import com.badlogic.gdx.Application;
+import com.badlogic.gdx.Application;
 import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
@@ -121,6 +122,10 @@ public final class VoxelGame extends ApplicationAdapter {
     private boolean onGround;
     private float fallStartHeight;
     private boolean settingsFromTitle;
+    private boolean cursorCaptured;
+    private boolean mouseLookReady;
+    private int lastMouseX;
+    private int lastMouseY;
     private float exhaustionTimer;
     private float autosaveTimer;
     private float worldTickAccumulator;
@@ -248,6 +253,7 @@ public final class VoxelGame extends ApplicationAdapter {
 
     @Override public void render() {
         float delta=Math.min(Gdx.graphics.getDeltaTime(),0.05f);
+        syncCursorCapture();
         if (isGameplayScreen()) {
             if(screen==Screen.WORLD) updatePlayer(delta);
             camera.position.x=MathUtils.clamp(camera.position.x,
@@ -1323,6 +1329,8 @@ public final class VoxelGame extends ApplicationAdapter {
                     JavaUiTheme.drawTab(shapes,cx-380f+i*80f,cy+121f,76f,28f,i==creativeCategory);
                 }
                 JavaUiTheme.drawButton(shapes,cx+150f,cy+160f,220f,28f,false);
+                JavaUiTheme.drawButton(shapes,cx+205f,cy-28f,75f,32f,false);
+                JavaUiTheme.drawButton(shapes,cx+285f,cy-28f,75f,32f,false);
                 for(int row=0;row<3;row++) for(int col=0;col<9;col++) {
                     JavaUiTheme.drawSlot(shapes,cx-188f+col*42f,cy+55f-row*42f,36f,false);
                 }
@@ -1371,6 +1379,9 @@ public final class VoxelGame extends ApplicationAdapter {
                 }
                 font.getData().setScale(0.70f);
                 font.draw(batch,"Page "+(creativeCatalogPage+1)+" / "+pages,cx+165f,cy-45f);
+                font.getData().setScale(0.68f);
+                drawUiTextCentered("‹",cx+242f,cy-18f);
+                drawUiTextCentered("›",cx+322f,cy-18f);
                 font.getData().setScale(1f);
                 font.draw(batch,"Selected hotbar slot: "+(inventory.getSelectedSlot()+1),cx+150f,cy-80f);
             } else {
@@ -1511,7 +1522,8 @@ public final class VoxelGame extends ApplicationAdapter {
                 int index=gamerulePage*7+row;
                 if(index<names.size()) JavaUiTheme.drawButton(shapes,cx-300f,cy+120f-row*37f,600f,29f,false);
             }
-            JavaUiTheme.drawButton(shapes,cx-110f,cy-190f,220f,30f,false);
+            JavaUiTheme.drawButton(shapes,cx-205f,cy-190f,120f,30f,false);
+            JavaUiTheme.drawButton(shapes,cx+85f,cy-190f,120f,30f,false);
         } else if(screen==Screen.DEATH) {
             JavaUiTheme.drawWindow(shapes,cx-250f,cy-160f,500f,320f);
             if(!gameMode.isHardcoreWorldLocked()) {
@@ -1567,9 +1579,9 @@ public final class VoxelGame extends ApplicationAdapter {
                 font.draw(batch,name.toUpperCase(java.util.Locale.ROOT)+" : "+value,cx-285f,cy+140f-row*37f);
             }
             font.getData().setScale(0.72f);
-            drawUiTextCentered("Tap a rule to toggle or adjust • Previous / Next page with left and right side",cx,cy-170f);
+            drawUiTextCentered("Previous",cx-145f,cy-171f);
+            drawUiTextCentered("Next",cx+145f,cy-171f);
             font.getData().setScale(0.80f);
-            drawUiTextCentered("Back",cx,cy-180f);
         } else if(screen==Screen.DEATH) {
             font.setColor(0.60f,0.04f,0.04f,1f);
             font.getData().setScale(2.0f);
@@ -1605,6 +1617,17 @@ public final class VoxelGame extends ApplicationAdapter {
         com.badlogic.gdx.graphics.g2d.GlyphLayout layout=
                 new com.badlogic.gdx.graphics.g2d.GlyphLayout(font,value);
         font.draw(batch,value,centerX-layout.width*0.5f,baselineY);
+    }
+
+
+    private void syncCursorCapture() {
+        if(Gdx.app==null || isAndroidTouchDevice()) return;
+        boolean shouldCapture=screen==Screen.WORLD;
+        if(shouldCapture!=cursorCaptured) {
+            Gdx.input.setCursorCatched(shouldCapture);
+            cursorCaptured=shouldCapture;
+            mouseLookReady=false;
+        }
     }
 
     private boolean isGameplayScreen() {
@@ -1709,7 +1732,7 @@ public final class VoxelGame extends ApplicationAdapter {
             font.getData().setScale(0.62f);
             font.setColor(1f,1f,1f,1f);
             String amount=Integer.toString(count);
-            float textWidth=font.getData().getGlyphLayout(amount).width;
+            float textWidth=amount.length()*5.2f;
             font.draw(batch,amount,x+size-textWidth-3f,y+6f);
             font.getData().setScale(1f);
         }
@@ -1846,9 +1869,15 @@ public final class VoxelGame extends ApplicationAdapter {
         stats.restore(20f,20f);
         inventory.clear();
         creativeCatalogPage=0;
+        creativeCategory=0;
+        creativeSearch="";
+        craftingSearch="";
         if(gameMode.isCreative()) {
             List<String> initial=creativeItemIds();
-            for(int i=0;i<Math.min(9,initial.size());i++) inventory.setSlot(i,initial.get(i),64);
+            for(int i=0;i<Math.min(9,initial.size());i++) {
+                String id=initial.get(i);
+                inventory.setSlot(i,id,ItemCatalog.standard().getMaxStack(id));
+            }
         } else {
             inventory.add("tsi:grass",16);
             inventory.add("tsi:wood",8);
