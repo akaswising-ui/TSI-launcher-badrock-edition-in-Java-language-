@@ -222,6 +222,8 @@ public final class VoxelGame extends ApplicationAdapter {
         fallStartHeight=camera.position.y;
         populateWorldMobs();
         loadWorld();
+        loadChestContainers();
+        loadOffhand();
         status=loadedMods+" mod(s) loaded  •  survival ready";
     }
 
