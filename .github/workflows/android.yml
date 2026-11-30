@@ -44,8 +44,18 @@ jobs:
       - name: Build Android debug APK
         run: gradle :app:assembleDebug
 
-      - name: Build desktop developer distribution
+      - name: Build desktop developer JAR
         run: gradle :desktop:jar
+
+      - name: Build desktop JVM launch distribution
+        run: gradle :desktop:installDist
+
+      - name: Upload desktop JVM distribution
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsi-voxel-desktop-jvm
+          path: desktop/build/install/tsi-voxel/
+          if-no-files-found: error
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
