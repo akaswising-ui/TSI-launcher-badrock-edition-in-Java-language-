@@ -682,6 +682,102 @@ public final class VoxelGame extends ApplicationAdapter {
         status=plan.getParts().size()>1?"Multi-block structure placed":"Block placed";
     }
 
+    private void moveInventoryToManualGrid(int inventorySlot) {
+        if(selectedManualCraftingSlot<0 || selectedManualCraftingSlot>=manualGridSize*manualGridSize) {
+            status="Select a crafting slot first";
+            return;
+        }
+        String incomingId=inventory.getItemId(inventorySlot);
+        int incomingCount=inventory.getCount(inventorySlot);
+        if(incomingId==null || incomingCount<=0) return;
+        CraftingSystem.Stack existing=manualCraftingGrid.get(selectedManualCraftingSlot);
+        if(existing==null) {
+            manualCraftingGrid.set(selectedManualCraftingSlot,incomingId,incomingCount);
+            inventory.setSlot(inventorySlot,null,0);
+            status="Placed "+formatItemName(incomingId)+" in crafting grid";
+            return;
+        }
+        SurvivalSystems.Inventory simulation=new SurvivalSystems.Inventory();
+        simulation.restore(inventory.copyItemIds(),inventory.copyCounts(),inventory.getSelectedSlot());
+        simulation.setSlot(inventorySlot,existing.getItemId(),existing.getCount());
+        if(!incomingId.equals(existing.getItemId())
+                && simulation.count(existing.getItemId())<existing.getCount()) {
+            // The replaced grid stack occupies exactly this inventory slot after the swap.
+            simulation.setSlot(inventorySlot,existing.getItemId(),existing.getCount());
+        }
+        inventory.setSlot(inventorySlot,existing.getItemId(),existing.getCount());
+        manualCraftingGrid.set(selectedManualCraftingSlot,incomingId,incomingCount);
+        status="Swapped crafting grid ingredient";
+    }
+
+    private void returnManualGridStack(int gridSlot) {
+        if(gridSlot<0 || gridSlot>=manualGridSize*manualGridSize) return;
+        CraftingSystem.Stack stack=manualCraftingGrid.get(gridSlot);
+        if(stack==null) return;
+        int moved=inventory.add(stack.getItemId(),stack.getCount());
+        if(moved>0) {
+            manualCraftingGrid.set(gridSlot,stack.getItemId(),stack.getCount()-moved);
+            if(manualCraftingGrid.get(gridSlot)!=null
+                    && manualCraftingGrid.get(gridSlot).getCount()==0) {
+                manualCraftingGrid.set(gridSlot,null,0);
+            }
+            status="Returned "+formatItemName(stack.getItemId())+" to inventory";
+        } else status="Inventory is full";
+    }
+
+    private void craftManualGrid() {
+        String stationTag=manualGridSize==2
+                ?CraftingSystem.INVENTORY_STATION:CraftingSystem.TABLE_STATION;
+        CraftingSystem.Match match=crafting.findMatch(manualCraftingGrid,stationTag);
+        if(match==null) { status="No matching recipe in the manual grid"; return; }
+        CraftingSystem.Recipe recipe=match.getRecipe();
+        SurvivalSystems.Inventory simulation=new SurvivalSystems.Inventory();
+        simulation.restore(inventory.copyItemIds(),inventory.copyCounts(),inventory.getSelectedSlot());
+        if(simulation.add(recipe.getOutputId(),recipe.getOutputCount())!=recipe.getOutputCount()) {
+            status="Inventory is full; crafting output was not consumed";
+            return;
+        }
+        CraftingSystem.CraftResult result=crafting.craft(manualCraftingGrid,stationTag);
+        if(result==null) { status="Crafting pattern changed"; return; }
+        inventory.add(result.getItemId(),result.getCount());
+        for(int slot=0;slot<manualGridSize*manualGridSize;slot++) {
+            CraftingSystem.Stack remaining=manualCraftingGrid.get(slot);
+            if(remaining==null || remaining.getCount()<=0) continue;
+            int moved=inventory.add(remaining.getItemId(),remaining.getCount());
+            if(moved>0) manualCraftingGrid.set(slot,remaining.getItemId(),remaining.getCount()-moved);
+        }
+        status="Crafted "+formatItemName(result.getItemId())+" ×"+result.getCount();
+    }
+
+    private void moveInventoryToStation(int inventorySlot) {
+        if(activeStationEntity==null || selectedStationSlot<0 || selectedStationSlot>6) {
+            status="Select a station input or fuel slot first";
+            return;
+        }
+        String id=inventory.getItemId(inventorySlot);
+        int count=inventory.getCount(inventorySlot);
+        if(id==null || count<=0) return;
+        ItemStackSystems.ItemStack stack=new ItemStackSystems.ItemStack(id,count);
+        int moved=activeStationEntity.insert(selectedStationSlot,stack);
+        if(moved>0) {
+            inventory.setSlot(inventorySlot,id,count-moved);
+            status="Moved "+formatItemName(id)+" ×"+moved+" into station";
+        } else status="Station slot cannot accept that item";
+    }
+
+    private void extractStationSlot(int stationSlot) {
+        if(activeStationEntity==null || stationSlot<7 || stationSlot>8) return;
+        ItemStackSystems.ItemStack stack=activeStationEntity.getSlot(stationSlot);
+        if(stack==null) { status="Station slot is empty"; return; }
+        SurvivalSystems.Inventory simulation=new SurvivalSystems.Inventory();
+        simulation.restore(inventory.copyItemIds(),inventory.copyCounts(),inventory.getSelectedSlot());
+        int accepted=simulation.add(stack.getItemId(),stack.getCount());
+        if(accepted<=0) { status="Inventory is full"; return; }
+        ItemStackSystems.ItemStack result=activeStationEntity.extract(stationSlot,accepted);
+        inventory.add(result.getItemId(),result.getCount());
+        status="Collected "+formatItemName(result.getItemId())+" ×"+result.getCount();
+    }
+
     private void openCraftingScreen() {
         activeStation=null;
         activeStationSession=null;
