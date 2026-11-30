@@ -11,7 +11,7 @@ import java.util.Map;
 
 /** Versioned, validated JSON save format for local TSI Voxel worlds. */
 public final class WorldSaveCodec {
-    public static final int SAVE_VERSION = 5;
+    public static final int SAVE_VERSION = 6;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private WorldSaveCodec() { }
@@ -53,6 +53,10 @@ public final class WorldSaveCodec {
         public List<ChunkEditRecord> chunkEdits = new ArrayList<>();
         /** True when sparse edits live in compressed region files instead of this metadata document. */
         public boolean regionStorage;
+        public List<ItemStackData.Snapshot> inventoryStacks = new ArrayList<>();
+        public Map<String,ItemStackData.Snapshot> equipmentStacks = new LinkedHashMap<>();
+        public List<BlockStateStore.StateRecord> blockStates = new ArrayList<>();
+        public List<BlockEntityData.Record> blockEntities = new ArrayList<>();
         public float playerX;
         public float playerY;
         public float playerZ;
@@ -157,6 +161,37 @@ public final class WorldSaveCodec {
             if (count > 0 && (data.inventoryIds[i] == null
                     || !data.inventoryIds[i].matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))) {
                 throw new IOException("World save contains an invalid item identifier.");
+            }
+        }
+        if(data.version>=6) {
+            if(data.inventoryStacks==null || data.inventoryStacks.size()>SurvivalSystems.Inventory.SIZE
+                    || data.equipmentStacks==null || data.equipmentStacks.size()>PlayerEquipment.Slot.values().length
+                    || data.blockStates==null || data.blockStates.size()>1_000_000
+                    || data.blockEntities==null || data.blockEntities.size()>1_000_000) {
+                throw new IOException("Version 6 world component data exceeds its safety limits.");
+            }
+            boolean[] inventorySlots=new boolean[SurvivalSystems.Inventory.SIZE];
+            for(ItemStackData.Snapshot snapshot:data.inventoryStacks) {
+                try {
+                    if(snapshot==null || snapshot.slot<0 || snapshot.slot>=inventorySlots.length
+                            || inventorySlots[snapshot.slot]) {
+                        throw new IllegalArgumentException("Duplicate or invalid inventory metadata slot.");
+                    }
+                    ItemStackData stack=ItemStackData.fromSnapshot(snapshot);
+                    if(!stack.getItemId().equals(data.inventoryIds[snapshot.slot])
+                            || stack.getCount()!=data.inventoryCounts[snapshot.slot]) {
+                        throw new IllegalArgumentException("Stack metadata does not match inventory arrays.");
+                    }
+                    inventorySlots[snapshot.slot]=true;
+                } catch(RuntimeException error) {
+                    throw new IOException("Saved item stack metadata is invalid.",error);
+                }
+            }
+            try {
+                new PlayerEquipment().restoreSnapshots(data.equipmentStacks);
+                new BlockStateStore().restore(data.blockStates,data.blockEntities);
+            } catch(RuntimeException error) {
+                throw new IOException("Saved equipment or block entity data is invalid.",error);
             }
         }
         if (data.version >= 2) {
