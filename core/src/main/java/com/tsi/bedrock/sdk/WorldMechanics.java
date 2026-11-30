@@ -99,6 +99,26 @@ public final class WorldMechanics {
         public String getItemId(int slot) { checkSlot(slot); return ids[slot]; }
         public int getCount(int slot) { checkSlot(slot); return counts[slot]; }
 
+        /**
+         * Restores or replaces one container slot. This is a storage primitive;
+         * it does not move items or change any world/gameplay rules.
+         */
+        public void setSlot(int slot, String itemId, int amount) {
+            checkSlot(slot);
+            if (amount < 0) throw new IllegalArgumentException("Container stack cannot be negative.");
+            if (amount == 0) {
+                ids[slot] = null;
+                counts[slot] = 0;
+                return;
+            }
+            ItemCatalog.ItemDefinition definition = catalog.get(itemId);
+            if (definition == null || amount > definition.getMaxStack()) {
+                throw new IllegalArgumentException("Invalid item or stack size for container slot.");
+            }
+            ids[slot] = itemId;
+            counts[slot] = amount;
+        }
+
         public int add(String itemId, int amount) {
             ItemCatalog.ItemDefinition definition = catalog.get(itemId);
             if (definition == null || amount <= 0) return 0;
