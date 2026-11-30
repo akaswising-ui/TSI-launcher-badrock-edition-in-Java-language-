@@ -411,6 +411,33 @@ public final class ChunkSystems {
             for (Chunk chunk : loaded.values()) applyEdits(chunk);
         }
 
+        /** Installs CPU-generated data on the caller thread and applies pending edits. */
+        public synchronized boolean installGeneratedChunk(Chunk generated) {
+            if (generated==null) throw new IllegalArgumentException("Generated chunk is required.");
+            ChunkPos position=generated.getPosition();
+            if (loaded.containsKey(position)) return false;
+            loaded.put(position,generated);
+            applyEdits(generated);
+            return true;
+        }
+
+        public synchronized boolean isLoaded(ChunkPos position) {
+            return position!=null && loaded.containsKey(position);
+        }
+
+        /** Evicts chunks outside the requested square without performing generation. */
+        public synchronized void unloadOutside(ChunkPos center,int keepRadius) {
+            if(center==null || keepRadius<1) {
+                throw new IllegalArgumentException("A center chunk and positive keep radius are required.");
+            }
+            List<ChunkPos> remove=new ArrayList<>();
+            for(ChunkPos position:loaded.keySet()) {
+                if(Math.abs(position.x-center.x)>keepRadius
+                        || Math.abs(position.z-center.z)>keepRadius) remove.add(position);
+            }
+            for(ChunkPos position:remove) loaded.remove(position);
+        }
+
         private Chunk getOrGenerate(ChunkPos position) {
             Chunk existing = loaded.get(position);
             if (existing != null) return existing;
