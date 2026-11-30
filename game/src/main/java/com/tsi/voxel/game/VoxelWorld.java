@@ -93,7 +93,7 @@ public final class VoxelWorld implements Disposable {
         this.generator = new ChunkSystems.Generator(seed, dimension, registry::getNumericId);
         this.chunkManager = new ChunkSystems.ChunkManager(generator, STREAM_RADIUS);
         int workers = Math.max(1, Math.min(3, Runtime.getRuntime().availableProcessors() - 1));
-        this.generationService = new ChunkGenerationService(workers, 64);
+        this.generationService = new ChunkGenerationService(workers, 32);
         // Generate the spawn chunk synchronously so the first frame has safe ground.
         ChunkSystems.ChunkPos spawn = ChunkSystems.ChunkPos.fromBlock(
                 DEFAULT_SPAWN_X, DEFAULT_SPAWN_Z);
@@ -133,8 +133,10 @@ public final class VoxelWorld implements Disposable {
     /** Installs worker results; this method must only run from the rendering thread. */
     private void pumpGeneratedChunks() {
         for (ChunkSystems.Chunk chunk : generationService.drainCompleted()) {
-            if (!chunkManager.installGeneratedChunk(chunk)) continue;
             ChunkSystems.ChunkPos position = chunk.getPosition();
+            if (Math.abs(position.x - streamedChunkX) > STREAM_RADIUS + 1
+                    || Math.abs(position.z - streamedChunkZ) > STREAM_RADIUS + 1) continue;
+            if (!chunkManager.installGeneratedChunk(chunk)) continue;
             dirtyChunks.add(position);
             markDirty(position.x - 1, position.z);
             markDirty(position.x + 1, position.z);
