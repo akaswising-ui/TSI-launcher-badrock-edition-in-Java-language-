@@ -44,7 +44,8 @@
 ## Still incomplete
 
 - [x] Add an immutable per-chunk disk snapshot backend grouped by region coordinates, with CRC32 validation, staging-directory publication, atomic metadata switching, snapshot retention for the primary save and its .bak, and legacy JSON migration.
-- [ ] Add seed input, world creation/options UI, configurable render distance and chunk generation on a worker thread to avoid generation pauses.
+- [x] Generate non-spawn chunks on a bounded CPU worker pool, deduplicate queued requests, bound completed-chunk memory, discard stale results and install generated data on the render thread.
+- [ ] Add seed input, world creation/options UI and configurable render distance.
 - [ ] Complete biome-specific decoration, rivers, beaches, full cave carving, lush-cave vegetation, dripstone formations, deep-dark gameplay and Bedrock-equivalent terrain noise.
 - [ ] Full structure blueprints and loot: large villages, strongholds, mansions, monuments, trial chambers, bastions, fortresses and End Cities.
 - [ ] Persist and render block-state properties: block facing, door halves/open state, bed halves, slabs, stairs, fences, trapdoors, signs, crop states and waterlogging.
