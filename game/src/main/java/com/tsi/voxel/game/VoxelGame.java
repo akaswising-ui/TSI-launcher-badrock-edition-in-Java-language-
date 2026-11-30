@@ -292,6 +292,7 @@ public final class VoxelGame extends ApplicationAdapter {
             camera.position.z=MathUtils.clamp(camera.position.z,
                     -VoxelWorld.WORLD_BORDER+1f,VoxelWorld.WORLD_BORDER-1f);
             updateMobs(delta);
+            tickStationSessions(delta);
             if (gameMode.usesHunger()) stats.tick(delta,gameRules.getBoolean("naturalregeneration"));
             tickEnvironment(delta);
             world.streamAround(MathUtils.floor(camera.position.x),MathUtils.floor(camera.position.z));
@@ -314,6 +315,13 @@ public final class VoxelGame extends ApplicationAdapter {
         world.render(worldShader);
         renderMobs();
         renderHud();
+    }
+
+    private void tickStationSessions(float delta) {
+        int ticks=Math.max(1,Math.min(4,Math.round(delta*20f)));
+        for(StationRecipeSystem.StationSession session:stationSessions.values()) {
+            stationRecipes.tickSlots(session,ticks);
+        }
     }
 
     private void tickEnvironment(float delta) {
@@ -1006,6 +1014,10 @@ public final class VoxelGame extends ApplicationAdapter {
             data.equipmentStacks=new HashMap<>(equipment.copySnapshots());
             data.blockStates=new ArrayList<>(world.exportBlockStates());
             data.blockEntities=new ArrayList<>(world.exportBlockEntities());
+            data.stationSessions=new HashMap<>();
+            for(Map.Entry<String,StationRecipeSystem.StationSession> entry:stationSessions.entrySet()) {
+                data.stationSessions.put(entry.getKey(),entry.getValue().snapshot());
+            }
             data.selectedSlot=inventory.getSelectedSlot();
             data.totalWorldTicks=worldClock.getTotalTicks();
             data.dimension=activeDimension.name();
@@ -1158,6 +1170,14 @@ public final class VoxelGame extends ApplicationAdapter {
                 inventory.restoreStackSnapshots(data.inventoryStacks);
                 equipment.restoreSnapshots(data.equipmentStacks);
                 world.restoreWorldData(data.blockStates,data.blockEntities);
+                stationSessions.clear();
+                for(Map.Entry<String,StationRecipeSystem.StationSession.Snapshot> entry:data.stationSessions.entrySet()) {
+                    StationRecipeSystem.StationSession.Snapshot snapshot=entry.getValue();
+                    StationRecipeSystem.Station station=StationRecipeSystem.Station.valueOf(snapshot.station);
+                    StationRecipeSystem.StationSession session=new StationRecipeSystem.StationSession(station);
+                    session.restore(snapshot);
+                    stationSessions.put(entry.getKey(),session);
+                }
             }
             if (data.version>=2) {
                 worldClock.setTotalTicks(data.totalWorldTicks);
