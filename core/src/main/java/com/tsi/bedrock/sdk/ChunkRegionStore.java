@@ -120,7 +120,7 @@ public final class ChunkRegionStore implements AutoCloseable {
 
             long indexOffset = indexOffset(index, targetCopy);
             writeIndex(file, indexOffset, new IndexRecord(true, generation, offset,
-                    compressed.length, raw.length, crc(raw)));
+                    compressed.length, raw.length, (int) crc(raw)));
             file.getFD().sync();
         }
     }
@@ -250,7 +250,7 @@ public final class ChunkRegionStore implements AutoCloseable {
         file.seek(offset);
         file.write(compressed);
         writeIndex(file, indexOffset(index, 0),
-                new IndexRecord(true, 1L, offset, compressed.length, raw.length, crc(raw)));
+                new IndexRecord(true, 1L, offset, compressed.length, raw.length, (int) crc(raw)));
     }
 
     private static byte[] readPayload(RandomAccessFile file, IndexRecord record) throws IOException {
