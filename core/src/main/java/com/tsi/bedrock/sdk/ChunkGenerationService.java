@@ -58,11 +58,11 @@ public final class ChunkGenerationService implements AutoCloseable {
                 try {
                     if (!closed) {
                         ChunkSystems.Chunk generated = generator.generate(position);
-                        int waiting = completedCount.incrementAndGet();
-                        if (waiting <= maxCompleted && !closed) {
-                            completed.offer(generated);
-                        } else {
-                            completedCount.decrementAndGet();
+                        synchronized (completed) {
+                            if (!closed && completedCount.get() < maxCompleted) {
+                                completedCount.incrementAndGet();
+                                completed.offer(generated);
+                            }
                         }
                     }
                 } finally {
@@ -81,9 +81,11 @@ public final class ChunkGenerationService implements AutoCloseable {
         if (closed) return Collections.emptyList();
         List<ChunkSystems.Chunk> result = new ArrayList<>();
         ChunkSystems.Chunk chunk;
-        while ((chunk = completed.poll()) != null) {
-            completedCount.decrementAndGet();
-            result.add(chunk);
+        synchronized (completed) {
+            while ((chunk = completed.poll()) != null) {
+                completedCount.decrementAndGet();
+                result.add(chunk);
+            }
         }
         return result;
     }
@@ -101,11 +103,13 @@ public final class ChunkGenerationService implements AutoCloseable {
     }
 
     @Override public void close() {
-        if (closed) return;
-        closed = true;
+        synchronized (completed) {
+            if (closed) return;
+            closed = true;
+            completed.clear();
+            completedCount.set(0);
+        }
         workers.shutdownNow();
         pending.clear();
-        completed.clear();
-        completedCount.set(0);
     }
 }
