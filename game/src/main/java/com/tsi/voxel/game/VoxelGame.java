@@ -104,6 +104,11 @@ public final class VoxelGame extends ApplicationAdapter {
     private String activeChestKey;
     private StationRecipeSystem.Station activeStation;
     private StationRecipeSystem.StationSession activeStationSession;
+    private BlockEntitySystems.StationBlockEntity activeStationEntity;
+    private CraftingSystem.Grid manualCraftingGrid=new CraftingSystem.Grid(2);
+    private int manualGridSize=2;
+    private int selectedManualCraftingSlot=-1;
+    private int selectedStationSlot=-1;
     private String activeStationKey;
     private int craftingPage;
     private int gamerulePage;
@@ -680,6 +685,7 @@ public final class VoxelGame extends ApplicationAdapter {
     private void openCraftingScreen() {
         activeStation=null;
         activeStationSession=null;
+        activeStationEntity=null;
         activeStationKey=null;
         activeChest=null;
         activeChestKey=null;
@@ -700,11 +706,21 @@ public final class VoxelGame extends ApplicationAdapter {
                         activeStationKey=station.name()+":"+target.x+":"+target.y+":"+target.z;
                         activeStationSession=stationSessions.computeIfAbsent(activeStationKey,
                                 ignored->new StationRecipeSystem.StationSession(station));
+                        BlockEntitySystems.BlockEntity existing=blockEntityStore.get(target.x,target.y,target.z);
+                        if(existing instanceof BlockEntitySystems.StationBlockEntity) {
+                            activeStationEntity=(BlockEntitySystems.StationBlockEntity)existing;
+                        } else {
+                            activeStationEntity=blockEntityStore.createStation(station,target.x,target.y,target.z);
+                        }
                         break;
                     }
                 }
             }
         }
+        manualGridSize=activeStation==null?craftingGridSize():3;
+        manualCraftingGrid=new CraftingSystem.Grid(manualGridSize);
+        selectedManualCraftingSlot=-1;
+        selectedStationSlot=-1;
         craftingPage=0;
         screen=Screen.CRAFTING;
     }
