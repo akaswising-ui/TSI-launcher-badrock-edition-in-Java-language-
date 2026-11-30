@@ -132,6 +132,14 @@ public final class StationRecipeSystem {
 
     public int getRecipeCount(Station station) { return getRecipes(station).size(); }
 
+    public Recipe getRecipeById(String id) {
+        if(id==null) return null;
+        for(List<Recipe> stationRecipes:recipes.values()) {
+            for(Recipe recipe:stationRecipes) if(recipe.getId().equals(id)) return recipe;
+        }
+        return null;
+    }
+
     public boolean canProcess(StationSession session, SurvivalSystems.Inventory inventory,
                               String outputId) {
         if (session == null || inventory == null || outputId == null) return false;
