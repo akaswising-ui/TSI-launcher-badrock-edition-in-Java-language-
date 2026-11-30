@@ -30,7 +30,10 @@ import java.io.IOException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ThreadFactory;
 
 /**
@@ -111,7 +114,8 @@ public final class VoxelWorld implements Disposable {
             thread.setDaemon(true);
             return thread;
         };
-        this.generationWorkers=Executors.newFixedThreadPool(2,factory);
+        this.generationWorkers=new ThreadPoolExecutor(2,2,0L,TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(64),factory,new ThreadPoolExecutor.AbortPolicy());
         streamAround(DEFAULT_SPAWN_X, DEFAULT_SPAWN_Z);
     }
 
@@ -146,16 +150,20 @@ public final class VoxelWorld implements Disposable {
                 ChunkSystems.ChunkPos position=new ChunkSystems.ChunkPos(center.x+dx,center.z+dz);
                 if(position.equals(center) || chunkManager.isLoaded(position)
                         || !pendingGeneration.add(position)) continue;
-                generationWorkers.submit(() -> {
-                    try {
-                        ChunkSystems.Chunk generated=generator.generate(position);
-                        if(!disposed) completedGeneration.add(generated);
-                    } catch(RuntimeException generationFailure) {
-                        pendingGeneration.remove(position);
-                    } finally {
-                        if(disposed) pendingGeneration.remove(position);
-                    }
-                });
+                try {
+                    generationWorkers.execute(() -> {
+                        try {
+                            ChunkSystems.Chunk generated=generator.generate(position);
+                            if(!disposed) completedGeneration.add(generated);
+                        } catch(RuntimeException generationFailure) {
+                            pendingGeneration.remove(position);
+                        } finally {
+                            if(disposed) pendingGeneration.remove(position);
+                        }
+                    });
+                } catch(RejectedExecutionException queueFull) {
+                    pendingGeneration.remove(position);
+                }
             }
         }
         markNewChunkNeighbors(previouslyLoaded,center);
