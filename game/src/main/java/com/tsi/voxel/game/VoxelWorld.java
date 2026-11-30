@@ -12,6 +12,9 @@ import com.badlogic.gdx.utils.FloatArray;
 import com.badlogic.gdx.utils.ShortArray;
 import com.tsi.bedrock.sdk.ChunkSystems;
 import com.tsi.bedrock.sdk.ChunkRegionStorage;
+import com.tsi.bedrock.sdk.BlockState;
+import com.tsi.bedrock.sdk.BlockStateStore;
+import com.tsi.bedrock.sdk.BlockEntityData;
 import com.tsi.bedrock.sdk.WorldSystems;
 
 import java.util.ArrayList;
@@ -76,6 +79,7 @@ public final class VoxelWorld implements Disposable {
     private final long seed;
     private final ChunkSystems.Generator generator;
     private final ChunkSystems.ChunkManager chunkManager;
+    private final BlockStateStore blockData=new BlockStateStore();
     private final Map<ChunkSystems.ChunkPos, List<Mesh>> meshes = new LinkedHashMap<>();
     private final Set<ChunkSystems.ChunkPos> dirtyChunks = new HashSet<>();
     private final ExecutorService generationWorkers;
@@ -224,6 +228,41 @@ public final class VoxelWorld implements Disposable {
         return registry.get(getBlock(x,y,z));
     }
 
+    public BlockState getBlockState(int x,int y,int z) {
+        int numericId=getBlock(x,y,z);
+        BlockRegistry.BlockType type=registry.get(numericId);
+        return blockData.getState(x,y,z,type==null?"tsi:air":type.getId());
+    }
+
+    public void setBlockState(int x,int y,int z,BlockState state) {
+        if(state==null) throw new IllegalArgumentException("Block state is required.");
+        int numericId=registry.getNumericId(state.getBlockId());
+        if(numericId<=0) throw new IllegalArgumentException("Block state references an unknown block ID.");
+        if(getBlock(x,y,z)!=numericId) setBlock(x,y,z,numericId);
+        blockData.setState(x,y,z,state);
+    }
+
+    public void setBlockEntity(int x,int y,int z,BlockEntityData entity) {
+        blockData.putBlockEntity(x,y,z,entity);
+    }
+
+    public BlockEntityData getBlockEntity(int x,int y,int z) {
+        return blockData.getBlockEntity(x,y,z);
+    }
+
+    public List<BlockStateStore.StateRecord> exportBlockStates() {
+        return blockData.exportStates();
+    }
+
+    public List<BlockEntityData.Record> exportBlockEntities() {
+        return blockData.exportBlockEntities();
+    }
+
+    public void restoreWorldData(List<BlockStateStore.StateRecord> states,
+                                 List<BlockEntityData.Record> entities) {
+        blockData.restore(states,entities);
+    }
+
     public boolean isSolid(int x,int y,int z) {
         if (y < MIN_Y) return true;
         if (y > MAX_Y || Math.abs((long)x) > 30_000_000L
@@ -249,7 +288,9 @@ public final class VoxelWorld implements Disposable {
         if (y < MIN_Y || y > MAX_Y || blockId < 0
                 || Math.abs((long)x) > 30_000_000L || Math.abs((long)z) > 30_000_000L) return;
         if (blockId != 0 && registry.get(blockId) == null) return;
+        int oldBlock=chunkManager.getBlock(x,y,z);
         chunkManager.setBlock(x,y,z,blockId);
+        if(oldBlock!=blockId) blockData.removeBlock(x,y,z);
         int chunkX = Math.floorDiv(x,ChunkSystems.CHUNK_SIZE);
         int chunkZ = Math.floorDiv(z,ChunkSystems.CHUNK_SIZE);
         markDirty(chunkX,chunkZ);
