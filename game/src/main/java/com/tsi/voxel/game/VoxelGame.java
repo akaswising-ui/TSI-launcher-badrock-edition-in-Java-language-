@@ -2296,6 +2296,24 @@ public final class VoxelGame extends ApplicationAdapter {
             return true;
         }
 
+        @Override public boolean mouseMoved(int screenX,int screenY) {
+            if(screen!=Screen.WORLD || isAndroidTouchDevice()) return false;
+            if(!mouseLookReady) {
+                lastMouseX=screenX;
+                lastMouseY=screenY;
+                mouseLookReady=true;
+                return true;
+            }
+            float dx=screenX-lastMouseX;
+            float dy=screenY-lastMouseY;
+            lastMouseX=screenX;
+            lastMouseY=screenY;
+            yaw-=dx*0.18f;
+            pitch=MathUtils.clamp(pitch+dy*0.16f,-78f,78f);
+            updateCameraDirection();
+            return true;
+        }
+
         @Override public boolean touchDragged(int screenX,int screenY,int pointer) {
             if(screen!=Screen.WORLD || !isAndroidTouchDevice()) return false;
             if(pointer==movementPointer) {
